@@ -1,0 +1,407 @@
+# Especificación Técnica y Casos de Uso (`spec.md`) — Utilities Modular Hub v1
+
+> **Estado:** Aprobado para implementación (Fase 0)  
+> **Documentos relacionados:** [intent.md](./intent.md) · [CLAUDE.md](../CLAUDE.md) · [DESIGN.md](../DESIGN.md)
+
+---
+
+## 1. Arquitectura General y Decisiones Técnicas
+
+### 1.1. Stack v1 (PERN + TypeScript)
+- **Frontend (`client/`):** React + TypeScript (`strict: true`) + **Tailwind CSS** + Vite + soporte **PWA** (`manifest.webmanifest`, íconos iOS/Android, `apple-mobile-web-app-capable`).
+- **Backend (`server/`):** Node.js + TypeScript (`strict: true`) + Express, desplegado como función stateless en **Vercel Serverless**.
+- **Base de datos:** PostgreSQL en **Neon**, conectado mediante **Neon Serverless / Pooler** y administrado con **Drizzle ORM** + migraciones SQL versionadas (`drizzle-kit`) + script `seed.ts` reproducible.
+- **Validación:** **Zod** en todos los bordes (`body`, `query`, `params`, variables de entorno y respuestas de APIs externas).
+- **Media:** **Cloudinary** para fotos de perfil (y futuras imágenes).
+- **Testing:** **Vitest** (+ Supertest) para tests unitarios e integración modulares, y **Playwright** para tests End-to-End en navegador real (Desktop y Mobile).
+
+### 1.2. Estructura Modular de Carpetas
+
+```text
+server/
+  src/
+    config/                 # env (validado con Zod), db (Neon), cloudinary
+    shared/
+      errors/               # AppError, NotFoundError, UnauthorizedError, ConflictError
+      middleware/           # authJwt, validateZod, errorHandler
+      utils/                # fechas/timezone, formato monetario
+    modules/
+      auth/                 # routes, controller, service, repository, schemas, __tests__
+      users/                # perfil, moneda base, timezone, módulos activos, __tests__
+      expenses/             # categories, transactions, reports, __tests__
+      exchange-rates/       # cache en DB + cliente DolarApi, __tests__
+      habits/               # habits CRUD, logs, cálculo de rachas, __tests__
+    db/
+      schema/               # definiciones Drizzle por dominio
+      migrations/           # migraciones SQL versionadas
+      seed.ts               # seed reproducible de desarrollo
+
+client/
+  src/
+    app/                    # router, providers (Auth, Theme), layout Shell (Sidebar Desktop/Mobile)
+    shared/
+      api/                  # cliente HTTP con refresh token automático
+      components/           # botones, inputs, switches, íconos SVG (catálogo consistente)
+      utils/                # formatters (ARS/USD, fechas), hooks
+    features/
+      auth/                 # login, registro, botón Google OAuth
+      hub/                  # vista Resumen combinada de módulos activos
+      expenses/             # composer inline, listado, gestión de categorías, reporte mensual
+      habits/               # listado, check-in táctil, matriz semanal, rachas
+      modules/              # pantalla de activar/desactivar módulos y preferencias
+```
+
+---
+
+## 2. Modelo de Datos (PostgreSQL / Neon)
+
+Reglas transversales del esquema:
+- Todas las PK son `UUID` generados por DB (`gen_random_uuid()`).
+- Todas las tablas de recursos de usuario incluyen `user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE` e índice por `user_id`.
+- **Dinero:** siempre `NUMERIC(14, 2)` (nunca `FLOAT` / `DOUBLE`).
+- **Tasas de cambio:** `NUMERIC(14, 4)`.
+
+### 2.1. Tablas del Core
+
+#### `users`
+| Columna | Tipo | Restricciones / Notas |
+| :--- | :--- | :--- |
+| `id` | `UUID` | PK |
+| `email` | `VARCHAR(255)` | `UNIQUE NOT NULL` (normalizado en minúsculas) |
+| `password_hash` | `TEXT` | Nullable (para cuentas solo Google OAuth) |
+| `google_id` | `VARCHAR(255)` | `UNIQUE`, nullable |
+| `name` | `VARCHAR(120)` | `NOT NULL` |
+| `avatar_url` | `TEXT` | Nullable (URL de Cloudinary) |
+| `base_currency` | `CHAR(3)` | `NOT NULL DEFAULT 'ARS'` |
+| `timezone` | `VARCHAR(64)` | `NOT NULL DEFAULT 'America/Argentina/Buenos_Aires'` |
+| `theme` | `VARCHAR(16)` | `NOT NULL DEFAULT 'light'` (`light` \| `dark`) |
+| `email_verified` | `BOOLEAN` | `NOT NULL DEFAULT false` *(preparado para Resend post-v1)* |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
+
+#### `refresh_tokens`
+| Columna | Tipo | Restricciones / Notas |
+| :--- | :--- | :--- |
+| `id` | `UUID` | PK |
+| `user_id` | `UUID` | FK → `users.id` (`ON DELETE CASCADE`) |
+| `token_hash` | `TEXT` | `UNIQUE NOT NULL` (SHA-256 del token) |
+| `expires_at` | `TIMESTAMPTZ` | `NOT NULL` |
+| `revoked_at` | `TIMESTAMPTZ` | Nullable |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
+
+#### `user_modules`
+| Columna | Tipo | Restricciones / Notas |
+| :--- | :--- | :--- |
+| `id` | `UUID` | PK |
+| `user_id` | `UUID` | FK → `users.id` (`ON DELETE CASCADE`) |
+| `module_key` | `VARCHAR(40)` | `NOT NULL` (`expenses` \| `habits`) |
+| `enabled` | `BOOLEAN` | `NOT NULL DEFAULT true` |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
+| *Constraint* | `UNIQUE(user_id, module_key)` | Un estado por módulo y usuario |
+
+---
+
+### 2.2. Tablas del Módulo Gestor de Gastos
+
+#### `expense_categories`
+| Columna | Tipo | Restricciones / Notas |
+| :--- | :--- | :--- |
+| `id` | `UUID` | PK |
+| `user_id` | `UUID` | FK → `users.id` (`ON DELETE CASCADE`) |
+| `name` | `VARCHAR(60)` | `NOT NULL` |
+| `description` | `VARCHAR(160)` | Nullable (opcional; puede quedar en `NULL` y agregarse o editarse luego) |
+| `type` | `VARCHAR(16)` | `NOT NULL` (`expense` \| `income`) |
+| `icon` | `VARCHAR(40)` | `NOT NULL` (clave del catálogo oficial de íconos SVG, ej. `home`, `utensils`, `bolt`, `briefcase`) |
+| `color` | `CHAR(7)` | `NOT NULL` (hex `#RRGGBB` validado por Zod) |
+| `is_default_seed` | `BOOLEAN` | `NOT NULL DEFAULT false` (solo informativo; **todas** son editables por el usuario) |
+| `archived_at` | `TIMESTAMPTZ` | Nullable (soft-archive para preservar historial) |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
+| *Constraint* | `UNIQUE(user_id, type, LOWER(name))` WHERE `archived_at IS NULL` | Evita duplicados activos por tipo |
+
+**Categorías sembradas automáticamente al crear un usuario (100% editables):**
+- **Gastos (`expense`):** `Alquiler` (`home`), `Impuestos` (`receipt`), `Luz` (`zap`), `Gas` (`flame`), `Comida` (`utensils`), `Transporte` (`car`), `Suscripciones` (`headphones`), `Otros gastos` (`tag`).
+- **Ingresos (`income`):** `Sueldo` (`briefcase`), `Freelance` (`laptop`), `Otros ingresos` (`wallet`).
+
+#### `transactions`
+| Columna | Tipo | Restricciones / Notas |
+| :--- | :--- | :--- |
+| `id` | `UUID` | PK |
+| `user_id` | `UUID` | FK → `users.id` (`ON DELETE CASCADE`) |
+| `category_id` | `UUID` | FK → `expense_categories.id` (`ON DELETE RESTRICT`) |
+| `type` | `VARCHAR(16)` | `NOT NULL` (`expense` \| `income`) |
+| `description` | `VARCHAR(160)` | Nullable (opcional para carga rápida sin fricción; si es `NULL`, la UI muestra el nombre de la categoría) |
+| `amount` | `NUMERIC(14, 2)` | `NOT NULL CHECK (amount > 0)` (monto en moneda original) |
+| `currency` | `CHAR(3)` | `NOT NULL` (ej. `ARS`, `USD`) |
+| `base_currency` | `CHAR(3)` | `NOT NULL` (moneda base del usuario al momento del registro) |
+| `exchange_rate` | `NUMERIC(14, 4)` | `NOT NULL DEFAULT 1.0000` (**snapshot** aplicado) |
+| `exchange_rate_source` | `VARCHAR(60)` | Nullable (ej. `dolarapi:tarjeta`, `manual`, `same_currency`) |
+| `base_amount` | `NUMERIC(14, 2)` | `NOT NULL` (`ROUND(amount * exchange_rate, 2)`) |
+| `is_recurring` | `BOOLEAN` | `NOT NULL DEFAULT false` (útil para ingresos mensuales o gastos fijos) |
+| `occurred_at` | `DATE` | `NOT NULL` (fecha editable del movimiento) |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
+| *Índice* | `(user_id, occurred_at DESC)` | Acelera listados y reportes mensuales |
+
+#### `exchange_rates_cache`
+| Columna | Tipo | Restricciones / Notas |
+| :--- | :--- | :--- |
+| `id` | `UUID` | PK |
+| `from_currency` | `CHAR(3)` | `NOT NULL` (ej. `USD`) |
+| `to_currency` | `CHAR(3)` | `NOT NULL` (ej. `ARS`) |
+| `rate_type` | `VARCHAR(32)` | `NOT NULL` (ej. `tarjeta`) |
+| `rate` | `NUMERIC(14, 4)` | `NOT NULL` |
+| `source` | `VARCHAR(60)` | `NOT NULL` (ej. `dolarapi`) |
+| `fetched_at` | `TIMESTAMPTZ` | `NOT NULL` |
+| `expires_at` | `TIMESTAMPTZ` | `NOT NULL` (TTL recomendado: 30–60 min) |
+| *Constraint* | `UNIQUE(from_currency, to_currency, rate_type)` | Un registro vigente por par/tipo |
+
+---
+
+### 2.3. Tablas del Módulo Habit Tracker
+
+#### `habits`
+| Columna | Tipo | Restricciones / Notas |
+| :--- | :--- | :--- |
+| `id` | `UUID` | PK |
+| `user_id` | `UUID` | FK → `users.id` (`ON DELETE CASCADE`) |
+| `name` | `VARCHAR(80)` | `NOT NULL` |
+| `group_name` | `VARCHAR(40)` | Nullable (ej. `Salud`, `Estudio`, `Personal`) |
+| `icon` | `VARCHAR(40)` | `NOT NULL DEFAULT 'check-circle'` |
+| `color` | `CHAR(7)` | `NOT NULL DEFAULT '#0f766e'` |
+| `frequency_type` | `VARCHAR(16)` | `NOT NULL DEFAULT 'daily'` (`daily` \| `weekdays`) |
+| `target_days` | `SMALLINT[]` | Nullable (ej. `[1,3,5]` para Lun/Mié/Vie; `1=Lun..7=Dom`) |
+| `archived_at` | `TIMESTAMPTZ` | Nullable |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
+
+#### `habit_logs`
+| Columna | Tipo | Restricciones / Notas |
+| :--- | :--- | :--- |
+| `id` | `UUID` | PK |
+| `user_id` | `UUID` | FK → `users.id` (`ON DELETE CASCADE`) |
+| `habit_id` | `UUID` | FK → `habits.id` (`ON DELETE CASCADE`) |
+| `log_date` | `DATE` | `NOT NULL` (fecha local según `users.timezone`) |
+| `completed` | `BOOLEAN` | `NOT NULL DEFAULT true` |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
+| *Constraint* | `UNIQUE(habit_id, log_date)` | Un check-in por hábito y día local |
+
+---
+
+## 3. Contratos de API REST (`/api/v1`)
+
+### Convenciones
+- Respuestas exitosas: `{ "data": ... }` (y `"meta"` cuando haya paginación o totales).
+- Respuestas de error (centralizadas por `errorHandler`):
+  ```json
+  {
+    "error": {
+      "code": "VALIDATION_ERROR",
+      "message": "El monto debe ser mayor a cero.",
+      "details": []
+    }
+  }
+  ```
+- Autenticación: Header `Authorization: Bearer <access_token>`. Todos los endpoints privados extraen `userId` únicamente del JWT verificado (nunca del body/query).
+
+### Endpoints
+
+| Módulo | Método y Ruta | Propósito |
+| :--- | :--- | :--- |
+| **Auth** | `POST /api/v1/auth/register` | Registro email + contraseña + seeding atómico de categorías y módulos. |
+| **Auth** | `POST /api/v1/auth/login` | Login email + contraseña → devuelve Access + Refresh JWT. |
+| **Auth** | `POST /api/v1/auth/google` | Verifica `idToken` de Google OAuth, crea usuario (con seeding si es nuevo) o inicia sesión. |
+| **Auth** | `POST /api/v1/auth/refresh` | Rota Refresh Token y emite nuevo Access Token. |
+| **Auth** | `POST /api/v1/auth/logout` | Revoca Refresh Token actual. |
+| **Users** | `GET /api/v1/users/me` | Obtiene perfil, preferencias (`base_currency`, `timezone`, `theme`) y módulos activos. |
+| **Users** | `PATCH /api/v1/users/me` | Actualiza nombre, `base_currency`, `timezone`, `theme`. |
+| **Users** | `POST /api/v1/users/me/avatar` | Sube foto de perfil a Cloudinary y guarda `avatar_url`. |
+| **Users** | `PATCH /api/v1/users/me/modules/:moduleKey` | Activa o desactiva un módulo (`expenses`, `habits`). |
+| **Gastos** | `GET /api/v1/expenses/categories` | Lista categorías activas del usuario (filtrable por `type=expense\|income`). |
+| **Gastos** | `POST /api/v1/expenses/categories` | Crea categoría personalizada (`name`, `type`, `icon`, `color`, `description?`). |
+| **Gastos** | `PATCH /api/v1/expenses/categories/:id` | Edita **cualquier** categoría del usuario (`name`, `icon`, `color`, `description?`). |
+| **Gastos** | `DELETE /api/v1/expenses/categories/:id` | Elimina si no tiene movimientos; archiva (`archived_at`) si ya tiene historial. |
+| **Gastos** | `GET /api/v1/expenses/transactions` | Lista movimientos filtrables por `month=YYYY-MM`, `type`, `categoryId`. |
+| **Gastos** | `POST /api/v1/expenses/transactions` | Registra gasto o ingreso; si `currency !== base_currency`, aplica cotización cacheada (o manual) y guarda snapshot. |
+| **Gastos** | `PATCH /api/v1/expenses/transactions/:id` | Edita monto, moneda, cotización manual, categoría, descripción o fecha. |
+| **Gastos** | `DELETE /api/v1/expenses/transactions/:id` | Elimina un movimiento validando `user_id`. |
+| **Gastos** | `GET /api/v1/expenses/reports/monthly?month=YYYY-MM` | Balance neto, total ingresos, total gastos y desglose por categoría en moneda base. |
+| **Divisas** | `GET /api/v1/exchange-rates?from=USD&to=ARS&type=tarjeta` | Devuelve cotización desde cache DB (o refresca desde DolarApi si venció el TTL). |
+| **Hábitos** | `GET /api/v1/habits?date=YYYY-MM-DD` | Lista hábitos activos con estado del día, matriz de últimos 7 días, racha actual y mejor racha. |
+| **Hábitos** | `POST /api/v1/habits` | Crea hábito (`name`, `group_name`, `icon`, `color`, `frequency_type`, `target_days`). |
+| **Hábitos** | `PATCH /api/v1/habits/:id` | Edita hábito del usuario. |
+| **Hábitos** | `DELETE /api/v1/habits/:id` | Archiva o elimina hábito del usuario. |
+| **Hábitos** | `POST /api/v1/habits/:id/toggle` | Marca o desmarca cumplimiento para una fecha local (`log_date`, default "hoy" en `users.timezone`). |
+
+---
+
+## 4. Historias de Usuario y Casos de Uso
+
+### Historias de Usuario Principales
+1. **HU-01:** Como usuario, quiero registrarme con email/contraseña o con mi cuenta de Google sin fricción, para empezar a usar mis módulos desde PC o celular.
+2. **HU-02:** Como usuario, quiero tener categorías prearmadas básicas al crear mi cuenta (alquiler, impuestos, luz, gas, comida, sueldo, etc.), para comenzar a cargar movimientos sin configurar todo desde cero.
+3. **HU-03:** Como usuario, quiero poder crear categorías personalizadas (tanto de gastos como de ingresos) y **editar todas las categorías existentes** eligiendo nombre, ícono y color, para distinguirlas a mi gusto.
+4. **HU-04:** Como usuario, quiero cargar gastos e ingresos manuales (mensuales o eventuales) con fecha editable, y si cargo un gasto en otra moneda (ej. USD) ver al instante el valor aproximado en mi moneda base (ej. ARS con dólar tarjeta) guardando ese snapshot.
+5. **HU-05:** Como usuario, quiero ver mi balance rápido, distribución por categorías y reporte mensual para entender en qué se va mi dinero.
+6. **HU-06:** Como usuario, quiero crear hábitos, tildar mi cumplimiento diario en un toque y ver mis rachas reales según mi zona horaria.
+7. **HU-07:** Como usuario, quiero activar o desactivar módulos según lo que necesite y navegar con un sidebar consistente tanto en escritorio como en mobile.
+
+---
+
+### Casos de Uso Detallados
+
+#### CU-01 — Registro con Email y Contraseña + Seeding Inicial
+- **Actor:** Visitante no autenticado.
+- **Precondiciones:** Email no registrado previamente.
+- **Flujo principal:**
+  1. El usuario ingresa nombre, email y contraseña (mínimo 8 caracteres). El cliente envía también la `timezone` detectada por el navegador (`Intl.DateTimeFormat().resolvedOptions().timeZone`).
+  2. El backend valida los datos con Zod y verifica que el email no exista.
+  3. Hashea la contraseña (`bcrypt`/`argon2`) e inicia una **transacción DB**:
+     - Crea el registro en `users` (`email_verified = false`, `base_currency = 'ARS'`).
+     - Inserta `user_modules` (`expenses = true`, `habits = true`).
+     - Siembra las categorías iniciales atómicas en `expense_categories` (gastos e ingresos) asignadas a ese `user_id`.
+  4. Genera Access Token + Refresh Token (guardando `token_hash` en `refresh_tokens`) y retorna los datos del usuario.
+- **Flujos alternativos / Excepciones:**
+  - *Email ya registrado:* retorna `409 Conflict` con mensaje claro.
+  - *Contraseña débil o email inválido:* retorna `400 Validation Error`.
+- **Postcondiciones:** Usuario autenticado, con sus propias categorías editables listas para usar.
+
+#### CU-02 — Inicio de Sesión (Email/Contraseña y Google OAuth)
+- **Actor:** Usuario registrado o nuevo usuario vía Google.
+- **Precondiciones:** Credenciales válidas o token de Google válido.
+- **Flujo principal (Email):** Valida email/password contra `password_hash`, emite par JWT y redirige al Hub.
+- **Flujo principal (Google OAuth):**
+  1. El cliente completa el flujo OAuth con Google y envía el `idToken` a `POST /api/v1/auth/google`.
+  2. El backend verifica la firma y audiencia del token con Google.
+  3. Si existe un usuario con ese `google_id` o `email`, lo vincula e inicia sesión; si no existe, crea el usuario y ejecuta el mismo **seeding atómico** de CU-01.
+- **Excepciones:** Credenciales inválidas → `401 Unauthorized` (mensaje genérico sin revelar si existe el email).
+
+#### CU-03 — Configurar Perfil y Preferencias
+- **Actor:** Usuario autenticado.
+- **Precondiciones:** Sesión activa.
+- **Flujo principal:**
+  1. El usuario abre Perfil/Configuración desde el pie del sidebar.
+  2. Puede actualizar nombre, moneda base (`ARS`, `USD`, `EUR`, etc.), zona horaria, tema (`light`/`dark`) y foto de perfil (subida a Cloudinary).
+  3. El sistema persiste los cambios y actualiza la interfaz inmediatamente.
+- **Postcondiciones:** Nuevos gastos usan la nueva moneda base y el Habit Tracker usa la nueva zona horaria para calcular "hoy".
+
+#### CU-04 — Gestionar Módulos Activos
+- **Actor:** Usuario autenticado.
+- **Precondiciones:** Sesión activa.
+- **Flujo principal:**
+  1. El usuario accede a "Gestionar módulos" en el sidebar.
+  2. Activa o desactiva el switch de `Gastos` o `Hábitos`.
+  3. El sistema llama a `PATCH /api/v1/users/me/modules/:moduleKey`.
+  4. El sidebar y el Hub reflejan inmediatamente solo los módulos habilitados, sin borrar datos históricos de módulos desactivados.
+
+#### CU-05 — Crear Categoría Personalizada (Gasto o Ingreso)
+- **Actor:** Usuario autenticado.
+- **Precondiciones:** Módulo `expenses` activo.
+- **Flujo principal:**
+  1. El usuario entra a la sección **Categorías** (en pestaña Gastos o Ingresos) y selecciona "Nueva categoría".
+  2. Ingresa nombre, selecciona tipo (`expense` o `income`), elige un **ícono** del catálogo SVG, un **color** de la paleta (o selector hex válido) y opcionalmente una descripción (puede quedar en `null` y agregarse después).
+  3. El backend valida con Zod (`icon` dentro del catálogo permitido, `color` hex `#RRGGBB`, `description` opcional/nullable, nombre único activo para ese usuario y tipo) y crea la categoría asociada exclusivamente a `user_id`.
+- **Excepciones:** Nombre duplicado en el mismo tipo → `409 Conflict`.
+- **Postcondiciones:** La nueva categoría aparece de inmediato en el selector de movimientos y reportes con su ícono y color.
+
+#### CU-06 — Editar Cualquier Categoría (Incluidas las Prearmadas)
+- **Actor:** Usuario autenticado.
+- **Precondiciones:** Existe una categoría perteneciente al `user_id` del usuario (sea creada por el usuario o sembrada automáticamente en CU-01).
+- **Flujo principal:**
+  1. El usuario selecciona cualquier categoría (ej. `Comida` o `Alquiler`) y toca "Editar".
+  2. Modifica su nombre, descripción (opcional/nullable), **ícono** SVG y/o **color**.
+  3. El frontend envía `PATCH /api/v1/expenses/categories/:id`.
+  4. El backend verifica estrictamente que `category.user_id === req.user.id`, valida los nuevos campos con Zod y actualiza el registro.
+- **Excepciones:** Categoría inexistente o perteneciente a otro usuario → `404 Not Found` (protección contra IDOR).
+- **Postcondiciones:** Todos los movimientos pasados y futuros asociados a esa categoría reflejan inmediatamente el nuevo nombre, ícono y color sin alterar otros usuarios.
+
+#### CU-07 — Archivar / Eliminar Categoría
+- **Actor:** Usuario autenticado.
+- **Precondiciones:** Categoría perteneciente al usuario.
+- **Flujo principal:**
+  1. El usuario solicita eliminar una categoría.
+  2. Si la categoría **no** tiene movimientos asociados, el backend la elimina físicamente.
+  3. Si **sí** tiene movimientos históricos, el backend realiza un soft-archive (`archived_at = now()`), ocultándola de los selectores de nuevos movimientos pero preservando su nombre/ícono/color en los reportes históricos.
+
+#### CU-08 — Registrar Gasto o Ingreso (Moneda Base o Multimoneda)
+- **Actor:** Usuario autenticado.
+- **Precondiciones:** Al menos una categoría activa del tipo seleccionado.
+- **Flujo principal:**
+  1. El usuario abre el compositor inline (`+ Nuevo movimiento`).
+  2. Selecciona tipo (`Gasto` o `Ingreso`), ingresa monto, moneda (`ARS`, `USD`, etc.), categoría, fecha (default hoy, editable), si es recurrente/mensual y **opcionalmente** una descripción (puede quedar en `null` para registrar gastos en segundos y completarse o editarse más adelante; si es `null`, la UI muestra el nombre de la categoría como título del movimiento).
+  3. Si `currency !== base_currency`:
+     - El cliente consulta `GET /api/v1/exchange-rates` y muestra en vivo el monto aproximado en moneda base (ej. `USD 20 → ≈ $31.000 ARS`).
+     - Al guardar, el backend obtiene la tasa vigente (desde cache DB o API externa; o respeta la tasa manual si el usuario la sobrescribió), calcula `base_amount` con precisión exacta y persiste el **snapshot** (`exchange_rate`, `exchange_rate_source`, `base_amount`).
+  4. Si `currency === base_currency`, persiste `exchange_rate = 1.0000` y `base_amount = amount`.
+- **Flujos alternativos:**
+  - *API externa caída y cache expirado:* si existe un valor previo en `exchange_rates_cache`, se usa como fallback marcando la fuente y avisando; si no existe ninguno, el sistema permite ingresar una cotización manual sin bloquear al usuario.
+- **Postcondiciones:** El movimiento aparece en el listado y actualiza inmediatamente balance y totales del mes.
+
+#### CU-09 — Consultar Balance Rápido, Dashboard y Reporte Mensual
+- **Actor:** Usuario autenticado.
+- **Precondiciones:** Sesión activa.
+- **Flujo principal:**
+  1. El usuario selecciona un mes (default mes actual en su `timezone`).
+  2. El backend calcula en SQL (`SUM(base_amount)`) ingresos totales, gastos totales, balance neto (`ingresos - gastos`) y agrupación por categoría con porcentajes.
+  3. La interfaz muestra los montos en `tabular-nums`, diferenciando ingresos/gastos y mostrando el monto original junto al equivalente ARS en movimientos multimoneda.
+
+#### CU-10 — Crear y Gestionar Hábitos
+- **Actor:** Usuario autenticado.
+- **Precondiciones:** Módulo `habits` activo.
+- **Flujo principal:**
+  1. El usuario crea un hábito definiendo nombre, grupo opcional, ícono, color y frecuencia (`daily` o días específicos de la semana).
+  2. Puede editarlo o archivarlo en cualquier momento sin afectar registros de otros hábitos.
+
+#### CU-11 — Check-in Diario y Cálculo de Rachas por Zona Horaria
+- **Actor:** Usuario autenticado.
+- **Precondiciones:** Hábito activo perteneciente al usuario.
+- **Flujo principal:**
+  1. El usuario toca el checkbox del hábito para el día actual (o un día de la semana visible).
+  2. El cliente envía `POST /api/v1/habits/:id/toggle` con la fecha local (`YYYY-MM-DD`).
+  3. El backend verifica que la fecha no sea futura respecto a `users.timezone`, inserta o alterna `habit_logs(habit_id, log_date)` y recalcula:
+     - **Racha actual (`currentStreak`):** días consecutivos cumplidos hacia atrás desde hoy (o desde ayer si hoy todavía no se marcó, para no mostrar 0 mientras el día sigue en curso), respetando `target_days` si es un hábito semanal.
+     - **Mejor racha (`bestStreak`):** máxima secuencia histórica del hábito.
+  4. La UI actualiza el estado y la racha al instante.
+
+---
+
+## 5. Lineamientos UX / UI Aprobados para v1
+
+- **Referencia visual oficial:** [DESIGN.md](../DESIGN.md) (modo **Operate** de `impeccable` + micro-interacciones de `emil-design-eng`, implementado con **Tailwind CSS** + variables semánticas).
+- **Navegación unificada Desktop + Mobile:**
+  - Desktop (`> 860px`): Sidebar fijo en capa neutra secundaria.
+  - Mobile (`<= 860px`): Sidebar Off-Canvas lateral izquierdo con curva `--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1)`, backdrop suave y cierre por toque afuera o tecla `Escape`.
+- **Consistencia visual:** Íconos 100% SVG del mismo peso de trazo (cero emojis como íconos de UI), soporte Claro/Oscuro, `tabular-nums` en montos/fechas/rachas, feedback táctil `:active { transform: scale(0.97) }`, carga rápida inline en lugar de modales innecesarios.
+- **PWA:** Manifest + meta tags iOS/Android para instalación en pantalla de inicio.
+
+---
+
+## 6. Estrategia de Testing Modular, E2E y Gate Obligatorio
+
+### 6.1. Tests Modulares (Unitarios e Integración)
+Cada módulo de dominio mantiene sus propios tests aislados (`__tests__/`):
+- **`auth`:** hash de contraseñas, generación/verificación/rotación de JWT, registro con seeding atómico de categorías, rechazo de emails duplicados, aislamiento ante credenciales inválidas.
+- **`users`:** actualización de moneda base/`timezone`, activación/desactivación de módulos.
+- **`expenses`:**
+  - CRUD de categorías (incluyendo **edición de categorías prearmadas con cambio de nombre, ícono y color** y bloqueo IDOR entre usuarios).
+  - Soft-archive de categoría con movimientos vs borrado físico sin movimientos.
+  - Precisión monetaria exacta (sin errores de punto flotante).
+  - Cálculo de balance y reporte mensual con mezcla de ARS + USD.
+- **`exchange-rates`:** lectura desde cache dentro del TTL, refresco al expirar TTL, fallback ante fallo de API externa, guardado y edición de snapshot.
+- **`habits`:** cálculo de `currentStreak` y `bestStreak` para hábitos diarios y semanales, borde de medianoche con `timezone` (ej. `America/Argentina/Buenos_Aires` a las 22:30 hs local vs UTC).
+
+### 6.2. Tests End-to-End en Navegador Real (Playwright)
+Suite E2E ejecutable en Chromium real (`Desktop 1440×900` y `Mobile 390×844`) cubriendo los flujos críticos:
+1. **Registro / Login y Seeding:** crear cuenta nueva y verificar que aparecen las categorías prearmadas y el Hub.
+2. **Gestión de Categorías:** crear una categoría personalizada con ícono y color, **editar una categoría prearmada** cambiándole nombre, ícono y color, y verificar persistencia tras recargar la página.
+3. **Flujo Gasto Multimoneda + Balance:** cargar un ingreso en ARS y un gasto en USD, verificar visualización del equivalente aproximado en ARS, guardar y validar actualización del balance y reporte mensual.
+4. **Flujo Habit Tracker:** crear hábito, marcar check-in del día, verificar incremento de racha y persistencia tras recargar.
+5. **Responsive + Sidebar Mobile:** verificar en viewport `390×844` que no hay overflow horizontal, abrir y cerrar el sidebar mobile, y navegar entre Resumen, Gastos, Hábitos y Módulos.
+
+### 6.3. Reglas Innegociables de Calidad y Entrega
+1. **Inmutabilidad de tests:** Una vez escrito y validado un test, **no puede modificarse, relajarse ni saltearse** para hacerlo pasar. Si un test falla tras un cambio, debe corregirse el código de producción. Solo se puede modificar un test si el requerimiento cambió explícitamente y se documentó/justificó previamente.
+2. **Gate obligatorio antes de entregar:** Antes de presentar cualquier fase o versión al usuario, deben ejecutarse y pasar al 100%:
+   - Typecheck (`tsc --noEmit` con `strict: true` en `client/` y `server/`).
+   - Lint (`eslint`).
+   - Todos los tests modulares (unitarios e integración).
+   - Toda la suite End-to-End de Playwright en navegador real (Desktop y Mobile).

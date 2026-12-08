@@ -1,0 +1,48 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Environment variables (keep .env.example)
+.env
+.env.*
+!.env.example
+!**/.env.example
+
+# Build & compilation outputs
+dist/
+build/
+out/
+*.tsbuildinfo
+
+# Deployment & local tooling
+.vercel/
+.cache/
+.turbo/
+
+# Testing & Playwright artifacts
+coverage/
+playwright-report/
+test-results/
+playwright/.cache/
+
+# Agent / AI local configuration & skills
+CLAUDE.md
+.agents/
+skills-lock.json
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+*.swp
+*.swo
+*~
