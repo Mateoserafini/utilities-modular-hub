@@ -1,0 +1,193 @@
+import { ArrowLeft, Pencil, Plus, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { Link } from 'react-router';
+import type { Category, TransactionType } from '@hub/shared';
+import { ApiRequestError } from '../../../shared/api/http';
+import { Button } from '../../../shared/components/Button';
+import { CategoryBadge } from '../../../shared/components/CategoryIcon';
+import { PageHeader } from '../../../shared/components/PageHeader';
+import { FormError } from '../../auth/FormError';
+import { CategoryForm } from './CategoryForm';
+import {
+  useCategories,
+  useCreateCategory,
+  useDeleteCategory,
+  useUpdateCategory,
+} from './useCategories';
+
+const TABS: { type: TransactionType; label: string }[] = [
+  { type: 'expense', label: 'Gastos' },
+  { type: 'income', label: 'Ingresos' },
+];
+
+const message = (err: unknown) =>
+  err instanceof ApiRequestError ? err.message : err ? 'No se pudo guardar.' : null;
+
+type Mode =
+  | { kind: 'idle' }
+  | { kind: 'create' }
+  | { kind: 'edit'; id: string }
+  | { kind: 'confirm'; id: string };
+
+export function CategoriesPage() {
+  const [tab, setTab] = useState<TransactionType>('expense');
+  const [mode, setMode] = useState<Mode>({ kind: 'idle' });
+  const [notice, setNotice] = useState<string | null>(null);
+  const { data, isPending, isError } = useCategories();
+  const create = useCreateCategory();
+  const update = useUpdateCategory();
+  const remove = useDeleteCategory();
+
+  const visible = (data ?? []).filter((c) => c.type === tab);
+  const close = () => {
+    setMode({ kind: 'idle' });
+    create.reset();
+    update.reset();
+  };
+
+  function onDelete(category: Category) {
+    remove.mutate(category.id, {
+      onSuccess: ({ result }) => {
+        setMode({ kind: 'idle' });
+        setNotice(
+          result === 'archived'
+            ? `${category.name} tiene movimientos: quedó archivada y se conserva en tus reportes.`
+            : `${category.name} se eliminó.`,
+        );
+      },
+    });
+  }
+
+  return (
+    <>
+      <Link
+        to="/expenses"
+        className="mb-4 inline-flex items-center gap-1 text-sm text-ink-muted hover:text-ink"
+      >
+        <ArrowLeft aria-hidden size={16} />
+        Gastos
+      </Link>
+      <PageHeader title="Categorías">
+        Todas son tuyas: renombralas, cambiales ícono y color.
+      </PageHeader>
+
+      <div
+        role="tablist"
+        aria-label="Tipo de categoría"
+        className="mb-4 inline-flex rounded-lg bg-sunken p-1"
+      >
+        {TABS.map(({ type, label }) => (
+          <button
+            key={type}
+            type="button"
+            role="tab"
+            aria-selected={tab === type}
+            onClick={() => {
+              setTab(type);
+              close();
+              setNotice(null);
+            }}
+            className={`h-9 rounded-md px-4 text-sm font-medium transition-colors ${
+              tab === type ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted hover:text-ink'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {notice && (
+        <p role="status" className="mb-4 text-sm text-ink-muted">
+          {notice}
+        </p>
+      )}
+
+      <div className="flex max-w-2xl flex-col gap-3">
+        {mode.kind === 'create' ? (
+          <CategoryForm
+            title="Nueva categoría"
+            pending={create.isPending}
+            error={message(create.error)}
+            onCancel={close}
+            onSubmit={(values) => create.mutate({ ...values, type: tab }, { onSuccess: close })}
+          />
+        ) : (
+          <Button className="self-start" onClick={() => setMode({ kind: 'create' })}>
+            <Plus aria-hidden size={18} />
+            Nueva categoría
+          </Button>
+        )}
+
+        {isPending && <p className="text-sm text-ink-muted">Cargando…</p>}
+        {isError && <FormError message="No se pudieron cargar las categorías." />}
+
+        <ul className="flex flex-col divide-y divide-line rounded-xl border border-line bg-surface">
+          {visible.map((category) =>
+            mode.kind === 'edit' && mode.id === category.id ? (
+              <li key={category.id} className="p-2">
+                <CategoryForm
+                  title={`Editar ${category.name}`}
+                  initial={category}
+                  pending={update.isPending}
+                  error={message(update.error)}
+                  onCancel={close}
+                  onSubmit={(input) =>
+                    update.mutate({ id: category.id, input }, { onSuccess: close })
+                  }
+                />
+              </li>
+            ) : (
+              <li key={category.id} className="flex items-center gap-3 px-4 py-3">
+                <CategoryBadge icon={category.icon} color={category.color} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">{category.name}</p>
+                  {category.description && (
+                    <p className="truncate text-sm text-ink-muted">{category.description}</p>
+                  )}
+                </div>
+                {mode.kind === 'confirm' && mode.id === category.id ? (
+                  <div className="flex items-center gap-1">
+                    <Button variant="ghost" onClick={() => setMode({ kind: 'idle' })}>
+                      Cancelar
+                    </Button>
+                    <Button onClick={() => onDelete(category)} disabled={remove.isPending}>
+                      Confirmar
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="flex items-center">
+                    <button
+                      type="button"
+                      aria-label={`Editar ${category.name}`}
+                      onClick={() => {
+                        update.reset();
+                        setMode({ kind: 'edit', id: category.id });
+                      }}
+                      className="grid size-11 place-items-center rounded-lg text-ink-muted hover:bg-sunken hover:text-ink"
+                    >
+                      <Pencil aria-hidden size={18} />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Eliminar ${category.name}`}
+                      onClick={() => setMode({ kind: 'confirm', id: category.id })}
+                      className="grid size-11 place-items-center rounded-lg text-ink-muted hover:bg-sunken hover:text-danger"
+                    >
+                      <Trash2 aria-hidden size={18} />
+                    </button>
+                  </div>
+                )}
+              </li>
+            ),
+          )}
+          {data && visible.length === 0 && (
+            <li className="px-4 py-6 text-sm text-ink-muted">
+              Todavía no tenés categorías de este tipo.
+            </li>
+          )}
+        </ul>
+        <FormError message={remove.error ? message(remove.error) : null} />
+      </div>
+    </>
+  );
+}

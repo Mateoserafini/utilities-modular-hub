@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router';
 import { LoginPage } from '../features/auth/LoginPage';
 import { RegisterPage } from '../features/auth/RegisterPage';
+import { CategoriesPage } from '../features/expenses/categories/CategoriesPage';
 import { ExpensesPage } from '../features/expenses/ExpensesPage';
 import { HabitsPage } from '../features/habits/HabitsPage';
 import { HubPage } from '../features/hub/HubPage';
@@ -22,6 +23,7 @@ export function AppRoutes() {
           <Route index element={<HubPage />} />
           <Route element={<RequireModule module="expenses" />}>
             <Route path="/expenses" element={<ExpensesPage />} />
+            <Route path="/expenses/categories" element={<CategoriesPage />} />
           </Route>
           <Route element={<RequireModule module="habits" />}>
             <Route path="/habits" element={<HabitsPage />} />
