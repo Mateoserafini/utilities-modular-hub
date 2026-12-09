@@ -90,7 +90,7 @@ export function ExpensesPage() {
             title="Nuevo movimiento"
             categories={categories}
             today={today}
-            currency={user.baseCurrency}
+            baseCurrency={user.baseCurrency}
             pending={create.isPending}
             error={message(create.error)}
             onCancel={close}
@@ -128,7 +128,7 @@ export function ExpensesPage() {
                     title="Editar movimiento"
                     categories={categories}
                     today={today}
-                    currency={t.currency}
+                    baseCurrency={t.baseCurrency}
                     initial={t}
                     pending={update.isPending}
                     error={message(update.error)}
@@ -153,6 +153,11 @@ export function ExpensesPage() {
                     }`}
                   >
                     {`${t.type === 'income' ? '+' : '−'}${formatMoney(t.amount, t.currency)}`}
+                    {t.currency !== t.baseCurrency && (
+                      <span className="block text-right text-xs font-normal text-ink-muted">
+                        {`≈ ${formatMoney(t.baseAmount, t.baseCurrency)}`}
+                      </span>
+                    )}
                   </p>
                   {mode.kind === 'confirm' && mode.id === t.id ? (
                     <div className="flex items-center gap-1">
