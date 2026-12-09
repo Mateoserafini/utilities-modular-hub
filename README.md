@@ -48,17 +48,20 @@ pnpm dev
 
 Abre el server en `http://localhost:3000` y la app en **http://localhost:5173**. Entrá a esa URL, creá una cuenta y listo. Para probar la vista mobile, usá las herramientas de desarrollador del navegador (modo dispositivo, 390×844).
 
-### Qué probar en la app (nada de esto fue revisado visualmente todavía)
+### Qué probar en la app
 
 1. **Registro / login**: crear cuenta, recargar (la sesión sigue), cerrar sesión desde el pie del sidebar.
-2. **Sidebar**: fijo en Desktop; en Mobile se abre con el botón de menú y se cierra con `Escape`, tocando afuera o al navegar.
-3. **Perfil** (tu nombre al pie del sidebar): nombre, moneda base, zona horaria, tema claro/oscuro, foto, y "Compras en dólares" (modo de pago del resumen + IIBB).
-4. **Módulos**: desactivar Gastos o Hábitos los saca del sidebar sin borrar datos.
-5. **Gastos → Categorías**: las 11 prearmadas, crear, editar (nombre, ícono, color), eliminar/archivar.
-6. **Gastos**: cargar gastos e ingresos en ARS; cargar uno en **USD** y ver el desglose tipo impuestito (oficial + IVA + IIBB + Ganancias según el modo de pago); resumen del mes con balance y barras por categoría; navegar meses.
-7. **Hábitos**: crear (diario o días específicos), marcar hoy en un toque, tildar días anteriores en la matriz, ver rachas.
+2. **Resumen (Hub)**: balance del mes y hábitos de hoy con check de un toque. En Mobile, el botón flotante **+** abre "Nuevo movimiento" o "Marcar hábitos".
+3. **Sidebar**: fijo en Desktop; en Mobile se abre con el botón de menú y se cierra con `Escape`, tocando afuera o al navegar.
+4. **Perfil** (tu nombre al pie del sidebar): nombre, moneda base, zona horaria, tema claro/oscuro, foto, y "Compras en dólares" (modo de pago del resumen + IIBB).
+5. **Módulos**: desactivar Gastos o Hábitos los saca del sidebar sin borrar datos.
+6. **Gastos → Categorías**: las 11 prearmadas, crear, editar (nombre, ícono, color), eliminar/archivar.
+7. **Gastos**: cargar gastos e ingresos en ARS; cargar uno en **USD** y ver el desglose tipo impuestito (oficial + IVA + IIBB + Ganancias según el modo de pago); resumen del mes con balance y barras por categoría; navegar meses.
+8. **Hábitos**: crear (diario o días específicos), marcar hoy en un toque, tildar días anteriores en la matriz, ver rachas.
 
 > **Login con Google y foto de perfil** necesitan credenciales reales en `.env` (`GOOGLE_CLIENT_ID`, `VITE_GOOGLE_CLIENT_ID`, `CLOUDINARY_URL`). Sin ellas el botón de Google no aparece y subir foto responde "no está configurado"; el resto funciona igual.
+>
+> **PWA (instalar en el celular)**: el service worker solo se genera en el build de producción (`pnpm --filter client build`); en `pnpm dev` no hay instalación offline. Se prueba de verdad una vez desplegada con HTTPS.
 >
 > **Cotización del dólar**: en desarrollo se consulta DolarApi de verdad (necesita internet). Si no responde, la app te pide cargar la cotización a mano.
 
@@ -90,6 +93,7 @@ utilities-modular-hub/
 ├── e2e/                 Tests de navegador real (Playwright)
 ├── api/                 Puerta de entrada para Vercel (1 archivo)
 ├── docker/              Script que crea la base de tests (1 archivo)
+├── scripts/             Utilidades sueltas (genera los íconos de la PWA)
 ├── Documents/           intent, spec, diseño, planes y registro de sesiones
 ├── docker-compose.yml   Postgres local en Docker
 ├── package.json         Scripts de todo el repo (dev, test, gate…)
@@ -106,9 +110,10 @@ utilities-modular-hub/
 - **`shared/`**: el server valida cada request con Zod y el client usa **los mismos** esquemas para validar formularios y respuestas. También vive acá el cálculo del dólar con impuestos (con aritmética exacta), los catálogos de íconos y las fechas por zona horaria. Si estuviera duplicado en client y server, tarde o temprano dirían cosas distintas. Es un paquete del monorepo (`@hub/shared`) que los otros dos importan.
 - **`e2e/`**: los tests de Playwright prueban client + server + base de datos juntos, así que no pertenecen a ninguno de los dos. Por eso tienen su carpeta.
 - **`api/`**: Vercel exige que las funciones serverless estén en una carpeta `api/` en la raíz del proyecto. Tiene un solo archivo que importa la app de `server/`. No tiene lógica.
+- **`scripts/`**: herramientas que se corren a mano, como `render-icons.mjs`, que genera los PNG de la PWA desde `client/public/icon.svg`.
 - **`docker/` + `docker-compose.yml`**: base de datos local sin instalar nada más que Docker, y una base separada para tests que se puede borrar sin miedo.
 - **Archivos de configuración en la raíz** (`package.json`, `pnpm-workspace.yaml`, `tsconfig.base.json`, `eslint.config.js`): son del monorepo entero. Con ellos un solo `pnpm install` instala todo y un solo `pnpm gate` verifica todo.
-- **Carpetas que aparecen pero no se suben a git**: `node_modules/` (dependencias), `playwright-report/` y `test-results/` (resultados de tests), `.superpowers/` (archivos de trabajo del asistente), `.env` (tus secretos). Están en `.gitignore`.
+- **Carpetas que aparecen pero no se suben a git**: `node_modules/` (dependencias), `.hallmark/` (capturas y registros de la auditoría de diseño), `playwright-report/` y `test-results/` (resultados de tests), `.superpowers/` (archivos de trabajo del asistente), `.env` (tus secretos). Están en `.gitignore`.
 
 ### Adentro de `server/src/`
 
@@ -143,7 +148,7 @@ test/       helpers de tests
 - **`production`**: recibe `develop` cuando se publica (es la que despliega Vercel).
 - **`main`**: copia de `production`, con extras de documentación si hace falta.
 
-Hoy `production` y `main` siguen en el commit de documentación inicial; todo el código está solo en `develop`.
+Al cierre de la sesión 1 las tres ramas quedaron iguales.
 
 ## Stack
 

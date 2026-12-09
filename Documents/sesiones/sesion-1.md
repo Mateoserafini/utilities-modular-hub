@@ -4,9 +4,9 @@
 
 ## Resumen
 
-Se pasó de un repo solo con documentación a una app funcional con **M0 a M10 terminados** (11 de 12 módulos del plan). Todo está en la rama **`develop`** y pusheado. El gate completo pasa: typecheck + lint + **327 tests de Vitest** (58 shared, 68 client, 201 server) + **34 tests E2E** de Playwright en Desktop y Mobile.
+Se pasó de un repo solo con documentación a la **aplicación base terminada**: M0 a M10 completos y, de M11, el Hub, la PWA y la auditoría de diseño. Todo está pusheado en `develop`, `production` y `main`. El gate completo pasa: typecheck + lint + **339 tests de Vitest** (58 shared, 79 client, 202 server) + **39 tests E2E** de Playwright en Desktop y Mobile.
 
-**Falta M11**: Hub con resumen, PWA, auditoría de diseño y deploy (detalle al final).
+**Falta solo el deploy** (Neon + Vercel), más algunos detalles menores (ver al final).
 
 ## Cómo se trabajó
 
@@ -29,6 +29,20 @@ Se pasó de un repo solo con documentación a una app funcional con **M0 a M10 t
 | **M8 · Reporte** | `GET /expenses/reports/monthly`: ingresos, gastos, balance y totales por categoría con porcentaje, calculados en SQL. Tarjetas de resumen y barras por categoría en la pantalla de Gastos. |
 | **M9 · Hábitos API** | Tablas `habits` y `habit_logs`, rachas como función pura (diarios y semanales; el día en curso no corta la racha), CRUD, toggle que rechaza días futuros según la zona horaria del usuario. |
 | **M10 · Hábitos UI** | Tarjetas con check de un toque, matriz de 7 días clickeable, rachas, alta/edición/archivado, días específicos. |
+| **M11 · Hub** | Resumen con el balance del mes y los hábitos que tocan hoy (check de un toque, "X de Y hechos"); cada bloque aparece solo si su módulo está activo. Botón flotante de acción rápida en Mobile (nuevo movimiento o marcar hábitos), que se oculta mientras hay un formulario abierto. `/expenses?nuevo=1` abre el compositor directo. |
+| **M11 · PWA** | `manifest.webmanifest`, íconos 192/512, *maskable* y `apple-touch-icon` (generados desde `client/public/icon.svg` con `scripts/render-icons.mjs`), meta tags de iOS/Android y service worker con `vite-plugin-pwa` que cachea solo la app, nunca la API. El service worker existe solo en el build de producción. |
+| **M11 · Auditoría de diseño** | `/hallmark audit` sobre `client/` (análisis estático + capturas de todas las pantallas en Desktop, Mobile, claro y oscuro). Resultado y correcciones abajo. |
+
+## Auditoría de diseño (hallmark)
+
+- **Antes:** sloplint 0 FAIL, 1 REFLEX (sin estado `:active`), 2 WARN (selección y scrollbar sin tematizar; borde bajo sombra en el menú rápido). La revisión visual de las capturas sumó: filas de gastos cortadas en Mobile, tarjetas de resumen apiladas, el botón flotante tapando campos, flechas pegadas al texto de los links (gate 63), "Utilities Hub" como línea gris sobre el título del login (gate 54), sello de hallmark ausente (gate 20) y **contraste insuficiente en modo oscuro** sobre los colores del usuario (gate 40).
+- **Corregido:** todo lo anterior. Filas de dos líneas en Mobile, balance arriba con ingresos y gastos lado a lado, botón flotante oculto con formularios abiertos, marca con ícono en login y registro, estados `:active` y `disabled`, `::selection`, `caret-color` y `scrollbar-color` con tokens, tinta clara u oscura calculada según el contraste real de cada color de categoría o hábito (con test), días que no tocan marcados con borde punteado en vez de opacidad.
+- **Después:** sloplint limpio (0 FAIL, 0 REFLEX, 0 WARN); se conservan los 10 links, 5 campos, 63 handlers y 2 test hooks.
+- **No corregido (queda para vos):**
+  - **Gate 74, paleta de framework:** los colores de categorías y hábitos son los de Tailwind por defecto (`#ef4444`, `#6366f1`…). Cambiarlos exige tocar tests ya validados que los nombran, así que no lo hice sin tu OK.
+  - **Estados de carga:** hoy dicen "Cargando…"; hallmark recomienda *skeletons* con la forma de lo que viene.
+  - **Revisión final en contexto limpio** de hallmark: no se corrió, para ahorrar consumo.
+  - El modo *render* de sloplint necesita `puppeteer-core` (no instalado); las capturas se hicieron con Playwright.
 
 ## Tests modificados (con justificación escrita antes)
 
@@ -133,6 +147,8 @@ Cada una se puede cambiar; el motivo está al lado.
 
 ### Pequeñas modificaciones y correcciones en el camino
 
+- **Rate limit del refresh** (encontrado durante la auditoría): el client llama a `/auth/refresh` en cada carga de página y compartía el límite del login (20 cada 15 min), así que un usuario activo quedaba deslogueado. Ahora el refresh tolera 10 veces más (200). Con test.
+
 - **Revisión de M0** (revisor independiente): el pool de Postgres no tenía listener de errores ni timeout de queries → corregido con tests. El problema de imports en Vercel se dejó para M11.
 - **ESLint**: se permitió el prefijo `_` en parámetros sin usar (Express necesita los 4 parámetros del manejador de errores).
 - **Errores de validación**: ahora devuelven el mensaje del primer problema ("La contraseña debe tener al menos 8 caracteres.") en vez de "Datos inválidos.".
@@ -148,27 +164,11 @@ Cada una se puede cambiar; el motivo está al lado.
 
 ## Lo que queda
 
-### M11 · Hub
+### Pendiente de diseño
 
-- **Pantalla Resumen (`/`)**: hoy solo dice "Hola, {nombre}". Falta el resumen combinado de los módulos activos:
-  - Gastos: balance del mes actual (ingresos, gastos, saldo) con acceso a "Nuevo movimiento".
-  - Hábitos: hábitos de hoy con su check de un toque y racha.
-  - Cada bloque se muestra solo si el módulo está activo.
-- **Botón de acción rápida en Mobile** (pedido en `intent.md` §6): cargar un gasto o marcar un hábito en 1–2 toques desde cualquier pantalla.
-- **E2E #5 completo**: navegación Resumen → Gastos → Hábitos → Módulos en Mobile sin overflow (la mayor parte ya está cubierta en `e2e/shell.spec.ts`).
-
-### M11 · PWA
-
-- `manifest.webmanifest` (nombre, colores, `display: standalone`, `start_url`).
-- Íconos para Android (192 y 512, incluido *maskable*) y `apple-touch-icon` para iOS.
-- Meta tags: `apple-mobile-web-app-capable`, `theme-color`, `apple-mobile-web-app-status-bar-style`.
-- Decidir si se agrega un service worker (para instalar alcanza con el manifest; el service worker sirve para abrir sin conexión). Recomendación: plugin `vite-plugin-pwa` con caché solo de la app, nunca de la API.
-- Probar la instalación en un celular real (Android e iOS).
-
-### M11 · Diseño
-
-- **Nadie revisó todavía lo visual.** Hay que recorrer la app en Desktop y Mobile, en claro y oscuro.
-- Correr `/hallmark audit` sobre `client/` (está pendiente desde M2: se aplicaron solo las reglas mínimas de hallmark).
+- Revisar la app vos mismo en Desktop y Mobile, en claro y oscuro (ver "Qué probar" en el README).
+- Decidir la paleta propia para categorías y hábitos (gate 74) y los *skeletons* de carga.
+- Probar la instalación de la PWA en un celular real (Android e iOS) una vez desplegada: el service worker solo funciona en el build de producción con HTTPS.
 
 ### M11 · Deploy (necesita tus cuentas)
 
@@ -193,4 +193,4 @@ Cada una se puede cambiar; el motivo está al lado.
 - **Revisión independiente de M1 a M10**: no se hizo, para ahorrar consumo. Conviene una pasada (por ejemplo con `/code-review`) antes del deploy, sobre todo en auth y dinero.
 - Probar con credenciales reales: login con Google y subida de foto.
 - Tu cambio en `.gitignore` (agrega `.claude`) sigue sin commitear. Ojo: también ignoraría `.claude/skills/`, que `CLAUDE.md` trata como parte del proyecto.
-- `production` y `main` siguen en el commit de documentación inicial.
+- `production` y `main` quedaron iguales a `develop` al cierre de la sesión.
