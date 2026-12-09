@@ -43,3 +43,15 @@ export async function closeDb(): Promise<void> {
   await db?.$client.end();
   db = undefined;
 }
+
+export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+export type Executor = Db | Tx;
+
+export function isUniqueViolation(err: unknown): boolean {
+  let current: unknown = err;
+  while (typeof current === 'object' && current !== null) {
+    if ('code' in current && (current as { code: unknown }).code === '23505') return true;
+    current = 'cause' in current ? (current as { cause: unknown }).cause : undefined;
+  }
+  return false;
+}
