@@ -1,0 +1,143 @@
+import { eq } from 'drizzle-orm';
+import request from 'supertest';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { apiErrorSchema, authResponseSchema, meResponseSchema } from '@hub/shared';
+import { createApp } from '../../../app';
+import { closeDb, getDb } from '../../../config/db';
+import { users } from '../../../db/schema';
+import { resetDb } from '../../../test/db';
+import { register } from '../../../test/auth-helpers';
+
+const app = createApp();
+
+beforeEach(resetDb);
+afterAll(closeDb);
+
+async function session(email = 'ana@example.com') {
+  const res = await register(app, { email });
+  const { data } = authResponseSchema.parse(res.body);
+  return { token: data.accessToken, userId: data.user.id };
+}
+
+const getMe = (token: string) =>
+  request(app).get('/api/v1/users/me').set('Authorization', `Bearer ${token}`);
+const patchMe = (token: string, body: unknown) =>
+  request(app).patch('/api/v1/users/me').set('Authorization', `Bearer ${token}`).send(body as object);
+const toggle = (token: string, key: string, enabled: unknown) =>
+  request(app)
+    .patch(`/api/v1/users/me/modules/${key}`)
+    .set('Authorization', `Bearer ${token}`)
+    .send({ enabled });
+
+describe('GET /api/v1/users/me', () => {
+  it('devuelve perfil, preferencias y módulos activos', async () => {
+    const { token } = await session();
+    const res = await getMe(token);
+    expect(res.status).toBe(200);
+    const { data } = meResponseSchema.parse(res.body);
+    expect(data.user).toMatchObject({ email: 'ana@example.com', baseCurrency: 'ARS', theme: 'light' });
+    expect(data.modules).toEqual([
+      { key: 'expenses', enabled: true },
+      { key: 'habits', enabled: true },
+    ]);
+  });
+
+  it('sin token → 401', async () => {
+    expect((await request(app).get('/api/v1/users/me')).status).toBe(401);
+  });
+
+  it('token de un usuario borrado → 401', async () => {
+    const { token, userId } = await session();
+    await getDb().delete(users).where(eq(users.id, userId));
+    expect((await getMe(token)).status).toBe(401);
+  });
+});
+
+describe('PATCH /api/v1/users/me', () => {
+  it('actualiza nombre, moneda base, zona horaria y tema', async () => {
+    const { token } = await session();
+    const res = await patchMe(token, {
+      name: '  Ana María ',
+      baseCurrency: 'USD',
+      timezone: 'Europe/Madrid',
+      theme: 'dark',
+    });
+    expect(res.status).toBe(200);
+    expect(meResponseSchema.parse(res.body).data.user).toMatchObject({
+      name: 'Ana María',
+      baseCurrency: 'USD',
+      timezone: 'Europe/Madrid',
+      theme: 'dark',
+    });
+    expect(meResponseSchema.parse((await getMe(token)).body).data.user.timezone).toBe('Europe/Madrid');
+  });
+
+  it('un cambio parcial no toca el resto', async () => {
+    const { token } = await session();
+    await patchMe(token, { theme: 'dark' });
+    const { user } = meResponseSchema.parse((await getMe(token)).body).data;
+    expect(user).toMatchObject({ theme: 'dark', baseCurrency: 'ARS', name: 'Ana Pérez' });
+  });
+
+  it('no permite cambiar el email ni el id por esta vía', async () => {
+    const { token, userId } = await session();
+    await patchMe(token, { name: 'Ana', email: 'otro@example.com', id: crypto.randomUUID() });
+    const { user } = meResponseSchema.parse((await getMe(token)).body).data;
+    expect(user).toMatchObject({ id: userId, email: 'ana@example.com' });
+  });
+
+  it('zona horaria inválida → 400', async () => {
+    const { token } = await session();
+    const res = await patchMe(token, { timezone: 'Mars/Base' });
+    expect(res.status).toBe(400);
+    expect(apiErrorSchema.parse(res.body).error.message).toBe('Zona horaria inválida.');
+  });
+
+  it('body vacío → 400', async () => {
+    const { token } = await session();
+    expect((await patchMe(token, {})).status).toBe(400);
+  });
+
+  it('solo modifica al usuario del token', async () => {
+    const ana = await session('ana@example.com');
+    const beto = await session('beto@example.com');
+    await patchMe(ana.token, { theme: 'dark' });
+    expect(meResponseSchema.parse((await getMe(beto.token)).body).data.user.theme).toBe('light');
+  });
+});
+
+describe('PATCH /api/v1/users/me/modules/:moduleKey', () => {
+  it('desactiva y reactiva un módulo', async () => {
+    const { token } = await session();
+    const off = await toggle(token, 'habits', false);
+    expect(off.status).toBe(200);
+    expect(meResponseSchema.parse(off.body).data.modules).toEqual([
+      { key: 'expenses', enabled: true },
+      { key: 'habits', enabled: false },
+    ]);
+    const on = await toggle(token, 'habits', true);
+    expect(meResponseSchema.parse(on.body).data.modules).toContainEqual({ key: 'habits', enabled: true });
+  });
+
+  it('módulo inexistente → 400', async () => {
+    const { token } = await session();
+    const res = await toggle(token, 'crypto', true);
+    expect(res.status).toBe(400);
+    expect(apiErrorSchema.parse(res.body).error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('enabled no booleano → 400', async () => {
+    const { token } = await session();
+    expect((await toggle(token, 'habits', 'no')).status).toBe(400);
+  });
+
+  it('no afecta los módulos de otro usuario', async () => {
+    const ana = await session('ana@example.com');
+    const beto = await session('beto@example.com');
+    await toggle(ana.token, 'expenses', false);
+    expect(meResponseSchema.parse((await getMe(beto.token)).body).data.modules).toContainEqual({
+      key: 'expenses',
+      enabled: true,
+    });
+  });
+});

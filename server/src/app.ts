@@ -6,6 +6,7 @@ import { getEnv } from './config/env';
 import { pingDb as realPingDb } from './config/db';
 import { createHealthRouter } from './modules/health/health.routes';
 import { createAuthRouter } from './modules/auth/auth.routes';
+import { createUsersRouter } from './modules/users/users.routes';
 import { errorHandler } from './shared/middleware/error-handler';
 import { notFound } from './shared/middleware/not-found';
 
@@ -32,6 +33,7 @@ export function createApp(deps: AppDeps = {}): Express {
     '/auth',
     createAuthRouter({ rateLimitMax: deps.authRateLimitMax ?? env.AUTH_RATE_LIMIT_MAX }),
   );
+  api.use('/users', createUsersRouter());
   if (env.NODE_ENV === 'test') {
     api.post('/__echo', (req, res) => {
       res.json({ data: req.body });
