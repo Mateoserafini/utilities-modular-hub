@@ -9,7 +9,8 @@
     "typecheck": "tsc -p .",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:migrate:test": "tsx src/db/migrate-test.ts"
+    "db:migrate:test": "tsx src/db/migrate-test.ts",
+    "db:seed:e2e": "tsx src/db/seed-e2e.ts"
   },
   "dependencies": {
     "@hub/shared": "workspace:*",

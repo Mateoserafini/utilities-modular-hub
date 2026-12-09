@@ -27,7 +27,8 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: 'pnpm --filter server db:migrate:test && pnpm --filter server exec tsx src/main.ts',
+      command:
+        'pnpm --filter server db:migrate:test && pnpm --filter server db:seed:e2e && pnpm --filter server exec tsx src/main.ts',
       url: 'http://localhost:3000/api/v1/health',
       env: { DATABASE_URL: TEST_DATABASE_URL, PORT: '3000', AUTH_RATE_LIMIT_MAX: '10000' },
       reuseExistingServer: !process.env.CI,
