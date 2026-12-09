@@ -72,6 +72,7 @@ Cada módulo indica qué deja funcionando y qué tests suma. Los números de CU 
 - Pantallas de login y registro (envía `timezone` del navegador).
 - Shell: sidebar fijo en Desktop, off-canvas en Mobile (cierra con toque afuera y `Escape`), Hub vacío.
 - *E2E:* #1 (sin el chequeo de categorías, que entra en M4) y la parte de sidebar de #5.
+- *Cambio de requerimiento documentado:* la página placeholder de M0 (título "Utilities Hub" + indicador "API: ok") se elimina; `/` pasa a ser el Hub protegido. Por eso se reemplazan `client/src/app/__tests__/App.test.tsx` y el test E2E "la app carga y ve la API sana" por tests del flujo de auth. El health check sigue cubierto por `server/src/__tests__/health.test.ts`; el test E2E "sin overflow horizontal" se mantiene sin cambios.
 
 ### M3 — Perfil, preferencias y módulos activos
 - `GET/PATCH /users/me`, `PATCH /users/me/modules/:moduleKey`.
