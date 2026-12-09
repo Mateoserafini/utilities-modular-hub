@@ -107,3 +107,32 @@ export const transactionListResponseSchema = z.object({
   data: z.array(transactionSchema),
   meta: z.object({ month: z.string() }),
 });
+
+export const monthlyReportQuerySchema = z.object({ month: monthSchema.optional() });
+
+export const categoryTotalSchema = z.object({
+  categoryId: z.uuid(),
+  name: z.string(),
+  icon: z.string(),
+  color: z.string(),
+  type: z.enum(TRANSACTION_TYPES),
+  archived: z.boolean(),
+  total: z.string(),
+  /** Porcentaje dentro de su tipo (gastos o ingresos), con 1 decimal. */
+  percentage: z.string(),
+});
+export type CategoryTotal = z.infer<typeof categoryTotalSchema>;
+
+export const monthlyReportSchema = z.object({
+  month: z.string(),
+  currency: z.string(),
+  income: z.string(),
+  expense: z.string(),
+  balance: z.string(),
+  byCategory: z.array(categoryTotalSchema),
+  /** Movimientos del mes registrados con otra moneda base (quedan fuera de los totales). */
+  excludedCount: z.number().int(),
+});
+export type MonthlyReport = z.infer<typeof monthlyReportSchema>;
+
+export const monthlyReportResponseSchema = z.object({ data: monthlyReportSchema });

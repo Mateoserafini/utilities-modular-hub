@@ -8,7 +8,10 @@ import {
 } from '@hub/shared';
 import { requireAuth } from '../../shared/middleware/auth-jwt';
 import { validateBody, validateParams } from '../../shared/middleware/validate';
+import { monthlyReportQuerySchema } from '@hub/shared';
+import { getUserId } from '../../shared/middleware/auth-jwt';
 import * as categories from './categories.controller';
+import { monthlyReport } from './reports.service';
 import { createTransactionsController } from './transactions.controller';
 import type { RateFetcher } from '../exchange-rates/dolar-api';
 import type { Clock } from './transactions.service';
@@ -39,5 +42,9 @@ export function createExpensesRouter(options: { now: Clock; rateFetcher: RateFet
     transactions.update,
   );
   router.delete('/transactions/:id', idParams, transactions.remove);
+  router.get('/reports/monthly', async (req, res) => {
+    const query = monthlyReportQuerySchema.parse(req.query);
+    res.json({ data: await monthlyReport(getUserId(req), query, options.now) });
+  });
   return router;
 }
