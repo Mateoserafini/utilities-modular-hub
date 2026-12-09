@@ -35,7 +35,7 @@ export function AvatarField({ user }: { user: PublicUser }) {
     <div className="mb-8 flex max-w-xl flex-col gap-3">
       <div className="flex items-center gap-4">
         <Avatar name={user.name} url={user.avatarUrl} size="lg" />
-        <label className="inline-flex h-11 cursor-pointer items-center rounded-lg border border-line bg-surface px-4 text-sm font-medium hover:bg-sunken has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent">
+        <label className="inline-flex h-11 cursor-pointer items-center stock px-4 text-sm font-medium hover:bg-sunken has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent">
           {upload.isPending ? 'Subiendo…' : 'Cambiar foto'}
           <input
             type="file"

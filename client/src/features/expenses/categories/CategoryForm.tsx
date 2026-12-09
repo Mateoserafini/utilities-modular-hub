@@ -41,12 +41,7 @@ export function CategoryForm({ title, initial, pending, error, onSubmit, onCance
   }
 
   return (
-    <form
-      aria-label={title}
-      onSubmit={submit}
-      noValidate
-      className="flex flex-col gap-5 rounded-xl border border-line bg-surface p-4"
-    >
+    <form aria-label={title} onSubmit={submit} noValidate className="flex flex-col gap-5 card p-4">
       <p className="text-base font-semibold">{title}</p>
       <TextField
         label="Nombre"
@@ -76,9 +71,9 @@ export function CategoryForm({ title, initial, pending, error, onSubmit, onCance
               aria-label={`Ícono ${key}`}
               title={key}
               onClick={() => setIcon(key)}
-              className={`grid size-11 place-items-center rounded-lg border transition-colors ${
+              className={`grid size-11 place-items-center rounded-stock border transition-colors ${
                 icon === key
-                  ? 'border-accent bg-sunken text-accent'
+                  ? 'border-ink bg-ink text-canvas'
                   : 'border-transparent text-ink-muted hover:bg-sunken'
               }`}
             >

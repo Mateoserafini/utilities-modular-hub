@@ -9,24 +9,29 @@ function signed(amount: string, currency: string): string {
     : formatMoney(amount, currency);
 }
 
-function Stat({
+function Figure({
   label,
   value,
   tone,
-  className = '',
+  size = 'md',
 }: {
   label: string;
   value: string;
-  className?: string;
   tone?: 'accent' | 'danger';
+  size?: 'md' | 'lg';
 }) {
-  const color = tone === 'accent' ? 'text-accent' : tone === 'danger' ? 'text-danger' : 'text-ink';
+  const color =
+    tone === 'accent' ? 'text-positive' : tone === 'danger' ? 'text-danger' : 'text-ink';
   return (
-    <div
-      className={`flex min-w-0 flex-col gap-1 rounded-xl border border-line bg-surface p-4 ${className}`}
-    >
-      <p className="text-sm text-ink-muted">{label}</p>
-      <p className={`truncate text-lg sm:text-xl font-semibold tabular-nums ${color}`}>{value}</p>
+    <div className="flex min-w-0 flex-col gap-1">
+      <dt className="text-sm text-ink-muted">{label}</dt>
+      <dd
+        className={`truncate font-semibold tracking-[-0.02em] tabular-nums ${color} ${
+          size === 'lg' ? 'text-3xl sm:text-4xl' : 'text-lg sm:text-xl'
+        }`}
+      >
+        {value}
+      </dd>
     </div>
   );
 }
@@ -38,13 +43,13 @@ function CategoryBars({ items, currency }: { items: CategoryTotal[]; currency: s
         const pct = Number(c.percentage);
         return (
           <li key={c.categoryId} className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-2 text-sm">
+            <div className="flex items-center gap-2 text-base">
               <span style={{ color: c.color }} className="shrink-0">
                 <CategoryIcon icon={c.icon as CategoryIconKey} size={16} />
               </span>
               <span className="min-w-0 flex-1 truncate">{c.name}</span>
               <span className="shrink-0 text-ink-muted tabular-nums">{`${pct.toLocaleString('es-AR')} %`}</span>
-              <span className="w-28 shrink-0 text-right font-medium tabular-nums">
+              <span className="w-28 shrink-0 text-right font-semibold tabular-nums">
                 {formatMoney(c.total, currency)}
               </span>
             </div>
@@ -54,7 +59,7 @@ function CategoryBars({ items, currency }: { items: CategoryTotal[]; currency: s
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={pct}
-              className="h-2 overflow-hidden rounded-full bg-sunken"
+              className="h-2.5 overflow-hidden rounded-full bg-sunken"
             >
               <div
                 className="h-full rounded-full"
@@ -72,20 +77,26 @@ function Summary({ report }: { report: MonthlyReport }) {
   const expenses = report.byCategory.filter((c) => c.type === 'expense');
   const negative = report.balance.startsWith('-');
   return (
-    <>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <Stat label="Ingresos" value={formatMoney(report.income, report.currency)} tone="accent" />
-        <Stat label="Gastos" value={formatMoney(report.expense, report.currency)} />
-        <Stat
-          className="order-first col-span-2 sm:order-none sm:col-span-1"
-          label="Balance"
-          value={signed(report.balance, report.currency)}
-          tone={negative ? 'danger' : undefined}
+    <div className="card flex flex-col gap-6 p-6 sm:p-7">
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)] sm:items-end">
+        <div className="col-span-2 sm:col-span-1">
+          <Figure
+            label="Balance"
+            size="lg"
+            value={signed(report.balance, report.currency)}
+            tone={negative ? 'danger' : undefined}
+          />
+        </div>
+        <Figure
+          label="Ingresos"
+          value={formatMoney(report.income, report.currency)}
+          tone="accent"
         />
-      </div>
+        <Figure label="Gastos" value={formatMoney(report.expense, report.currency)} />
+      </dl>
       {expenses.length > 0 && (
-        <div className="rounded-xl border border-line bg-surface p-4">
-          <h2 className="mb-4 text-sm font-semibold">Gastos por categoría</h2>
+        <div className="flex flex-col gap-4 border-t border-dashed border-line pt-5">
+          <h2 className="text-base">Gastos por categoría</h2>
           <CategoryBars items={expenses} currency={report.currency} />
         </div>
       )}
@@ -94,7 +105,7 @@ function Summary({ report }: { report: MonthlyReport }) {
           {`${report.excludedCount} ${report.excludedCount === 1 ? 'movimiento de este mes se cargó' : 'movimientos de este mes se cargaron'} con otra moneda base y no se ${report.excludedCount === 1 ? 'suma' : 'suman'} acá.`}
         </p>
       )}
-    </>
+    </div>
   );
 }
 

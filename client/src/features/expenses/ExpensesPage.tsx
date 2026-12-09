@@ -63,42 +63,45 @@ export function ExpensesPage() {
   return (
     <>
       <PageHeader title="Gastos" />
-      <div className="mb-6 flex flex-wrap items-center gap-2">
-        <div className="flex items-center gap-1 rounded-lg border border-line bg-surface">
+      <div className="mb-6 flex items-center gap-2">
+        <div className="stock flex min-w-0 flex-1 items-center justify-between gap-1 sm:flex-none">
           <button
             type="button"
             aria-label="Mes anterior"
             onClick={() => setMonth((m) => shiftMonth(m, -1))}
-            className="grid size-11 place-items-center rounded-lg text-ink-muted hover:text-ink"
+            className="grid size-10 place-items-center rounded-stock text-ink-muted sm:size-11 hover:text-ink"
           >
             <ChevronLeft aria-hidden size={18} />
           </button>
-          <span className="min-w-36 text-center text-sm font-medium" aria-live="polite">
+          <span
+            className="min-w-0 truncate text-center text-sm font-semibold sm:min-w-36"
+            aria-live="polite"
+          >
             {formatMonth(month)}
           </span>
           <button
             type="button"
             aria-label="Mes siguiente"
             onClick={() => setMonth((m) => shiftMonth(m, 1))}
-            className="grid size-11 place-items-center rounded-lg text-ink-muted hover:text-ink"
+            className="grid size-10 place-items-center rounded-stock text-ink-muted sm:size-11 hover:text-ink"
           >
             <ChevronRight aria-hidden size={18} />
           </button>
         </div>
         <Link
           to="/expenses/categories"
-          className="inline-flex h-11 items-center gap-2 rounded-lg border border-line bg-surface px-4 text-sm font-medium hover:bg-sunken"
+          className="stock inline-flex h-12 shrink-0 items-center gap-2 px-3.5 text-sm font-semibold sm:px-4"
         >
-          <Tags aria-hidden size={18} />
+          <Tags aria-hidden size={18} className="hidden sm:block" />
           Categorías
         </Link>
       </div>
 
-      <div className="mb-6 max-w-3xl">
+      <div className="mb-6 max-w-4xl">
         <MonthSummary month={month} />
       </div>
 
-      <div className="flex max-w-3xl flex-col gap-3">
+      <div className="flex max-w-4xl flex-col gap-4">
         {mode.kind === 'create' ? (
           <TransactionForm
             title="Nuevo movimiento"
@@ -130,10 +133,7 @@ export function ExpensesPage() {
         {isError && <FormError message="No se pudieron cargar los movimientos." />}
 
         {transactions && (
-          <ul
-            aria-label="Movimientos"
-            className="flex flex-col divide-y divide-line rounded-xl border border-line bg-surface"
-          >
+          <ul aria-label="Movimientos" className="flex flex-col divide-y divide-line card">
             {transactions.length === 0 && (
               <li className="px-4 py-6 text-sm text-ink-muted">No hay movimientos en este mes.</li>
             )}
@@ -155,15 +155,12 @@ export function ExpensesPage() {
                   />
                 </li>
               ) : (
-                <li
-                  key={t.id}
-                  className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-3 sm:grid-cols-[auto_minmax(0,1fr)_auto_auto]"
-                >
-                  <div className="row-span-2 sm:row-span-1">
+                <li key={t.id} className="flex items-center gap-3 px-4 py-3">
+                  <div className="shrink-0">
                     <CategoryBadge icon={t.category.icon} color={t.category.color} />
                   </div>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">{titleOf(t)}</p>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-base font-medium">{titleOf(t)}</p>
                     <p className="flex items-center gap-1.5 truncate text-sm text-ink-muted">
                       {t.description ? `${t.category.name}, ` : ''}
                       {formatDay(t.occurredAt)}
@@ -171,8 +168,8 @@ export function ExpensesPage() {
                     </p>
                   </div>
                   <p
-                    className={`text-right text-sm font-semibold tabular-nums ${
-                      t.type === 'income' ? 'text-accent' : 'text-ink'
+                    className={`shrink-0 text-right text-sm font-semibold tabular-nums ${
+                      t.type === 'income' ? 'text-positive' : 'text-ink'
                     }`}
                   >
                     {`${t.type === 'income' ? '+' : '−'}${formatMoney(t.amount, t.currency)}`}
@@ -183,7 +180,7 @@ export function ExpensesPage() {
                     )}
                   </p>
                   {mode.kind === 'confirm' && mode.id === t.id ? (
-                    <div className="col-span-2 col-start-2 flex items-center justify-end gap-1 sm:col-span-1 sm:col-start-auto">
+                    <div className="flex shrink-0 items-center gap-1">
                       <Button variant="ghost" onClick={() => setMode({ kind: 'idle' })}>
                         Cancelar
                       </Button>
@@ -197,7 +194,7 @@ export function ExpensesPage() {
                       </Button>
                     </div>
                   ) : (
-                    <div className="col-start-3 -mr-2 flex items-center justify-self-end sm:col-start-auto sm:mr-0">
+                    <div className="-mr-2 flex shrink-0 items-center">
                       <button
                         type="button"
                         aria-label={`Editar ${titleOf(t)}`}
@@ -205,7 +202,7 @@ export function ExpensesPage() {
                           update.reset();
                           setMode({ kind: 'edit', id: t.id });
                         }}
-                        className="grid size-11 place-items-center rounded-lg text-ink-muted hover:bg-sunken hover:text-ink active:bg-line"
+                        className="grid size-10 place-items-center rounded-stock text-ink-muted sm:size-11 hover:bg-sunken hover:text-ink active:bg-line"
                       >
                         <Pencil aria-hidden size={18} />
                       </button>
@@ -213,7 +210,7 @@ export function ExpensesPage() {
                         type="button"
                         aria-label={`Eliminar ${titleOf(t)}`}
                         onClick={() => setMode({ kind: 'confirm', id: t.id })}
-                        className="grid size-11 place-items-center rounded-lg text-ink-muted hover:bg-sunken hover:text-danger active:bg-line"
+                        className="grid size-10 place-items-center rounded-stock text-ink-muted sm:size-11 hover:bg-sunken hover:text-danger active:bg-line"
                       >
                         <Trash2 aria-hidden size={18} />
                       </button>

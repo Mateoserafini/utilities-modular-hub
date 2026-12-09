@@ -40,7 +40,10 @@ export function LoginPage() {
       <FormError message={google.error} />
       <p className="text-sm text-ink-muted">
         ¿No tenés cuenta?{' '}
-        <Link to="/register" className="font-medium text-accent hover:text-accent-strong">
+        <Link
+          to="/register"
+          className="font-semibold text-link underline decoration-1 underline-offset-4 hover:decoration-2"
+        >
           Creá una
         </Link>
       </p>

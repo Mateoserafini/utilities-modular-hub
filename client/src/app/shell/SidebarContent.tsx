@@ -14,7 +14,10 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <div className="flex h-full flex-col gap-6 p-4">
-      <p className="px-3 pt-2 text-base font-semibold tracking-tight">Utilities Hub</p>
+      <p className="flex items-center gap-2.5 px-3 pt-2 text-lg font-semibold tracking-tight">
+        <img src="/icon.svg" alt="" className="size-7" />
+        Utilities Hub
+      </p>
       <nav aria-label="Principal" className="flex flex-col gap-1">
         {items.map(({ to, label, icon: Icon }) => (
           <NavLink
@@ -23,10 +26,8 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
             end={to === '/'}
             onClick={onNavigate}
             className={({ isActive }) =>
-              `flex h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors ${
-                isActive
-                  ? 'bg-surface text-ink shadow-sm'
-                  : 'text-ink-muted hover:bg-surface hover:text-ink'
+              `flex h-12 items-center gap-3 rounded-stock px-3.5 text-base font-medium transition-colors ${
+                isActive ? 'bg-ink text-canvas' : 'text-ink-muted hover:bg-paper-3 hover:text-ink'
               }`
             }
           >
@@ -35,16 +36,14 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           </NavLink>
         ))}
       </nav>
-      <div className="mt-auto flex flex-col gap-2 border-t border-line pt-4">
+      <div className="mt-auto flex flex-col gap-1 border-t border-dashed border-edge pt-4">
         {state.user && (
           <NavLink
             to="/profile"
             onClick={onNavigate}
             className={({ isActive }) =>
-              `flex h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors ${
-                isActive
-                  ? 'bg-surface text-ink shadow-sm'
-                  : 'text-ink-muted hover:bg-surface hover:text-ink'
+              `flex h-12 items-center gap-3 rounded-stock px-3.5 text-base font-medium transition-colors ${
+                isActive ? 'bg-ink text-canvas' : 'text-ink-muted hover:bg-paper-3 hover:text-ink'
               }`
             }
           >
@@ -55,7 +54,7 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         <button
           type="button"
           onClick={() => void logout()}
-          className="flex h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-ink-muted transition-colors hover:bg-surface hover:text-ink"
+          className="flex h-12 items-center gap-3 rounded-stock px-3.5 text-base font-medium text-ink-muted transition-colors hover:bg-paper-3 hover:text-ink"
         >
           <LogOut aria-hidden size={18} />
           Cerrar sesión

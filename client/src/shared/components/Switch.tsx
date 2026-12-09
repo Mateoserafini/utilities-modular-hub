@@ -21,7 +21,7 @@ export function Switch({ label, description, checked, disabled, onChange }: Swit
         disabled={disabled}
         onClick={() => onChange(!checked)}
         className={`relative h-7 w-12 shrink-0 rounded-full transition-colors disabled:opacity-60 ${
-          checked ? 'bg-accent' : 'bg-line'
+          checked ? 'bg-ink' : 'bg-edge'
         }`}
       >
         <span

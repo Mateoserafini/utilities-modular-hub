@@ -44,6 +44,17 @@ Se pasó de un repo solo con documentación a la **aplicación base terminada**:
   - **Revisión final en contexto limpio** de hallmark: no se corrió, para ahorrar consumo.
   - El modo *render* de sloplint necesita `puppeteer-core` (no instalado); las capturas se hicieron con Playwright.
 
+## Rediseño completo con hallmark (a pedido)
+
+- **Pedido:** que hallmark rediseñe la app a su criterio, porque se veía hecha con IA, manteniendo toda la funcionalidad.
+- **Tema elegido:** **Hum**, entre los tres que repartió hallmark (Hum, Dusk, Studio). Papel crema con grano y fibra, tinta azul-negra, tipografía Chillax, controles de "cartulina" que se hunden al presionar, pera para la acción principal, azul para los links y menta para lo positivo. El modo oscuro es una hoja de tinta con texto en papel.
+- **Firma visual:** en el Resumen, el mes en una hoja pera con el borde inferior rasgado (balance a tamaño grande), al lado de los hábitos de hoy como checks de cartulina.
+- **Otros cambios:** el resumen de Gastos pasa a ser una sola hoja con las tres cifras y las barras; la matriz semanal de hábitos y el check grande son de cartulina; el login y el registro van dentro de una hoja; nuevo ícono de la app (tinta con fichas pera, papel y menta).
+- **Revisión final en contexto limpio:** respondió `fix`. Se corrigieron las filas de gastos en mobile, los títulos de hábitos cortados, los links en gris, los anchos distintos entre pantallas, la barra de meses en mobile y el checkbox nativo. Dos hallazgos eran artefactos de la captura de página completa.
+- **Resultado:** sloplint limpio (0 FAIL, 0 REFLEX); se conservan los 10 links, 5 campos, 63 handlers y 2 test hooks. Ningún test se modificó: el `theme-color` `#0f766e` y la clase `font-medium` de los títulos de movimientos se mantuvieron porque los usan tests validados.
+- **Archivos nuevos:** `client/src/styles/tokens.css` y `base.css` (scaffold de hallmark). El sello y las decisiones del diseño están al principio de `client/src/index.css`.
+- **Nota:** la fuente Chillax se carga desde Fontshare (requiere internet; sin conexión cae a una fuente redondeada del sistema).
+
 ## Tests modificados (con justificación escrita antes)
 
 La regla de `CLAUDE.md` dice que los tests no se tocan salvo cambio explícito de requerimiento documentado. Pasó en tres casos, y en cada uno la justificación se commiteó en el documento de diseño **antes** de cambiar el test:

@@ -1,83 +1,231 @@
-/* Hallmark · checked: 2026-12-09 · genre: modern-minimal (inferred) · shape: app screen
- * floor: 0 FAIL · fixed: 6 (20, 26b, 54, 63, F16, F24) · structural: printed in the session log
- * built: the project · redesign: polish · v2.0.0 */
+/* Hallmark · shape: app screen · genre: playful · theme: Hum (deal 1/3, seed personal-money-habits-tracker-6bf2·7c1dee90·2026-12-09·r0) · redesign: full
+ * nav: kept (sidebar on desktop, off-canvas sheet on mobile) · signature: the month on one torn pear sheet, beside today's habits as card stock you press · states: loading, empty, error, full
+ * axes: light/rounded-sans/chromatic-yellow · posture: full-palette · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R3 V4 · weakest: R, the range is narrow on app screens, so the pear field and card-stock checks carry it */
+/* Hallmark · answered F5 · the category and habit coins carry each row's own colour, chosen by the user */
 @import 'tailwindcss';
+@import './styles/tokens.css';
+@import './styles/base.css' layer(base);
 
-/* Tokens: todo color y tipografía pasa por acá (paleta default de Tailwind deshabilitada). */
+/*
+ * Hum mapeado sobre los nombres del proyecto: las clases (bg-canvas, text-ink, bg-accent...) no cambian.
+ * El amarillo pera es solo relleno (acción primaria); el texto positivo es menta, los links azules.
+ */
 @theme {
   --color-*: initial;
-  --color-canvas: oklch(98.5% 0.004 180);
-  --color-surface: oklch(100% 0 0);
-  --color-sunken: oklch(96% 0.006 180);
-  --color-ink: oklch(22% 0.02 200);
-  --color-ink-muted: oklch(48% 0.015 200);
-  --color-line: oklch(90% 0.008 190);
-  --color-accent: oklch(50% 0.09 185);
-  --color-accent-strong: oklch(42% 0.085 185);
-  --color-on-accent: oklch(99% 0 0);
-  --color-accent-ink: var(--color-on-accent);
+  --color-canvas: oklch(97% 0.012 95);
+  --color-surface: oklch(98.8% 0.007 95);
+  --color-sunken: oklch(94.5% 0.018 95);
+  --color-paper-3: oklch(91% 0.022 95);
+  --color-ink: oklch(20% 0.014 255);
+  --color-ink-muted: oklch(47% 0.014 255);
+  --color-line: oklch(87% 0.016 95);
+  --color-edge: oklch(83% 0.04 88);
+  --color-accent: oklch(87% 0.175 96);
+  --color-accent-strong: oklch(72% 0.16 92);
+  --color-on-accent: oklch(20% 0.014 255);
+  --color-accent-ink: oklch(20% 0.014 255);
+  --color-positive: oklch(48% 0.12 155);
+  --color-mint: oklch(82% 0.15 152);
+  --color-link: oklch(50% 0.17 250);
+  --color-focus: oklch(50% 0.17 250);
+  --color-coral: oklch(70% 0.2 22);
+  --color-danger: oklch(52% 0.19 27);
+  --color-danger-soft: oklch(94% 0.035 27);
+  --color-scrim: oklch(20% 0.014 255 / 0.45);
   /* Tinta sobre colores elegidos por el usuario (categorías, hábitos): igual en ambos temas. */
-  --color-ink-on-color: oklch(99% 0 0);
-  --color-ink-on-light: oklch(20% 0.02 260);
-  --color-danger: oklch(52% 0.17 25);
-  --color-danger-soft: oklch(96% 0.025 25);
-  --color-scrim: oklch(20% 0.02 200 / 0.45);
+  --color-ink-on-color: oklch(99% 0.006 95);
+  --color-ink-on-light: oklch(20% 0.014 255);
 
-  --font-sans: ui-sans-serif, system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-sans: 'Chillax', ui-rounded, ui-sans-serif, system-ui, sans-serif;
+  --radius-card: 24px;
+  --radius-stock: 16px;
+  --radius-input: 14px;
+  --shadow-card:
+    0 1px 2px oklch(20% 0.014 255 / 0.06), 0 12px 28px -14px oklch(20% 0.014 255 / 0.22);
+  --ease-snap: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-/* Tema oscuro: mismos tokens, otros valores (users.theme → data-theme en <html>). */
+:root {
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.12 0 0 0 0 0.13 0 0 0 0 0.16 0 0 0 0.07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+  --fibre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='420'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='turbulence' baseFrequency='0.012 0.09' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 0.55 0 0 0 0 0.5 0 0 0 0 0.38 0 0 0 0.05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
+  --torn-bottom: polygon(
+    0 0,
+    100% 0,
+    100% calc(100% - 4.9px),
+    97.92% calc(100% - 9.2px),
+    95.83% calc(100% - 7.4px),
+    93.75% calc(100% - 3.5px),
+    91.67% calc(100% - 7.6px),
+    89.58% calc(100% - 8.3px),
+    87.5% calc(100% - 8.1px),
+    85.42% calc(100% - 9.9px),
+    83.33% calc(100% - 4.7px),
+    81.25% calc(100% - 5.6px),
+    79.17% calc(100% - 9.9px),
+    77.08% calc(100% - 8.3px),
+    75% calc(100% - 7.4px),
+    72.92% calc(100% - 5.3px),
+    70.83% calc(100% - 8.2px),
+    68.75% calc(100% - 3.3px),
+    66.67% calc(100% - 4.8px),
+    64.58% calc(100% - 8.3px),
+    62.5% calc(100% - 9.4px),
+    60.42% calc(100% - 7.9px),
+    58.33% calc(100% - 5.9px),
+    56.25% calc(100% - 7.6px),
+    54.17% calc(100% - 3.6px),
+    52.08% calc(100% - 6.7px),
+    50% calc(100% - 8.9px),
+    47.92% calc(100% - 9.5px),
+    45.83% calc(100% - 7.1px),
+    43.75% calc(100% - 7.8px),
+    41.67% calc(100% - 5.9px),
+    39.58% calc(100% - 3.5px),
+    37.5% calc(100% - 5.7px),
+    35.42% calc(100% - 3.1px),
+    33.33% calc(100% - 7.7px),
+    31.25% calc(100% - 6.7px),
+    29.17% calc(100% - 3.4px),
+    27.08% calc(100% - 3.2px),
+    25% calc(100% - 8.8px),
+    22.92% calc(100% - 6.6px),
+    20.83% calc(100% - 5.7px),
+    18.75% calc(100% - 9.5px),
+    16.67% calc(100% - 7.8px),
+    14.58% calc(100% - 7.8px),
+    12.5% calc(100% - 3.3px),
+    10.42% calc(100% - 4.5px),
+    8.33% calc(100% - 6.7px),
+    6.25% calc(100% - 6.2px),
+    4.17% calc(100% - 8.3px),
+    2.08% calc(100% - 3.9px),
+    0% calc(100% - 3px)
+  );
+}
+
+/* Tema oscuro: una hoja de tinta azul-negra con texto en papel; el pera sigue marcando la acción. */
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --color-canvas: oklch(18% 0.012 200);
-  --color-surface: oklch(23% 0.014 200);
-  --color-sunken: oklch(15% 0.01 200);
-  --color-ink: oklch(94% 0.006 190);
-  --color-ink-muted: oklch(72% 0.012 195);
-  --color-line: oklch(32% 0.014 200);
-  --color-accent: oklch(72% 0.1 185);
-  --color-accent-strong: oklch(80% 0.09 185);
-  --color-on-accent: oklch(18% 0.02 200);
-  --color-accent-ink: var(--color-on-accent);
-  --color-danger: oklch(72% 0.15 25);
-  --color-danger-soft: oklch(30% 0.06 25);
-  --color-scrim: oklch(5% 0 0 / 0.6);
+  /* Sobre tinta la fibra se lee como rayas: solo queda el grano. */
+  --fibre: linear-gradient(transparent, transparent);
+  --color-canvas: oklch(19% 0.016 255);
+  --color-surface: oklch(23.5% 0.016 255);
+  --color-sunken: oklch(16% 0.014 255);
+  --color-paper-3: oklch(28% 0.016 255);
+  --color-ink: oklch(95% 0.012 95);
+  --color-ink-muted: oklch(76% 0.014 95);
+  --color-line: oklch(32% 0.016 255);
+  --color-edge: oklch(11% 0.012 255);
+  --color-accent-strong: oklch(66% 0.15 92);
+  --color-positive: oklch(80% 0.14 152);
+  --color-link: oklch(76% 0.11 250);
+  --color-focus: oklch(76% 0.11 250);
+  --color-danger: oklch(74% 0.15 27);
+  --color-danger-soft: oklch(30% 0.06 27);
+  --color-scrim: oklch(8% 0.01 255 / 0.6);
+  --color-paper: oklch(19% 0.016 255);
+  --color-muted: oklch(76% 0.014 95);
+  --color-accent-2: oklch(76% 0.11 250);
 }
 
 @layer base {
-  html,
   body {
-    overflow-x: clip;
+    background: var(--grain), var(--fibre), var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-weight: 500;
+    caret-color: var(--color-link);
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-weight: 600;
+    letter-spacing: -0.03em;
   }
 
   ::selection {
-    background: color-mix(in oklch, var(--color-accent) 25%, transparent);
+    background: color-mix(in oklab, var(--color-accent) 55%, transparent);
     color: var(--color-ink);
   }
 
   html {
-    scrollbar-color: var(--color-line) var(--color-canvas);
-    caret-color: var(--color-accent);
-  }
-
-  body {
-    background: var(--color-canvas);
-    color: var(--color-ink);
-    font-family: var(--font-sans);
-    -webkit-font-smoothing: antialiased;
+    scrollbar-color: var(--color-edge) var(--color-canvas);
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-accent);
+    outline: 2px solid var(--color-focus);
     outline-offset: 2px;
   }
+}
 
-  @media (prefers-reduced-motion: reduce) {
-    *,
-    *::before,
-    *::after {
-      animation-duration: 0.01ms !important;
-      transition-duration: 0.01ms !important;
-    }
+/* Superficies: hoja de papel con grano, redonda, iluminada desde arriba a la izquierda. */
+@utility card {
+  border-radius: var(--radius-card);
+  background: var(--grain), var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+/* La hoja pera del mes, con el borde inferior rasgado. */
+@utility pear-sheet {
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+  background: var(--grain), var(--fibre), var(--color-accent);
+  color: var(--color-accent-ink);
+  clip-path: var(--torn-bottom);
+  padding-bottom: 28px;
+}
+
+/* Cartulina: un borde sólido debajo que sube al pasar el mouse y se hunde al presionar. */
+@utility stock {
+  --edge: 4px;
+  border-radius: var(--radius-stock);
+  background: var(--grain), var(--color-surface);
+  box-shadow:
+    inset 0 0 0 1px var(--color-line),
+    0 var(--edge) 0 0 var(--color-edge);
+  transition:
+    translate 120ms var(--ease-snap),
+    box-shadow 120ms var(--ease-snap);
+  &:hover:not(:disabled) {
+    --edge: 6px;
+    translate: 0 -2px;
   }
+  &:active:not(:disabled) {
+    --edge: 1px;
+    translate: 0 3px;
+  }
+}
+
+@utility stock-primary {
+  --edge: 5px;
+  border-radius: var(--radius-stock);
+  background: var(--grain), var(--fibre), var(--color-accent);
+  color: var(--color-accent-ink);
+  box-shadow:
+    0 var(--edge) 0 0 var(--color-accent-strong),
+    2px calc(var(--edge) + 4px) 10px -3px color-mix(in oklab, var(--color-ink) 28%, transparent);
+  transition:
+    translate 160ms var(--ease-spring),
+    box-shadow 160ms var(--ease-spring);
+  &:hover:not(:disabled) {
+    --edge: 7px;
+    translate: 0 -2px;
+  }
+  &:active:not(:disabled) {
+    --edge: 1px;
+    translate: 0 4px;
+  }
+}
+
+/* Campo de texto: 1px de borde visible, el anillo azul de foco va por outline. */
+@utility field {
+  min-height: 48px;
+  border-radius: var(--radius-input);
+  border: 1px solid color-mix(in oklab, var(--color-ink-muted) 70%, transparent);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  padding-inline: 14px;
+  font-size: 1rem;
 }

@@ -59,8 +59,7 @@ const PAYMENT_MODES: { value: CardPaymentMode; label: string }[] = [
   { value: 'dollars', label: 'Con dólares' },
 ];
 
-const selectClass =
-  'h-11 rounded-lg border border-line bg-surface px-3 text-base text-ink focus-visible:border-accent';
+const selectClass = 'field';
 const inputClass = `${selectClass} tabular-nums`;
 
 function Segmented<T extends string>(props: {
@@ -73,7 +72,7 @@ function Segmented<T extends string>(props: {
     <div
       role="radiogroup"
       aria-label={props.label}
-      className="inline-flex self-start rounded-lg bg-sunken p-1"
+      className="inline-flex self-start rounded-stock bg-sunken p-1"
     >
       {props.options.map(({ value, label }) => (
         <button
@@ -82,10 +81,8 @@ function Segmented<T extends string>(props: {
           role="radio"
           aria-checked={props.value === value}
           onClick={() => props.onChange(value)}
-          className={`h-9 rounded-md px-4 text-sm font-medium transition-colors ${
-            props.value === value
-              ? 'bg-surface text-ink shadow-sm'
-              : 'text-ink-muted hover:text-ink'
+          className={`h-9 rounded-input px-4 text-sm font-medium transition-colors ${
+            props.value === value ? 'bg-ink text-canvas' : 'text-ink-muted hover:text-ink'
           }`}
         >
           {label}
@@ -177,12 +174,7 @@ export function TransactionForm(props: Props) {
   }
 
   return (
-    <form
-      aria-label={title}
-      onSubmit={submit}
-      noValidate
-      className="flex flex-col gap-4 rounded-xl border border-line bg-surface p-4"
-    >
+    <form aria-label={title} onSubmit={submit} noValidate className="flex flex-col gap-4 card p-4">
       <Segmented label="Tipo" value={type} options={TYPES} onChange={setType} />
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -252,7 +244,7 @@ export function TransactionForm(props: Props) {
       </div>
 
       {foreign && (
-        <div className="flex flex-col gap-3 rounded-lg bg-sunken p-3">
+        <div className="flex flex-col gap-3 rounded-stock bg-sunken p-3">
           <div className="flex flex-col gap-1.5">
             <p className="text-sm font-medium">Pago del resumen de la tarjeta</p>
             <Segmented
@@ -332,7 +324,7 @@ export function TransactionForm(props: Props) {
           type="checkbox"
           checked={isRecurring}
           onChange={(e) => setIsRecurring(e.target.checked)}
-          className="size-4 accent-accent"
+          className="size-5 rounded accent-[var(--color-ink)]"
         />
         Se repite todos los meses
       </label>

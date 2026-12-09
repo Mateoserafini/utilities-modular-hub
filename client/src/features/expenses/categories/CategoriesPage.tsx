@@ -62,7 +62,7 @@ export function CategoriesPage() {
     <>
       <Link
         to="/expenses"
-        className="mb-4 inline-flex items-center gap-1 text-sm text-ink-muted hover:text-ink"
+        className="mb-4 inline-flex items-center gap-1 text-sm font-semibold text-link underline decoration-1 underline-offset-4 hover:decoration-2"
       >
         <ArrowLeft aria-hidden size={16} />
         Gastos
@@ -74,7 +74,7 @@ export function CategoriesPage() {
       <div
         role="tablist"
         aria-label="Tipo de categoría"
-        className="mb-4 inline-flex rounded-lg bg-sunken p-1"
+        className="mb-4 inline-flex rounded-stock bg-sunken p-1"
       >
         {TABS.map(({ type, label }) => (
           <button
@@ -87,8 +87,8 @@ export function CategoriesPage() {
               close();
               setNotice(null);
             }}
-            className={`h-9 rounded-md px-4 text-sm font-medium transition-colors ${
-              tab === type ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted hover:text-ink'
+            className={`h-9 rounded-input px-4 text-sm font-medium transition-colors ${
+              tab === type ? 'bg-ink text-canvas' : 'text-ink-muted hover:text-ink'
             }`}
           >
             {label}
@@ -102,7 +102,7 @@ export function CategoriesPage() {
         </p>
       )}
 
-      <div className="flex max-w-2xl flex-col gap-3">
+      <div className="flex max-w-4xl flex-col gap-3">
         {mode.kind === 'create' ? (
           <CategoryForm
             title="Nueva categoría"
@@ -121,7 +121,7 @@ export function CategoriesPage() {
         {isPending && <p className="text-sm text-ink-muted">Cargando…</p>}
         {isError && <FormError message="No se pudieron cargar las categorías." />}
 
-        <ul className="flex flex-col divide-y divide-line rounded-xl border border-line bg-surface">
+        <ul className="flex flex-col divide-y divide-line card">
           {visible.map((category) =>
             mode.kind === 'edit' && mode.id === category.id ? (
               <li key={category.id} className="p-2">
@@ -140,7 +140,7 @@ export function CategoriesPage() {
               <li key={category.id} className="flex items-center gap-3 px-4 py-3">
                 <CategoryBadge icon={category.icon} color={category.color} />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{category.name}</p>
+                  <p className="truncate text-base font-semibold">{category.name}</p>
                   {category.description && (
                     <p className="truncate text-sm text-ink-muted">{category.description}</p>
                   )}
@@ -163,7 +163,7 @@ export function CategoriesPage() {
                         update.reset();
                         setMode({ kind: 'edit', id: category.id });
                       }}
-                      className="grid size-11 place-items-center rounded-lg text-ink-muted hover:bg-sunken hover:text-ink"
+                      className="grid size-11 place-items-center rounded-stock text-ink-muted hover:bg-sunken hover:text-ink"
                     >
                       <Pencil aria-hidden size={18} />
                     </button>
@@ -171,7 +171,7 @@ export function CategoriesPage() {
                       type="button"
                       aria-label={`Eliminar ${category.name}`}
                       onClick={() => setMode({ kind: 'confirm', id: category.id })}
-                      className="grid size-11 place-items-center rounded-lg text-ink-muted hover:bg-sunken hover:text-danger"
+                      className="grid size-11 place-items-center rounded-stock text-ink-muted hover:bg-sunken hover:text-danger"
                     >
                       <Trash2 aria-hidden size={18} />
                     </button>

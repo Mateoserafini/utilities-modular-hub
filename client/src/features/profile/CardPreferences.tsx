@@ -53,7 +53,7 @@ export function CardPreferences({ me }: { me: Me }) {
         {MODES.map((m) => (
           <label
             key={m.value}
-            className="flex cursor-pointer items-start gap-3 rounded-lg border border-line bg-surface p-3 has-[:checked]:border-accent"
+            className="flex cursor-pointer items-start gap-3 stock p-3 has-[:checked]:border-ink has-[:checked]:bg-sunken"
           >
             <input
               type="radio"
@@ -64,7 +64,7 @@ export function CardPreferences({ me }: { me: Me }) {
                 update.reset();
                 setMode(m.value);
               }}
-              className="mt-0.5 accent-accent"
+              className="mt-0.5 accent-ink"
             />
             <span>
               <span className="block text-sm font-medium">{m.label}</span>
@@ -85,7 +85,7 @@ export function CardPreferences({ me }: { me: Me }) {
       />
       <FormError message={error} />
       {update.isSuccess && (
-        <p role="status" className="text-sm text-accent">
+        <p role="status" className="text-sm font-semibold text-positive">
           Preferencias guardadas.
         </p>
       )}

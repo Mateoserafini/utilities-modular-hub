@@ -1,3 +1,4 @@
+import type React from 'react';
 import { Check, Flame, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import type { Habit } from '@hub/shared';
@@ -18,6 +19,15 @@ import {
 
 const message = (err: unknown) =>
   err instanceof ApiRequestError ? err.message : err ? 'No se pudo guardar.' : null;
+
+/** Cartulina presionada en el color del usuario: el día (o el check) queda hundido. */
+function pressedOn(color: string) {
+  return {
+    '--edge': '1px',
+    background: `var(--grain), ${color}`,
+    boxShadow: `0 var(--edge) 0 0 color-mix(in oklab, ${color} 65%, black)`,
+  } as React.CSSProperties;
+}
 
 const weekdayShort = new Intl.DateTimeFormat('es-AR', { weekday: 'narrow', timeZone: 'UTC' });
 const weekdayLong = new Intl.DateTimeFormat('es-AR', { weekday: 'long', timeZone: 'UTC' });
@@ -42,10 +52,7 @@ function HabitCard({
   const error = message(toggle.error);
 
   return (
-    <article
-      aria-label={habit.name}
-      className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4"
-    >
+    <article aria-label={habit.name} className="card flex flex-col gap-4 p-5 sm:p-6">
       <div className="flex items-start gap-3">
         <button
           type="button"
@@ -57,17 +64,10 @@ function HabitCard({
           }
           disabled={pendingDate !== null}
           onClick={() => toggle.mutate({ id: habit.id })}
-          className={`grid size-14 shrink-0 place-items-center rounded-full border-2 transition-colors disabled:opacity-60 ${
+          className={`stock grid size-16 shrink-0 place-items-center rounded-full disabled:opacity-60 ${
             habit.doneToday ? inkClass(habit.color) : ''
           }`}
-          style={
-            habit.doneToday
-              ? {
-                  backgroundColor: habit.color,
-                  borderColor: habit.color,
-                }
-              : { borderColor: habit.color, color: habit.color }
-          }
+          style={habit.doneToday ? pressedOn(habit.color) : { color: habit.color }}
         >
           {habit.doneToday ? (
             <Check aria-hidden size={28} strokeWidth={3} />
@@ -76,7 +76,7 @@ function HabitCard({
           )}
         </button>
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-base font-semibold">{habit.name}</h2>
+          <h2 className="line-clamp-2 text-xl break-words">{habit.name}</h2>
           {habit.groupName && <p className="truncate text-sm text-ink-muted">{habit.groupName}</p>}
           <p className="mt-1 flex flex-wrap items-center gap-x-3 text-sm text-ink-muted">
             <span className="inline-flex items-center gap-1">
@@ -91,7 +91,7 @@ function HabitCard({
             type="button"
             aria-label={`Editar ${habit.name}`}
             onClick={onEdit}
-            className="grid size-11 place-items-center rounded-lg text-ink-muted hover:bg-sunken hover:text-ink"
+            className="grid size-11 place-items-center rounded-stock text-ink-muted hover:bg-sunken hover:text-ink active:bg-paper-3"
           >
             <Pencil aria-hidden size={18} />
           </button>
@@ -99,14 +99,14 @@ function HabitCard({
             type="button"
             aria-label={`Eliminar ${habit.name}`}
             onClick={onDelete}
-            className="grid size-11 place-items-center rounded-lg text-ink-muted hover:bg-sunken hover:text-danger"
+            className="grid size-11 place-items-center rounded-stock text-ink-muted hover:bg-sunken hover:text-danger active:bg-paper-3"
           >
             <Trash2 aria-hidden size={18} />
           </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-7 gap-1">
+      <div className="grid grid-cols-7 gap-1.5 pb-1">
         {habit.week.map((day) => (
           <button
             key={day.date}
@@ -115,15 +115,19 @@ function HabitCard({
             aria-label={`${habit.name}, ${dayLabel(day.date)}: ${day.done ? 'hecho' : 'sin hacer'}${day.target ? '' : ' (no toca)'}`}
             disabled={pendingDate !== null}
             onClick={() => toggle.mutate({ id: habit.id, date: day.date })}
-            className={`flex h-12 flex-col items-center justify-center gap-0.5 rounded-lg text-xs transition-colors ${
-              day.target ? '' : 'border border-dashed border-line'
-            } ${day.done ? inkClass(habit.color) : day.target ? 'bg-sunken text-ink-muted hover:text-ink' : 'text-ink-muted hover:bg-sunken hover:text-ink'}`}
-            style={day.done ? { backgroundColor: habit.color } : undefined}
+            className={`flex h-14 flex-col items-center justify-center rounded-stock ${
+              day.done
+                ? `stock ${inkClass(habit.color)}`
+                : day.target
+                  ? 'stock text-ink-muted hover:text-ink'
+                  : 'border border-dashed border-edge text-ink-muted hover:bg-sunken hover:text-ink'
+            }`}
+            style={day.done ? pressedOn(habit.color) : undefined}
           >
-            <span aria-hidden>
-              {weekdayShort.format(new Date(`${day.date}T12:00:00Z`)).toUpperCase()}
+            <span aria-hidden className="text-xs">
+              {weekdayShort.format(new Date(`${day.date}T12:00:00Z`))}
             </span>
-            <span aria-hidden className="tabular-nums">
+            <span aria-hidden className="text-base font-semibold tabular-nums">
               {Number(day.date.slice(8))}
             </span>
           </button>
@@ -162,7 +166,7 @@ export function HabitsPage() {
           {notice}
         </p>
       )}
-      <div className="flex max-w-3xl flex-col gap-3">
+      <div className="flex max-w-4xl flex-col gap-4">
         {mode.kind === 'create' ? (
           <HabitForm
             title="Nuevo hábito"
@@ -202,7 +206,7 @@ export function HabitsPage() {
             return (
               <div
                 key={habit.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface p-4"
+                className="flex flex-wrap items-center justify-between gap-3 card p-4"
               >
                 <p className="text-sm">{`¿Eliminar ${habit.name}?`}</p>
                 <div className="flex gap-1">

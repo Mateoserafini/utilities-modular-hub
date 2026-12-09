@@ -29,7 +29,7 @@ export function ModulesPage() {
       <PageHeader title="Módulos">
         Desactivar un módulo lo oculta; tus datos se conservan.
       </PageHeader>
-      <div className="max-w-xl divide-y divide-line rounded-xl border border-line bg-surface px-4">
+      <div className="max-w-xl divide-y divide-line card px-4">
         {MODULES.map(({ key, label, description }) => (
           <Switch
             key={key}

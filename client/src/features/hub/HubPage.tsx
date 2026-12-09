@@ -4,66 +4,63 @@ import { todayInTimeZone, type Habit } from '@hub/shared';
 import { useAuth } from '../../app/auth/useAuth';
 import { HabitIcon } from '../../shared/components/HabitIcon';
 import { inkClass } from '../../shared/utils/color';
-import { PageHeader } from '../../shared/components/PageHeader';
 import { formatMoney, formatMonth } from '../../shared/utils/money';
 import { useHabits, useToggleHabit } from '../habits/useHabits';
 import { useMe, useModuleEnabled } from '../profile/useMe';
 import { useMonthlyReport } from '../expenses/report/useMonthlyReport';
 
-const cardClass = 'flex min-w-0 flex-col gap-4 rounded-xl border border-line bg-surface p-5';
-const linkClass =
-  'inline-flex h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-ink-muted hover:bg-sunken hover:text-ink active:bg-line';
+const quietLink =
+  'inline-flex min-h-12 items-center px-1 text-sm font-semibold text-link underline decoration-1 underline-offset-4 hover:decoration-2';
 
-function ExpensesCard({ month }: { month: string }) {
+/** La firma del Hub: el mes en una hoja pera rasgada, con el balance a tamaño display. */
+function MonthSheet({ month }: { month: string }) {
   const { data, isError } = useMonthlyReport(month);
   const negative = data?.balance.startsWith('-');
   return (
-    <section aria-label="Gastos del mes" className={cardClass}>
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-base font-semibold">Gastos</h2>
-        <p className="text-sm text-ink-muted">{formatMonth(month)}</p>
-      </div>
-      {data ? (
-        <>
-          <div>
-            <p className="text-sm text-ink-muted">Balance</p>
-            <p
-              className={`text-3xl font-semibold tabular-nums ${negative ? 'text-danger' : 'text-ink'}`}
-            >
+    <section aria-label="Gastos del mes" className="flex min-w-0 flex-col gap-5">
+      <div className="pear-sheet px-6 pt-6 sm:px-8 sm:pt-7">
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className="text-lg">Gastos</h2>
+          <p className="text-sm">{formatMonth(month)}</p>
+        </div>
+        {data ? (
+          <>
+            <p className="mt-6 text-sm">Balance</p>
+            <p className="text-[clamp(2.4rem,7vw,3.6rem)] leading-none font-semibold tracking-[-0.035em] tabular-nums">
               {negative
                 ? `−${formatMoney(data.balance.slice(1), data.currency)}`
                 : formatMoney(data.balance, data.currency)}
             </p>
-          </div>
-          <dl className="grid grid-cols-2 gap-3 text-sm">
-            <div>
-              <dt className="text-ink-muted">Ingresos</dt>
-              <dd className="font-medium tabular-nums text-accent">
-                {formatMoney(data.income, data.currency)}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-ink-muted">Gastos</dt>
-              <dd className="font-medium tabular-nums">
-                {formatMoney(data.expense, data.currency)}
-              </dd>
-            </div>
-          </dl>
-        </>
-      ) : (
-        <p className="text-sm text-ink-muted">
-          {isError ? 'No se pudo cargar el resumen.' : 'Cargando…'}
-        </p>
-      )}
-      <div className="mt-auto flex flex-wrap gap-2">
+            <dl className="mt-6 grid grid-cols-2 gap-4 border-t border-dashed border-[color:var(--color-accent-strong)] pt-4 pb-2">
+              <div>
+                <dt className="text-sm">Ingresos</dt>
+                <dd className="text-lg font-semibold tabular-nums">
+                  {formatMoney(data.income, data.currency)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-sm">Gastos</dt>
+                <dd className="text-lg font-semibold tabular-nums">
+                  {formatMoney(data.expense, data.currency)}
+                </dd>
+              </div>
+            </dl>
+          </>
+        ) : (
+          <p className="mt-6 pb-6 text-base">
+            {isError ? 'No se pudo cargar el resumen.' : 'Cargando…'}
+          </p>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
         <Link
           to="/expenses?nuevo=1"
-          className="inline-flex h-11 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-medium text-on-accent hover:bg-accent-strong active:bg-accent-strong"
+          className="stock-primary inline-flex min-h-12 items-center gap-2 px-5 text-sm font-semibold"
         >
-          <Plus aria-hidden size={18} />
+          <Plus aria-hidden size={18} strokeWidth={2.5} />
           Nuevo movimiento
         </Link>
-        <Link to="/expenses" className={linkClass}>
+        <Link to="/expenses" className={quietLink}>
           Ver gastos
         </Link>
       </div>
@@ -74,7 +71,7 @@ function ExpensesCard({ month }: { month: string }) {
 function HabitRow({ habit }: { habit: Habit }) {
   const toggle = useToggleHabit();
   return (
-    <li className="flex items-center gap-3 py-2">
+    <li className="flex items-center gap-4 py-3">
       <button
         type="button"
         aria-pressed={habit.doneToday}
@@ -83,16 +80,16 @@ function HabitRow({ habit }: { habit: Habit }) {
         }
         disabled={toggle.isPending}
         onClick={() => toggle.mutate({ id: habit.id })}
-        className={`grid size-11 shrink-0 place-items-center rounded-full border-2 transition-colors disabled:opacity-60 ${
+        className={`stock grid size-12 shrink-0 place-items-center rounded-full disabled:opacity-60 ${
           habit.doneToday ? inkClass(habit.color) : ''
         }`}
         style={
           habit.doneToday
             ? {
-                backgroundColor: habit.color,
-                borderColor: habit.color,
+                background: `var(--grain), ${habit.color}`,
+                boxShadow: `0 var(--edge) 0 0 color-mix(in oklab, ${habit.color} 70%, black)`,
               }
-            : { borderColor: habit.color, color: habit.color }
+            : { color: habit.color }
         }
       >
         {habit.doneToday ? (
@@ -101,45 +98,49 @@ function HabitRow({ habit }: { habit: Habit }) {
           <HabitIcon icon={habit.icon} size={20} />
         )}
       </button>
-      <span className="min-w-0 flex-1 truncate text-sm font-medium">{habit.name}</span>
-      <span className="inline-flex shrink-0 items-center gap-1 text-sm text-ink-muted">
-        <Flame aria-hidden size={14} />
-        {`Racha: ${habit.currentStreak} ${habit.currentStreak === 1 ? 'día' : 'días'}`}
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+        <span className="truncate text-base font-semibold">{habit.name}</span>
+        <span className="inline-flex shrink-0 items-center gap-1 text-sm text-ink-muted tabular-nums">
+          <Flame aria-hidden size={14} />
+          {`Racha: ${habit.currentStreak} ${habit.currentStreak === 1 ? 'día' : 'días'}`}
+        </span>
       </span>
     </li>
   );
 }
 
-function HabitsCard() {
+function HabitsToday() {
   const { data, isError } = useHabits();
   // Solo los que tocan hoy (el último día de la matriz es "hoy" del usuario).
   const today = data?.filter((h) => h.week.at(-1)?.target ?? true) ?? [];
   const done = today.filter((h) => h.doneToday).length;
   return (
-    <section aria-label="Hábitos de hoy" className={cardClass}>
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-base font-semibold">Hábitos de hoy</h2>
+    <section aria-label="Hábitos de hoy" className="card flex min-w-0 flex-col gap-2 p-6 sm:p-7">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-lg">Hábitos de hoy</h2>
         {today.length > 0 && (
           <p className="text-sm text-ink-muted tabular-nums">{`${done} de ${today.length} hechos`}</p>
         )}
       </div>
       {!data && (
-        <p className="text-sm text-ink-muted">{isError ? 'No se pudieron cargar.' : 'Cargando…'}</p>
+        <p className="py-4 text-base text-ink-muted">
+          {isError ? 'No se pudieron cargar.' : 'Cargando…'}
+        </p>
       )}
       {data && today.length === 0 && (
-        <p className="text-sm text-ink-muted">
+        <p className="py-4 text-base text-ink-muted">
           {data.length === 0 ? 'Todavía no tenés hábitos.' : 'Hoy no te toca ninguno.'}
         </p>
       )}
       {today.length > 0 && (
-        <ul className="flex flex-col divide-y divide-line">
+        <ul className="flex flex-col divide-y divide-dashed divide-line">
           {today.map((h) => (
             <HabitRow key={h.id} habit={h} />
           ))}
         </ul>
       )}
-      <div className="mt-auto">
-        <Link to="/habits" className={linkClass}>
+      <div className="mt-auto pt-2">
+        <Link to="/habits" className={quietLink}>
           {data?.length === 0 ? 'Crear un hábito' : 'Ver hábitos'}
         </Link>
       </div>
@@ -157,16 +158,22 @@ export function HubPage() {
 
   return (
     <>
-      <PageHeader title="Resumen">{user ? `Hola, ${user.name}` : null}</PageHeader>
+      <div className="mb-8 flex flex-col gap-2">
+        <h1 className="text-3xl leading-[1.04] sm:text-4xl">Resumen</h1>
+        {user && <p className="text-base text-ink-muted">{`Hola, ${user.name}`}</p>}
+      </div>
       {expenses || habits ? (
-        <div className="grid max-w-4xl grid-cols-1 gap-4 md:grid-cols-2">
-          {expenses && <ExpensesCard month={month} />}
-          {habits && <HabitsCard />}
+        <div className="grid max-w-4xl grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,6fr)]">
+          {expenses && <MonthSheet month={month} />}
+          {habits && <HabitsToday />}
         </div>
       ) : (
-        <p className="text-sm text-ink-muted">
+        <p className="text-base text-ink-muted">
           No tenés módulos activos.{' '}
-          <Link to="/modules" className="font-medium text-accent hover:text-accent-strong">
+          <Link
+            to="/modules"
+            className="font-semibold text-link underline decoration-1 underline-offset-4 hover:decoration-2"
+          >
             Activá uno
           </Link>
         </p>

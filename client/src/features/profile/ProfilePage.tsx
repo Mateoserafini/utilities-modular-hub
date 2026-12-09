@@ -31,12 +31,7 @@ function Select({
       <label htmlFor={id} className="text-sm font-medium">
         {label}
       </label>
-      <select
-        id={id}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="h-11 rounded-lg border border-line bg-surface px-3 text-base text-ink focus-visible:border-accent"
-      >
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value)} className="field">
         {options.map((o) => (
           <option key={o} value={o}>
             {o}
@@ -99,7 +94,7 @@ function ProfileForm({ me }: { me: Me }) {
           {(Object.keys(THEME_LABELS) as Theme[]).map((t) => (
             <label
               key={t}
-              className="flex h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg border border-line bg-surface text-sm has-[:checked]:border-accent has-[:checked]:text-accent"
+              className="flex h-11 flex-1 cursor-pointer items-center justify-center gap-2 stock text-sm has-[:checked]:border-ink has-[:checked]:bg-sunken has-[:checked]:text-ink"
             >
               <input
                 type="radio"
@@ -107,7 +102,7 @@ function ProfileForm({ me }: { me: Me }) {
                 value={t}
                 checked={form.theme === t}
                 onChange={() => set('theme', t)}
-                className="accent-accent"
+                className="accent-ink"
               />
               {THEME_LABELS[t]}
             </label>
@@ -116,7 +111,7 @@ function ProfileForm({ me }: { me: Me }) {
       </fieldset>
       <FormError message={error} />
       {update.isSuccess && (
-        <p role="status" className="text-sm text-accent">
+        <p role="status" className="text-sm font-semibold text-positive">
           Cambios guardados.
         </p>
       )}

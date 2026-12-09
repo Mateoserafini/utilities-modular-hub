@@ -77,12 +77,7 @@ export function HabitForm({ title, initial, pending, error, onSubmit, onCancel }
   }
 
   return (
-    <form
-      aria-label={title}
-      onSubmit={submit}
-      noValidate
-      className="flex flex-col gap-5 rounded-xl border border-line bg-surface p-4"
-    >
+    <form aria-label={title} onSubmit={submit} noValidate className="flex flex-col gap-5 card p-4">
       <p className="text-base font-semibold">{title}</p>
       <div className="grid gap-4 sm:grid-cols-2">
         <TextField
@@ -105,7 +100,7 @@ export function HabitForm({ title, initial, pending, error, onSubmit, onCancel }
         <div
           role="radiogroup"
           aria-label="Frecuencia"
-          className="inline-flex self-start rounded-lg bg-sunken p-1"
+          className="inline-flex self-start rounded-stock bg-sunken p-1"
         >
           {(
             [
@@ -119,10 +114,8 @@ export function HabitForm({ title, initial, pending, error, onSubmit, onCancel }
               role="radio"
               aria-checked={frequencyType === value}
               onClick={() => setFrequencyType(value)}
-              className={`h-9 rounded-md px-4 text-sm font-medium transition-colors ${
-                frequencyType === value
-                  ? 'bg-surface text-ink shadow-sm'
-                  : 'text-ink-muted hover:text-ink'
+              className={`h-9 rounded-input px-4 text-sm font-medium transition-colors ${
+                frequencyType === value ? 'bg-ink text-canvas' : 'text-ink-muted hover:text-ink'
               }`}
             >
               {label}
@@ -142,7 +135,7 @@ export function HabitForm({ title, initial, pending, error, onSubmit, onCancel }
                   aria-label={d.label}
                   onClick={() => toggleDay(d.value)}
                   className={`grid size-10 place-items-center rounded-full text-sm font-medium transition-colors ${
-                    on ? 'bg-accent text-on-accent' : 'bg-sunken text-ink-muted hover:text-ink'
+                    on ? 'bg-ink text-canvas' : 'bg-sunken text-ink-muted hover:text-ink'
                   }`}
                 >
                   {d.short}
@@ -168,9 +161,9 @@ export function HabitForm({ title, initial, pending, error, onSubmit, onCancel }
               aria-label={`Ícono ${key}`}
               title={key}
               onClick={() => setIcon(key)}
-              className={`grid size-11 place-items-center rounded-lg border transition-colors ${
+              className={`grid size-11 place-items-center rounded-stock border transition-colors ${
                 icon === key
-                  ? 'border-accent bg-sunken text-accent'
+                  ? 'border-ink bg-ink text-canvas'
                   : 'border-transparent text-ink-muted hover:bg-sunken'
               }`}
             >

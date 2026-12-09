@@ -1,12 +1,12 @@
 import type { ButtonHTMLAttributes } from 'react';
 
-type Variant = 'primary' | 'ghost';
+type Variant = 'primary' | 'secondary' | 'ghost';
 
+// Hum: la acción primaria es cartulina pera que se hunde al presionar; la secundaria, cartulina de papel.
 const variants: Record<Variant, string> = {
-  primary:
-    'bg-accent text-on-accent hover:bg-accent-strong active:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-60',
-  ghost:
-    'text-ink-muted hover:bg-sunken hover:text-ink active:bg-line disabled:cursor-not-allowed disabled:opacity-60',
+  primary: 'stock-primary px-5',
+  secondary: 'stock px-5 text-ink',
+  ghost: 'rounded-stock px-4 text-ink-muted hover:bg-sunken hover:text-ink active:bg-paper-3',
 };
 
 export function Button({
@@ -16,7 +16,7 @@ export function Button({
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
   return (
     <button
-      className={`inline-flex h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium transition-colors ${variants[variant]} ${className}`}
+      className={`inline-flex min-h-12 items-center justify-center gap-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-55 ${variants[variant]} ${className}`}
       {...props}
     />
   );
