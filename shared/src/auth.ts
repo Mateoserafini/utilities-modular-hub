@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CARD_PAYMENT_MODES } from './card-rate';
 
 export const THEMES = ['light', 'dark'] as const;
 export type Theme = (typeof THEMES)[number];
@@ -47,6 +48,8 @@ export const publicUserSchema = z.object({
   timezone: z.string(),
   theme: z.enum(THEMES),
   emailVerified: z.boolean(),
+  cardPaymentMode: z.enum(CARD_PAYMENT_MODES),
+  iibbRate: z.string(),
 });
 export type PublicUser = z.infer<typeof publicUserSchema>;
 

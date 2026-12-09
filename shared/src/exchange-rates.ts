@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const RATE_TYPES = ['tarjeta'] as const;
+export const RATE_TYPES = ['oficial'] as const;
 export type RateType = (typeof RATE_TYPES)[number];
 
 export interface RatePair {
@@ -9,15 +9,15 @@ export interface RatePair {
   type: RateType;
 }
 
-/** v1: la única cotización automática es USD→ARS (dólar tarjeta). El resto se carga a mano. */
+/** v1: la multimoneda es solo USD con moneda base ARS (cotización oficial + impuestos de tarjeta). */
 export function autoRatePair(from: string, to: string): RatePair | null {
-  return from === 'USD' && to === 'ARS' ? { from: 'USD', to: 'ARS', type: 'tarjeta' } : null;
+  return from === 'USD' && to === 'ARS' ? { from: 'USD', to: 'ARS', type: 'oficial' } : null;
 }
 
 export const exchangeRateQuerySchema = z.object({
   from: z.literal('USD', { message: 'Solo hay cotización automática de USD a ARS.' }),
   to: z.literal('ARS', { message: 'Solo hay cotización automática de USD a ARS.' }),
-  type: z.enum(RATE_TYPES).default('tarjeta'),
+  type: z.enum(RATE_TYPES).default('oficial'),
 });
 
 export const exchangeRateSchema = z.object({

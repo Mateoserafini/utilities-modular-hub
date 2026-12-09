@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { TRANSACTION_TYPES, categorySchema } from './categories';
 import { isoDateSchema, monthSchema } from './dates';
+import { CARD_PAYMENT_MODES } from './card-rate';
 import { normalizeAmount, normalizeRate } from './money';
 import { SUPPORTED_CURRENCIES } from './users';
 
@@ -43,6 +44,8 @@ export const createTransactionInputSchema = z.object({
   currency: currencySchema.optional(),
   /** Tasa manual: pisa la automática (ej. el valor real cobrado en el resumen). */
   exchangeRate: rateSchema.optional(),
+  /** Pisa la preferencia del usuario solo para este movimiento. */
+  paymentMode: z.enum(CARD_PAYMENT_MODES).optional(),
   categoryId: z.uuid({ message: 'Elegí una categoría.' }),
   description: descriptionSchema.default(null),
   occurredAt: isoDateSchema.optional(),
@@ -56,6 +59,7 @@ export const updateTransactionInputSchema = z
     amount: amountSchema,
     currency: currencySchema,
     exchangeRate: rateSchema,
+    paymentMode: z.enum(CARD_PAYMENT_MODES),
     categoryId: z.uuid({ message: 'Elegí una categoría.' }),
     description: descriptionSchema,
     occurredAt: isoDateSchema,
@@ -83,6 +87,15 @@ export const transactionSchema = z.object({
   baseCurrency: z.string(),
   exchangeRate: z.string(),
   exchangeRateSource: z.string().nullable(),
+  exchangeRateDetails: z
+    .object({
+      officialRate: z.string(),
+      ivaPct: z.string(),
+      iibbPct: z.string(),
+      gananciasPct: z.string(),
+      paymentMode: z.enum(CARD_PAYMENT_MODES),
+    })
+    .nullable(),
   baseAmount: z.string(),
   isRecurring: z.boolean(),
   occurredAt: z.string(),

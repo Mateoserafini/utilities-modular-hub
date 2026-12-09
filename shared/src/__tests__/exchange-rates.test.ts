@@ -20,20 +20,20 @@ describe('normalizeRate', () => {
 });
 
 describe('autoRatePair', () => {
-  it('solo USD→ARS tiene cotización automática (dólar tarjeta)', () => {
-    expect(autoRatePair('USD', 'ARS')).toEqual({ from: 'USD', to: 'ARS', type: 'tarjeta' });
+  it('solo USD→ARS tiene cotización automática (oficial + impuestos)', () => {
+    expect(autoRatePair('USD', 'ARS')).toEqual({ from: 'USD', to: 'ARS', type: 'oficial' });
     expect(autoRatePair('ARS', 'USD')).toBeNull();
     expect(autoRatePair('EUR', 'ARS')).toBeNull();
   });
 });
 
 describe('exchangeRateQuerySchema', () => {
-  it('acepta USD→ARS tarjeta y rechaza otros pares', () => {
+  it('acepta USD→ARS oficial y rechaza otros pares', () => {
     expect(
-      exchangeRateQuerySchema.safeParse({ from: 'USD', to: 'ARS', type: 'tarjeta' }).success,
+      exchangeRateQuerySchema.safeParse({ from: 'USD', to: 'ARS', type: 'oficial' }).success,
     ).toBe(true);
     expect(
-      exchangeRateQuerySchema.safeParse({ from: 'EUR', to: 'ARS', type: 'tarjeta' }).success,
+      exchangeRateQuerySchema.safeParse({ from: 'EUR', to: 'ARS', type: 'oficial' }).success,
     ).toBe(false);
   });
 });

@@ -7,3 +7,4 @@ export * from './dates';
 export * from './money';
 export * from './transactions';
 export * from './exchange-rates';
+export * from './card-rate';

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { THEMES, publicUserSchema, timeZoneSchema } from './auth';
+import { CARD_PAYMENT_MODES, normalizePercent } from './card-rate';
 import { MODULE_KEYS } from './modules';
 
 // v1: la cotización automática solo cubre USD↔ARS; EUR queda disponible con tasa manual.
@@ -12,6 +13,15 @@ export const updateMeInputSchema = z
     baseCurrency: z.enum(SUPPORTED_CURRENCIES, { message: 'Moneda no soportada.' }),
     timezone: timeZoneSchema,
     theme: z.enum(THEMES),
+    cardPaymentMode: z.enum(CARD_PAYMENT_MODES),
+    iibbRate: z.string().transform((value, ctx) => {
+      const normalized = normalizePercent(value);
+      if (!normalized) {
+        ctx.addIssue({ code: 'custom', message: 'IIBB debe estar entre 0 y 10 %.' });
+        return z.NEVER;
+      }
+      return normalized;
+    }),
   })
   .partial()
   .refine((value) => Object.keys(value).length > 0, { message: 'No hay cambios para guardar.' });
