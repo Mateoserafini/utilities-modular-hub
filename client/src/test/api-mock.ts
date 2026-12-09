@@ -16,15 +16,16 @@ export const unauthorized = (message = 'La sesión expiró.') => ({
   error: { code: 'UNAUTHORIZED', message, details: [] },
 });
 
-type Route = (body: unknown, method: string) => [number, unknown?];
+type Route = (body: unknown, method: string, url: URL) => [number, unknown?];
 
 export function mockApi(routes: Record<string, Route>) {
   const fn = vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const url = String(input);
-    const route = Object.entries(routes).find(([path]) => url.endsWith(path));
+    const parsed = new URL(url, 'http://localhost');
+    const route = Object.entries(routes).find(([path]) => parsed.pathname.endsWith(path));
     const body = typeof init.body === 'string' ? JSON.parse(init.body) : undefined;
     const [status, payload] = route
-      ? route[1](body, init.method ?? 'GET')
+      ? route[1](body, init.method ?? 'GET', parsed)
       : [404, { error: { code: 'NOT_FOUND', message: 'x', details: [] } }];
     return new Response(payload === undefined ? null : JSON.stringify(payload), { status });
   });
