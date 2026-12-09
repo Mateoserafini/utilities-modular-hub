@@ -1,7 +1,13 @@
 import type { Request, Response } from 'express';
 import type { AuthResponse } from '@hub/shared';
 import { REFRESH_COOKIE, clearRefreshCookie, setRefreshCookie } from './auth.cookies';
-import { loginUser, logoutSession, refreshSession, registerUser, type Session } from './auth.service';
+import {
+  loginUser,
+  logoutSession,
+  refreshSession,
+  registerUser,
+  type Session,
+} from './auth.service';
 
 function sendSession(res: Response, status: number, session: Session): void {
   setRefreshCookie(res, session.refreshToken.token, session.refreshToken.expiresAt);

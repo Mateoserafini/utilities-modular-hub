@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@hub/shared": "workspace:*",
+    "@tanstack/react-query": "^5.108.7",
     "lucide-react": "^1.89.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

@@ -13,12 +13,15 @@ describe('registerInputSchema', () => {
   });
 
   it('rechaza una zona horaria inexistente', () => {
-    expect(registerInputSchema.safeParse({ ...base, timezone: 'Mars/Olympus' }).success).toBe(false);
+    expect(registerInputSchema.safeParse({ ...base, timezone: 'Mars/Olympus' }).success).toBe(
+      false,
+    );
   });
 
   it('acepta una zona horaria IANA válida', () => {
     expect(
-      registerInputSchema.safeParse({ ...base, timezone: 'America/Argentina/Buenos_Aires' }).success,
+      registerInputSchema.safeParse({ ...base, timezone: 'America/Argentina/Buenos_Aires' })
+        .success,
     ).toBe(true);
   });
 

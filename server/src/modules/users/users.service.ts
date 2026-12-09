@@ -26,7 +26,11 @@ export async function updateMe(userId: string, changes: UpdateMeInput): Promise<
   return buildMe(db, userId);
 }
 
-export async function setModuleEnabled(userId: string, key: ModuleKey, enabled: boolean): Promise<Me> {
+export async function setModuleEnabled(
+  userId: string,
+  key: ModuleKey,
+  enabled: boolean,
+): Promise<Me> {
   const db = getDb();
   if (!(await repo.findUser(db, userId))) throw new UnauthorizedError();
   await repo.setModule(db, userId, key, enabled);

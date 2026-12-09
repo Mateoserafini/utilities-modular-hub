@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import 'tailwindcss';
 
 /* Tokens: todo color y tipografía pasa por acá (paleta default de Tailwind deshabilitada). */
 @theme {
@@ -16,7 +16,24 @@
   --color-danger-soft: oklch(96% 0.025 25);
   --color-scrim: oklch(20% 0.02 200 / 0.45);
 
-  --font-sans: ui-sans-serif, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-sans: ui-sans-serif, system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+/* Tema oscuro: mismos tokens, otros valores (users.theme → data-theme en <html>). */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-canvas: oklch(18% 0.012 200);
+  --color-surface: oklch(23% 0.014 200);
+  --color-sunken: oklch(15% 0.01 200);
+  --color-ink: oklch(94% 0.006 190);
+  --color-ink-muted: oklch(72% 0.012 195);
+  --color-line: oklch(32% 0.014 200);
+  --color-accent: oklch(72% 0.1 185);
+  --color-accent-strong: oklch(80% 0.09 185);
+  --color-on-accent: oklch(18% 0.02 200);
+  --color-danger: oklch(72% 0.15 25);
+  --color-danger-soft: oklch(30% 0.06 25);
+  --color-scrim: oklch(5% 0 0 / 0.6);
 }
 
 @layer base {

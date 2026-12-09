@@ -24,7 +24,12 @@ export async function listModules(db: Executor, userId: string) {
     .where(eq(userModules.userId, userId));
 }
 
-export async function setModule(db: Executor, userId: string, moduleKey: ModuleKey, enabled: boolean) {
+export async function setModule(
+  db: Executor,
+  userId: string,
+  moduleKey: ModuleKey,
+  enabled: boolean,
+) {
   await db
     .insert(userModules)
     .values({ userId, moduleKey, enabled })

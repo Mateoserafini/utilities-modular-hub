@@ -93,7 +93,9 @@ describe('registro', () => {
       '/auth/refresh': () => [401, unauthorized()],
       '/auth/register': () => [
         409,
-        { error: { code: 'CONFLICT', message: 'Ya existe una cuenta con ese email.', details: [] } },
+        {
+          error: { code: 'CONFLICT', message: 'Ya existe una cuenta con ese email.', details: [] },
+        },
       ],
     });
     renderAt('/register');
@@ -102,7 +104,9 @@ describe('registro', () => {
     await u.type(screen.getByLabelText('Email'), 'ana@example.com');
     await u.type(screen.getByLabelText('Contraseña'), 'secreta123');
     await u.click(screen.getByRole('button', { name: 'Crear cuenta' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Ya existe una cuenta con ese email.');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Ya existe una cuenta con ese email.',
+    );
   });
 });
 
@@ -132,7 +136,9 @@ describe('shell', () => {
   it('navegar desde el menú mobile cierra el menú y cambia de sección', async () => {
     const u = await renderShell();
     await u.click(screen.getByRole('button', { name: 'Abrir menú' }));
-    await u.click(within(screen.getByRole('dialog', { name: 'Menú' })).getByRole('link', { name: 'Gastos' }));
+    await u.click(
+      within(screen.getByRole('dialog', { name: 'Menú' })).getByRole('link', { name: 'Gastos' }),
+    );
     expect(await screen.findByRole('heading', { name: 'Gastos' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: 'Menú' })).not.toBeInTheDocument();
   });

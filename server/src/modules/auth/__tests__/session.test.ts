@@ -5,7 +5,12 @@ import { createApp } from '../../../app';
 import { closeDb, getDb } from '../../../config/db';
 import { refreshTokens } from '../../../db/schema';
 import { resetDb } from '../../../test/db';
-import { cookieValue, refreshCookieFrom, register, validRegistration } from '../../../test/auth-helpers';
+import {
+  cookieValue,
+  refreshCookieFrom,
+  register,
+  validRegistration,
+} from '../../../test/auth-helpers';
 import { verifyAccessToken } from '../tokens';
 
 const app = createApp();
@@ -91,7 +96,9 @@ describe('POST /api/v1/auth/refresh', () => {
 
   it('refresh vencido en DB → 401', async () => {
     const token = await registeredRefreshToken();
-    await getDb().update(refreshTokens).set({ expiresAt: new Date(Date.now() - 1000) });
+    await getDb()
+      .update(refreshTokens)
+      .set({ expiresAt: new Date(Date.now() - 1000) });
     expect((await refresh(token)).status).toBe(401);
   });
 });

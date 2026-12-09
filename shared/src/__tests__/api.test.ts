@@ -15,9 +15,9 @@ describe('apiErrorSchema', () => {
 
 describe('healthResponseSchema', () => {
   it('rechaza un status desconocido', () => {
-    expect(
-      healthResponseSchema.safeParse({ data: { status: 'meh', db: 'up' } }).success,
-    ).toBe(false);
+    expect(healthResponseSchema.safeParse({ data: { status: 'meh', db: 'up' } }).success).toBe(
+      false,
+    );
   });
 });
 

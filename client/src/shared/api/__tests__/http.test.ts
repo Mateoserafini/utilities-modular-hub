@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { ApiRequestError, apiRequest, onSessionExpired, setAccessToken, getAccessToken } from '../http';
+import {
+  ApiRequestError,
+  apiRequest,
+  onSessionExpired,
+  setAccessToken,
+  getAccessToken,
+} from '../http';
 
 type Handler = (url: string, init: RequestInit) => Response | Promise<Response>;
 
@@ -60,7 +66,9 @@ describe('apiRequest', () => {
     });
     await expect(apiRequest('/api/v1/x', { schema: okSchema })).resolves.toBeTruthy();
     expect(getAccessToken()).toBe('nuevo');
-    expect(fetchMock.mock.calls.filter(([u]) => String(u).endsWith('/auth/refresh'))).toHaveLength(1);
+    expect(fetchMock.mock.calls.filter(([u]) => String(u).endsWith('/auth/refresh'))).toHaveLength(
+      1,
+    );
   });
 
   it('varios 401 simultáneos disparan un solo refresh', async () => {
@@ -76,14 +84,18 @@ describe('apiRequest', () => {
       apiRequest('/api/v1/b', { schema: okSchema }),
       apiRequest('/api/v1/c', { schema: okSchema }),
     ]);
-    expect(fetchMock.mock.calls.filter(([u]) => String(u).endsWith('/auth/refresh'))).toHaveLength(1);
+    expect(fetchMock.mock.calls.filter(([u]) => String(u).endsWith('/auth/refresh'))).toHaveLength(
+      1,
+    );
   });
 
   it('si el refresh falla, limpia la sesión, avisa y lanza 401', async () => {
     setAccessToken('viejo');
     const expired = vi.fn();
     const off = onSessionExpired(expired);
-    mockFetch(() => json(401, { error: { code: 'UNAUTHORIZED', message: 'Sesión vencida', details: [] } }));
+    mockFetch(() =>
+      json(401, { error: { code: 'UNAUTHORIZED', message: 'Sesión vencida', details: [] } }),
+    );
     const err = await apiRequest('/api/v1/x', { schema: okSchema }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ApiRequestError);
     expect((err as ApiRequestError).status).toBe(401);
@@ -94,24 +106,37 @@ describe('apiRequest', () => {
 
   it('un 401 de login no intenta refrescar', async () => {
     const fetchMock = mockFetch(() =>
-      json(401, { error: { code: 'UNAUTHORIZED', message: 'Email o contraseña incorrectos.', details: [] } }),
+      json(401, {
+        error: { code: 'UNAUTHORIZED', message: 'Email o contraseña incorrectos.', details: [] },
+      }),
     );
-    const err = await apiRequest('/api/v1/auth/login', { method: 'POST', body: {}, schema: okSchema }).catch(
-      (e: unknown) => e,
-    );
+    const err = await apiRequest('/api/v1/auth/login', {
+      method: 'POST',
+      body: {},
+      schema: okSchema,
+    }).catch((e: unknown) => e);
     expect((err as ApiRequestError).message).toBe('Email o contraseña incorrectos.');
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
   it('traduce el error estándar a ApiRequestError con code y message', async () => {
     mockFetch(() => json(409, { error: { code: 'CONFLICT', message: 'Ya existe', details: [] } }));
-    const err = (await apiRequest('/api/v1/x', { schema: okSchema }).catch((e: unknown) => e)) as ApiRequestError;
+    const err = (await apiRequest('/api/v1/x', { schema: okSchema }).catch(
+      (e: unknown) => e,
+    )) as ApiRequestError;
     expect(err).toMatchObject({ status: 409, code: 'CONFLICT', message: 'Ya existe' });
   });
 
   it('sin red lanza ApiRequestError NETWORK_ERROR', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
-    const err = (await apiRequest('/api/v1/x', { schema: okSchema }).catch((e: unknown) => e)) as ApiRequestError;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('Failed to fetch');
+      }),
+    );
+    const err = (await apiRequest('/api/v1/x', { schema: okSchema }).catch(
+      (e: unknown) => e,
+    )) as ApiRequestError;
     expect(err.code).toBe('NETWORK_ERROR');
   });
 

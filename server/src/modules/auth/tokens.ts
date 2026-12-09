@@ -40,7 +40,9 @@ export function verifyAccessToken(token: string): Promise<string> {
   return verify('access', token);
 }
 
-export async function signRefreshToken(userId: string): Promise<{ token: string; expiresAt: Date }> {
+export async function signRefreshToken(
+  userId: string,
+): Promise<{ token: string; expiresAt: Date }> {
   const token = await sign('refresh', userId, REFRESH_TOKEN_TTL_SECONDS);
   return { token, expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL_SECONDS * 1000) };
 }

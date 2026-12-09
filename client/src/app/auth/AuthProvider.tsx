@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { LoginInput, PublicUser, RegisterInput } from '@hub/shared';
 import * as authApi from '../../features/auth/api';
@@ -13,6 +14,7 @@ export interface AuthContextValue {
   login: (input: LoginInput) => Promise<void>;
   register: (input: Omit<RegisterInput, 'timezone'>) => Promise<void>;
   logout: () => Promise<void>;
+  updateUser: (user: PublicUser) => void;
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null);
@@ -27,6 +29,7 @@ function browserTimeZone(): string | undefined {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>({ status: 'loading', user: null });
+  const queryClient = useQueryClient();
 
   const start = useCallback((session: authApi.SessionData) => {
     setAccessToken(session.accessToken);
@@ -37,7 +40,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let active = true;
     void refreshSession().then((session) => {
       if (!active) return;
-      setState(session ? { status: 'authenticated', user: session.user } : { status: 'anonymous', user: null });
+      setState(
+        session
+          ? { status: 'authenticated', user: session.user }
+          : { status: 'anonymous', user: null },
+      );
     });
     const off = onSessionExpired(() => setState({ status: 'anonymous', user: null }));
     return () => {
@@ -59,11 +66,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           await authApi.logout();
         } finally {
           setAccessToken(null);
+          queryClient.clear();
           setState({ status: 'anonymous', user: null });
         }
       },
+      updateUser: (user) => setState({ status: 'authenticated', user }),
     }),
-    [state, start],
+    [state, start, queryClient],
   );
 
   return <AuthContext value={value}>{children}</AuthContext>;

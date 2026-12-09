@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { hashToken, signAccessToken, signRefreshToken, verifyAccessToken, verifyRefreshToken } from '../tokens';
+import {
+  hashToken,
+  signAccessToken,
+  signRefreshToken,
+  verifyAccessToken,
+  verifyRefreshToken,
+} from '../tokens';
 import { hashPassword, verifyPassword } from '../password';
 
 const userId = '7d1c8c2e-1f3a-4b1e-9a55-2b8f0c1d2e3f';

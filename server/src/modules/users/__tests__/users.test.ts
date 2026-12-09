@@ -22,7 +22,10 @@ async function session(email = 'ana@example.com') {
 const getMe = (token: string) =>
   request(app).get('/api/v1/users/me').set('Authorization', `Bearer ${token}`);
 const patchMe = (token: string, body: unknown) =>
-  request(app).patch('/api/v1/users/me').set('Authorization', `Bearer ${token}`).send(body as object);
+  request(app)
+    .patch('/api/v1/users/me')
+    .set('Authorization', `Bearer ${token}`)
+    .send(body as object);
 const toggle = (token: string, key: string, enabled: unknown) =>
   request(app)
     .patch(`/api/v1/users/me/modules/${key}`)
@@ -35,7 +38,11 @@ describe('GET /api/v1/users/me', () => {
     const res = await getMe(token);
     expect(res.status).toBe(200);
     const { data } = meResponseSchema.parse(res.body);
-    expect(data.user).toMatchObject({ email: 'ana@example.com', baseCurrency: 'ARS', theme: 'light' });
+    expect(data.user).toMatchObject({
+      email: 'ana@example.com',
+      baseCurrency: 'ARS',
+      theme: 'light',
+    });
     expect(data.modules).toEqual([
       { key: 'expenses', enabled: true },
       { key: 'habits', enabled: true },
@@ -69,7 +76,9 @@ describe('PATCH /api/v1/users/me', () => {
       timezone: 'Europe/Madrid',
       theme: 'dark',
     });
-    expect(meResponseSchema.parse((await getMe(token)).body).data.user.timezone).toBe('Europe/Madrid');
+    expect(meResponseSchema.parse((await getMe(token)).body).data.user.timezone).toBe(
+      'Europe/Madrid',
+    );
   });
 
   it('un cambio parcial no toca el resto', async () => {
@@ -116,7 +125,10 @@ describe('PATCH /api/v1/users/me/modules/:moduleKey', () => {
       { key: 'habits', enabled: false },
     ]);
     const on = await toggle(token, 'habits', true);
-    expect(meResponseSchema.parse(on.body).data.modules).toContainEqual({ key: 'habits', enabled: true });
+    expect(meResponseSchema.parse(on.body).data.modules).toContainEqual({
+      key: 'habits',
+      enabled: true,
+    });
   });
 
   it('módulo inexistente → 400', async () => {

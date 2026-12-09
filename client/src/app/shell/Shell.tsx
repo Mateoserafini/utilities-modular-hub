@@ -2,6 +2,7 @@ import { Menu, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Outlet } from 'react-router';
 import { SidebarContent } from './SidebarContent';
+import { ThemeSync } from './ThemeSync';
 
 function MobileDrawer({ onClose }: { onClose: () => void }) {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -49,6 +50,7 @@ export function Shell() {
 
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
+      <ThemeSync />
       <aside className="sticky top-0 hidden h-dvh border-r border-line bg-sunken lg:block">
         <SidebarContent />
       </aside>

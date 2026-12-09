@@ -5,6 +5,8 @@ import { ExpensesPage } from '../features/expenses/ExpensesPage';
 import { HabitsPage } from '../features/habits/HabitsPage';
 import { HubPage } from '../features/hub/HubPage';
 import { ModulesPage } from '../features/modules/ModulesPage';
+import { ProfilePage } from '../features/profile/ProfilePage';
+import { RequireModule } from './auth/RequireModule';
 import { PublicOnly, RequireAuth } from './auth/guards';
 import { Shell } from './shell/Shell';
 
@@ -18,8 +20,13 @@ export function AppRoutes() {
       <Route element={<RequireAuth />}>
         <Route element={<Shell />}>
           <Route index element={<HubPage />} />
-          <Route path="/expenses" element={<ExpensesPage />} />
-          <Route path="/habits" element={<HabitsPage />} />
+          <Route element={<RequireModule module="expenses" />}>
+            <Route path="/expenses" element={<ExpensesPage />} />
+          </Route>
+          <Route element={<RequireModule module="habits" />}>
+            <Route path="/habits" element={<HabitsPage />} />
+          </Route>
+          <Route path="/profile" element={<ProfilePage />} />
           <Route path="/modules" element={<ModulesPage />} />
         </Route>
       </Route>

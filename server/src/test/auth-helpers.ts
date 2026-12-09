@@ -18,5 +18,7 @@ export function cookieValue(setCookie: string): string {
 }
 
 export async function register(app: Express, overrides: Partial<typeof validRegistration> = {}) {
-  return request(app).post('/api/v1/auth/register').send({ ...validRegistration, ...overrides });
+  return request(app)
+    .post('/api/v1/auth/register')
+    .send({ ...validRegistration, ...overrides });
 }
