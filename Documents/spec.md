@@ -75,6 +75,8 @@ Reglas transversales del esquema:
 | `base_currency` | `CHAR(3)` | `NOT NULL DEFAULT 'ARS'` |
 | `timezone` | `VARCHAR(64)` | `NOT NULL DEFAULT 'America/Argentina/Buenos_Aires'` |
 | `theme` | `VARCHAR(16)` | `NOT NULL DEFAULT 'light'` (`light` \| `dark`) |
+| `card_payment_mode` | `VARCHAR(16)` | `NOT NULL DEFAULT 'pesos'` (`pesos` \| `dollars`): cómo paga el resumen de la tarjeta; define si aplica la percepción de Ganancias. Editable por movimiento. |
+| `iibb_rate` | `NUMERIC(5, 2)` | `NOT NULL DEFAULT 2.00` (% de Ingresos Brutos de su provincia, 0–10) |
 | `email_verified` | `BOOLEAN` | `NOT NULL DEFAULT false` *(preparado para Resend post-v1)* |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
@@ -134,8 +136,9 @@ Reglas transversales del esquema:
 | `amount` | `NUMERIC(14, 2)` | `NOT NULL CHECK (amount > 0)` (monto en moneda original) |
 | `currency` | `CHAR(3)` | `NOT NULL` (ej. `ARS`, `USD`) |
 | `base_currency` | `CHAR(3)` | `NOT NULL` (moneda base del usuario al momento del registro) |
-| `exchange_rate` | `NUMERIC(14, 4)` | `NOT NULL DEFAULT 1.0000` (**snapshot** aplicado) |
-| `exchange_rate_source` | `VARCHAR(60)` | Nullable (ej. `dolarapi:tarjeta`, `manual`, `same_currency`) |
+| `exchange_rate` | `NUMERIC(14, 4)` | `NOT NULL DEFAULT 1.0000` (**snapshot** de la tasa efectiva: cotización oficial con impuestos incluidos, o manual) |
+| `exchange_rate_source` | `VARCHAR(60)` | Nullable (ej. `dolarapi:oficial`, `dolarapi:oficial:stale`, `manual`, `same_currency`) |
+| `exchange_rate_details` | `JSONB` | Nullable. Desglose congelado del cálculo automático: `{ officialRate, ivaPct, iibbPct, gananciasPct, paymentMode }`. `NULL` en moneda base o tasa manual. |
 | `base_amount` | `NUMERIC(14, 2)` | `NOT NULL` (`ROUND(amount * exchange_rate, 2)`) |
 | `is_recurring` | `BOOLEAN` | `NOT NULL DEFAULT false` (útil para ingresos mensuales o gastos fijos) |
 | `occurred_at` | `DATE` | `NOT NULL` (fecha editable del movimiento) |
@@ -149,7 +152,7 @@ Reglas transversales del esquema:
 | `id` | `UUID` | PK |
 | `from_currency` | `CHAR(3)` | `NOT NULL` (ej. `USD`) |
 | `to_currency` | `CHAR(3)` | `NOT NULL` (ej. `ARS`) |
-| `rate_type` | `VARCHAR(32)` | `NOT NULL` (ej. `tarjeta`) |
+| `rate_type` | `VARCHAR(32)` | `NOT NULL` (ej. `oficial`) |
 | `rate` | `NUMERIC(14, 4)` | `NOT NULL` |
 | `source` | `VARCHAR(60)` | `NOT NULL` (ej. `dolarapi`) |
 | `fetched_at` | `TIMESTAMPTZ` | `NOT NULL` |
@@ -218,8 +221,8 @@ Reglas transversales del esquema:
 | **Auth** | `POST /api/v1/auth/google` | Verifica `idToken` de Google OAuth, crea usuario (con seeding si es nuevo) o inicia sesión. |
 | **Auth** | `POST /api/v1/auth/refresh` | Rota Refresh Token y emite nuevo Access Token. |
 | **Auth** | `POST /api/v1/auth/logout` | Revoca Refresh Token actual. |
-| **Users** | `GET /api/v1/users/me` | Obtiene perfil, preferencias (`base_currency`, `timezone`, `theme`) y módulos activos. |
-| **Users** | `PATCH /api/v1/users/me` | Actualiza nombre, `base_currency`, `timezone`, `theme`. |
+| **Users** | `GET /api/v1/users/me` | Obtiene perfil, preferencias (`base_currency`, `timezone`, `theme`, `card_payment_mode`, `iibb_rate`) y módulos activos. |
+| **Users** | `PATCH /api/v1/users/me` | Actualiza nombre, `base_currency`, `timezone`, `theme`, `card_payment_mode`, `iibb_rate`. |
 | **Users** | `POST /api/v1/users/me/avatar` | Sube foto de perfil a Cloudinary y guarda `avatar_url`. |
 | **Users** | `PATCH /api/v1/users/me/modules/:moduleKey` | Activa o desactiva un módulo (`expenses`, `habits`). |
 | **Gastos** | `GET /api/v1/expenses/categories` | Lista categorías activas del usuario (filtrable por `type=expense\|income`). |
@@ -227,11 +230,11 @@ Reglas transversales del esquema:
 | **Gastos** | `PATCH /api/v1/expenses/categories/:id` | Edita **cualquier** categoría del usuario (`name`, `icon`, `color`, `description?`). |
 | **Gastos** | `DELETE /api/v1/expenses/categories/:id` | Elimina si no tiene movimientos; archiva (`archived_at`) si ya tiene historial. |
 | **Gastos** | `GET /api/v1/expenses/transactions` | Lista movimientos filtrables por `month=YYYY-MM`, `type`, `categoryId`. |
-| **Gastos** | `POST /api/v1/expenses/transactions` | Registra gasto o ingreso; si `currency !== base_currency`, aplica cotización cacheada (o manual) y guarda snapshot. |
+| **Gastos** | `POST /api/v1/expenses/transactions` | Registra gasto o ingreso; si `currency !== base_currency` (solo USD con base ARS), aplica cotización oficial + impuestos de tarjeta (o tasa manual) y guarda snapshot con desglose. |
 | **Gastos** | `PATCH /api/v1/expenses/transactions/:id` | Edita monto, moneda, cotización manual, categoría, descripción o fecha. |
 | **Gastos** | `DELETE /api/v1/expenses/transactions/:id` | Elimina un movimiento validando `user_id`. |
 | **Gastos** | `GET /api/v1/expenses/reports/monthly?month=YYYY-MM` | Balance neto, total ingresos, total gastos y desglose por categoría en moneda base. |
-| **Divisas** | `GET /api/v1/exchange-rates?from=USD&to=ARS&type=tarjeta` | Devuelve cotización desde cache DB (o refresca desde DolarApi si venció el TTL). |
+| **Divisas** | `GET /api/v1/exchange-rates?from=USD&to=ARS&type=oficial` | Devuelve la cotización oficial desde cache DB (o refresca desde DolarApi si venció el TTL). Los impuestos se aplican según las preferencias del usuario. |
 | **Hábitos** | `GET /api/v1/habits?date=YYYY-MM-DD` | Lista hábitos activos con estado del día, matriz de últimos 7 días, racha actual y mejor racha. |
 | **Hábitos** | `POST /api/v1/habits` | Crea hábito (`name`, `group_name`, `icon`, `color`, `frequency_type`, `target_days`). |
 | **Hábitos** | `PATCH /api/v1/habits/:id` | Edita hábito del usuario. |
@@ -246,7 +249,7 @@ Reglas transversales del esquema:
 1. **HU-01:** Como usuario, quiero registrarme con email/contraseña o con mi cuenta de Google sin fricción, para empezar a usar mis módulos desde PC o celular.
 2. **HU-02:** Como usuario, quiero tener categorías prearmadas básicas al crear mi cuenta (alquiler, impuestos, luz, gas, comida, sueldo, etc.), para comenzar a cargar movimientos sin configurar todo desde cero.
 3. **HU-03:** Como usuario, quiero poder crear categorías personalizadas (tanto de gastos como de ingresos) y **editar todas las categorías existentes** eligiendo nombre, ícono y color, para distinguirlas a mi gusto.
-4. **HU-04:** Como usuario, quiero cargar gastos e ingresos manuales (mensuales o eventuales) con fecha editable, y si cargo un gasto en otra moneda (ej. USD) ver al instante el valor aproximado en mi moneda base (ej. ARS con dólar tarjeta) guardando ese snapshot.
+4. **HU-04:** Como usuario, quiero cargar gastos e ingresos manuales (mensuales o eventuales) con fecha editable, y si cargo un gasto en otra moneda (ej. USD) ver al instante cuánto me va a costar en pesos con los impuestos de la tarjeta (IVA, IIBB y, si pago en pesos, percepción de Ganancias), con su desglose, guardando ese snapshot.
 5. **HU-05:** Como usuario, quiero ver mi balance rápido, distribución por categorías y reporte mensual para entender en qué se va mi dinero.
 6. **HU-06:** Como usuario, quiero crear hábitos, tildar mi cumplimiento diario en un toque y ver mis rachas reales según mi zona horaria.
 7. **HU-07:** Como usuario, quiero activar o desactivar módulos según lo que necesite y navegar con un sidebar consistente tanto en escritorio como en mobile.
@@ -335,8 +338,15 @@ Reglas transversales del esquema:
   1. El usuario abre el compositor inline (`+ Nuevo movimiento`).
   2. Selecciona tipo (`Gasto` o `Ingreso`), ingresa monto, moneda (`ARS`, `USD`, etc.), categoría, fecha (default hoy, editable), si es recurrente/mensual y **opcionalmente** una descripción (puede quedar en `null` para registrar gastos en segundos y completarse o editarse más adelante; si es `null`, la UI muestra el nombre de la categoría como título del movimiento).
   3. Si `currency !== base_currency`:
-     - El cliente consulta `GET /api/v1/exchange-rates` y muestra en vivo el monto aproximado en moneda base (ej. `USD 20 → ≈ $31.000 ARS`).
-     - Al guardar, el backend obtiene la tasa vigente (desde cache DB o API externa; o respeta la tasa manual si el usuario la sobrescribió), calcula `base_amount` con precisión exacta y persiste el **snapshot** (`exchange_rate`, `exchange_rate_source`, `base_amount`).
+     - **Alcance v1:** la multimoneda existe solo para usuarios con `base_currency = 'ARS'`, y la única moneda extranjera es `USD`. Un usuario con otra moneda base carga todo en su moneda base.
+     - El cliente consulta `GET /api/v1/exchange-rates?from=USD&to=ARS&type=oficial` y muestra en vivo el desglose y el total en pesos (como impuestito.org):
+       - Sin impuestos: `amount × cotización oficial`.
+       - IVA: 21 %.
+       - IIBB: `users.iibb_rate` (default 2 %).
+       - Percepción de Ganancias: 30 % solo si el resumen se paga en pesos (`card_payment_mode = 'pesos'`); 0 % si se paga con dólares propios. El modo se elige por movimiento, con default en la preferencia del usuario.
+       - Tasa efectiva = `ROUND(oficial × (1 + (IVA + IIBB + Ganancias) / 100), 4)`. Ej.: oficial 1.656,70 pagando con dólares (+23 %) → 2.037,7410; USD 10 → $ 20.377,41.
+     - Al guardar, el backend obtiene la cotización oficial (cache DB o API externa), calcula la tasa efectiva con precisión decimal exacta y persiste el **snapshot** (`exchange_rate` = tasa efectiva, `exchange_rate_source`, `exchange_rate_details` con el desglose, `base_amount = ROUND(amount × exchange_rate, 2)`).
+     - El usuario puede sobrescribir con una **tasa manual** (ej. el valor real del resumen); en ese caso `exchange_rate_source = 'manual'` y `exchange_rate_details = NULL`.
   4. Si `currency === base_currency`, persiste `exchange_rate = 1.0000` y `base_amount = amount`.
 - **Flujos alternativos:**
   - *API externa caída y cache expirado:* si existe un valor previo en `exchange_rates_cache`, se usa como fallback marcando la fuente y avisando; si no existe ninguno, el sistema permite ingresar una cotización manual sin bloquear al usuario.
@@ -390,7 +400,7 @@ Cada módulo de dominio mantiene sus propios tests aislados (`__tests__/`):
   - Soft-archive de categoría con movimientos vs borrado físico sin movimientos.
   - Precisión monetaria exacta (sin errores de punto flotante).
   - Cálculo de balance y reporte mensual con mezcla de ARS + USD.
-- **`exchange-rates`:** lectura desde cache dentro del TTL, refresco al expirar TTL, fallback ante fallo de API externa, guardado y edición de snapshot.
+- **`exchange-rates`:** lectura desde cache dentro del TTL, refresco al expirar TTL, fallback ante fallo de API externa, cálculo exacto de la tasa efectiva con impuestos según modo de pago e IIBB, guardado del desglose y edición de snapshot; rechazo de multimoneda cuando la moneda base no es ARS.
 - **`habits`:** cálculo de `currentStreak` y `bestStreak` para hábitos diarios y semanales, borde de medianoche con `timezone` (ej. `America/Argentina/Buenos_Aires` a las 22:30 hs local vs UTC).
 
 ### 6.2. Tests End-to-End en Navegador Real (Playwright)
