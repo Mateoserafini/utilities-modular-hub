@@ -65,6 +65,7 @@ Cada módulo indica qué deja funcionando y qué tests suma. Los números de CU 
 - Esquemas y migración: `users`, `refresh_tokens`, `user_modules`, `expense_categories`.
 - `register` (transacción: usuario + módulos + categorías sembradas), `login`, `refresh` (rotación), `logout`; cookies httpOnly; bcryptjs cost 12; rate limit en rutas de auth; middleware `authJwt`.
 - *Tests:* todo lo de `auth` en spec §6.1 (CU-01, CU-02 email).
+- *Decisiones de implementación:* tabla extra `rate_limits` (key, hits, reset_at) para que el rate limiting no dependa de memoria (backend stateless); límite por ruta (`register`, `login`, `refresh`) de `AUTH_RATE_LIMIT_MAX` (default 20) cada 15 min por IP. El refresh token es un JWT (con `jti`) del que se guarda solo el SHA-256; reusar uno ya rotado revoca todas las sesiones del usuario. Colores de las categorías sembradas: elección propia (`server/src/modules/expenses/default-categories.ts`).
 
 ### M2 — Shell del client + login/registro
 - Router, `AuthProvider`, cliente HTTP con refresh automático (reintento único ante 401).

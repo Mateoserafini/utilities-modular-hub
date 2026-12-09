@@ -11,6 +11,7 @@ import { notFound } from './shared/middleware/not-found';
 
 export interface AppDeps {
   pingDb?: () => Promise<boolean>;
+  authRateLimitMax?: number;
 }
 
 export function createApp(deps: AppDeps = {}): Express {
@@ -18,6 +19,8 @@ export function createApp(deps: AppDeps = {}): Express {
   const app = express();
 
   app.disable('x-powered-by');
+  // Vercel antepone un proxy: la IP real del cliente llega en X-Forwarded-For.
+  app.set('trust proxy', 1);
   app.use(helmet());
   app.use(cors({ origin: env.CORS_ALLOWED_ORIGINS, credentials: true }));
   app.use(express.json({ limit: '100kb' }));
@@ -25,7 +28,10 @@ export function createApp(deps: AppDeps = {}): Express {
 
   const api = Router();
   api.use(createHealthRouter(deps.pingDb ?? (() => realPingDb())));
-  api.use('/auth', createAuthRouter());
+  api.use(
+    '/auth',
+    createAuthRouter({ rateLimitMax: deps.authRateLimitMax ?? env.AUTH_RATE_LIMIT_MAX }),
+  );
   if (env.NODE_ENV === 'test') {
     api.post('/__echo', (req, res) => {
       res.json({ data: req.body });
