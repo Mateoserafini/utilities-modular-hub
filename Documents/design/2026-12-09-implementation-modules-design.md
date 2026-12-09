@@ -116,6 +116,8 @@ Cada módulo indica qué deja funcionando y qué tests suma. Los números de CU 
 - Hub con resumen de los módulos activos (balance del mes, hábitos de hoy).
 - PWA: manifest, íconos, meta tags iOS/Android.
 - Proyecto en Neon, migraciones en prod, variables en Vercel, deploy.
+- **Antes del deploy:** la función `api/index.ts` usa imports sin extensión (válidos con `moduleResolution: Bundler`) y `@hub/shared` exporta `.ts`; `@vercel/node` no los resuelve en ESM. Empaquetar la función (esbuild/tsup) o pasar a `NodeNext` con extensiones `.js`, y validar con `vercel build`.
+- Pool de `pg` en serverless: bajar `max` a 1–2 con la URL pooled de Neon.
 - *E2E:* #5 completo; revisión con `/hallmark audit`.
 
 ## 6. Estrategia de ramas (acordada con el usuario)

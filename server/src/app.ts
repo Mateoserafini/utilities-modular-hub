@@ -21,7 +21,7 @@ export function createApp(deps: AppDeps = {}): Express {
   app.use(express.json({ limit: '100kb' }));
 
   const api = Router();
-  api.use(createHealthRouter(deps.pingDb ?? realPingDb));
+  api.use(createHealthRouter(deps.pingDb ?? (() => realPingDb())));
   if (env.NODE_ENV === 'test') {
     api.post('/__echo', (req, res) => {
       res.json({ data: req.body });
