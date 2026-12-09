@@ -7,3 +7,6 @@ process.env.NODE_ENV = 'test';
 process.env.DATABASE_URL =
   process.env.TEST_DATABASE_URL ?? 'postgres://hub:hub@localhost:5433/hub_test';
 process.env.CORS_ALLOWED_ORIGINS ??= 'http://localhost:5173';
+process.env.JWT_ACCESS_SECRET ??= 'test-access-secret-at-least-32-characters-long';
+process.env.JWT_REFRESH_SECRET ??= 'test-refresh-secret-at-least-32-characters-long';
+process.env.AUTH_RATE_LIMIT_MAX = '1000';

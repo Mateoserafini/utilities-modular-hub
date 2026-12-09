@@ -1,2 +1,3 @@
-// Las tablas se agregan a partir de M1.
-export {};
+export * from './users';
+export * from './expenses';
+export * from './rate-limits';
