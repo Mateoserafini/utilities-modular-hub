@@ -57,6 +57,7 @@ function tx(
     baseCurrency: 'ARS',
     exchangeRate: '1.0000',
     exchangeRateSource: 'same_currency',
+    exchangeRateDetails: null,
     baseAmount: partial.amount,
     isRecurring: false,
     occurredAt: today,

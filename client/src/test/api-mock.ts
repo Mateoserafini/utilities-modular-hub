@@ -9,6 +9,8 @@ export const user = {
   timezone: 'America/Argentina/Buenos_Aires',
   theme: 'light',
   emailVerified: false,
+  cardPaymentMode: 'pesos',
+  iibbRate: '2.00',
 };
 
 export const authOk = { data: { user, accessToken: 'token-1' } };

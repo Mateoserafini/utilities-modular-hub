@@ -8,22 +8,23 @@ import { formatMoney } from '../../../shared/utils/money';
 import { authOk, meOk, mockApi } from '../../../test/api-mock';
 
 const today = todayInTimeZone('America/Argentina/Buenos_Aires');
-const comida: Category = {
+const subs: Category = {
   id: '00000000-0000-4000-8000-000000000001',
-  name: 'Comida',
+  name: 'Suscripciones',
   description: null,
   type: 'expense',
-  icon: 'utensils',
-  color: '#ef4444',
+  icon: 'headphones',
+  color: '#a855f7',
   isDefaultSeed: true,
 };
 const text = (s: string) => s.replace(/\s/g, ' ');
-const rateOk = {
+const ars = (v: string) => text(formatMoney(v, 'ARS'));
+const oficial = {
   data: {
     from: 'USD',
     to: 'ARS',
-    type: 'tarjeta',
-    rate: '1500.5000',
+    type: 'oficial',
+    rate: '1656.7000',
     source: 'dolarapi',
     fetchedAt: '2026-12-09T14:00:00.000Z',
     stale: false,
@@ -32,12 +33,12 @@ const rateOk = {
 
 let store: Transaction[];
 
-function api(rate: () => [number, unknown?] = () => [200, rateOk]) {
+function api(options: { rate?: () => [number, unknown?]; user?: object } = {}) {
   return mockApi({
     '/auth/refresh': () => [200, authOk],
-    '/users/me': () => [200, meOk()],
-    '/expenses/categories': () => [200, { data: [comida] }],
-    '/exchange-rates': rate,
+    '/users/me': () => [200, meOk({ user: options.user as never })],
+    '/expenses/categories': () => [200, { data: [subs] }],
+    '/exchange-rates': options.rate ?? (() => [200, oficial]),
     '/expenses/transactions': (body, method) => {
       if (method === 'POST') {
         const input = body as { amount: string; currency?: string };
@@ -48,10 +49,10 @@ function api(rate: () => [number, unknown?] = () => [200, rateOk]) {
               id: '00000000-0000-4000-8000-000000000050',
               type: 'expense',
               category: {
-                id: comida.id,
-                name: 'Comida',
-                icon: 'utensils',
-                color: '#ef4444',
+                id: subs.id,
+                name: subs.name,
+                icon: subs.icon,
+                color: subs.color,
                 archived: false,
               },
               description: null,
@@ -60,6 +61,7 @@ function api(rate: () => [number, unknown?] = () => [200, rateOk]) {
               baseCurrency: 'ARS',
               exchangeRate: '1.0000',
               exchangeRateSource: 'manual',
+              exchangeRateDetails: null,
               baseAmount: input.amount,
               isRecurring: false,
               occurredAt: today,
@@ -92,71 +94,109 @@ beforeEach(() => {
   store = [];
 });
 
-describe('compositor multimoneda', () => {
-  it('en USD muestra el dólar tarjeta y el equivalente aproximado en ARS', async () => {
-    const fetchMock = api();
+describe('compositor en USD (base ARS)', () => {
+  it('pagando con dólares muestra el desglose de impuestito y el total en pesos', async () => {
+    const fetchMock = api({ user: { cardPaymentMode: 'dollars' } });
     const { u, form } = await openComposer();
     await u.selectOptions(within(form).getByLabelText('Moneda'), 'USD');
-    await u.type(within(form).getByLabelText('Monto'), '20');
-    expect(
-      await within(form).findByText(text(`≈ ${formatMoney('30010', 'ARS')}`)),
-    ).toBeInTheDocument();
-    expect(
-      within(form).getByText(text(`Dólar tarjeta: ${formatMoney('1500.5', 'ARS')}`)),
-    ).toBeInTheDocument();
+    await u.type(within(form).getByLabelText('Monto'), '10');
+    const breakdown = await within(form).findByRole('table', {
+      name: 'Desglose del precio en pesos',
+    });
+    const row = (label: string) =>
+      within(breakdown).getByRole('row', { name: new RegExp(`^${label}`) });
+    expect(row('Cotización oficial')).toHaveTextContent(ars('1656.70'));
+    expect(row('Sin impuestos')).toHaveTextContent(ars('16567'));
+    expect(row('IVA')).toHaveTextContent(ars('3479.07'));
+    expect(row('IIBB')).toHaveTextContent(ars('331.34'));
+    expect(row('Ganancias')).toHaveTextContent(ars('0'));
+    expect(row('Total a pagar')).toHaveTextContent(ars('20377.41'));
     await u.click(within(form).getByRole('button', { name: 'Guardar' }));
     await screen.findByRole('button', { name: 'Nuevo movimiento' });
-    expect(postBody(fetchMock)).toMatchObject({ currency: 'USD', amount: '20.00' });
+    expect(postBody(fetchMock)).toMatchObject({
+      currency: 'USD',
+      amount: '10.00',
+      paymentMode: 'dollars',
+    });
     expect(postBody(fetchMock)).not.toHaveProperty('exchangeRate');
   });
 
-  it('una cotización manual pisa la automática', async () => {
+  it('cambiar a "En pesos" suma la percepción de Ganancias para ese movimiento', async () => {
+    const fetchMock = api({ user: { cardPaymentMode: 'dollars' } });
+    const { u, form } = await openComposer();
+    await u.selectOptions(within(form).getByLabelText('Moneda'), 'USD');
+    await u.type(within(form).getByLabelText('Monto'), '10');
+    await u.click(within(form).getByRole('radio', { name: 'En pesos' }));
+    const breakdown = await within(form).findByRole('table', {
+      name: 'Desglose del precio en pesos',
+    });
+    expect(within(breakdown).getByRole('row', { name: /^Ganancias/ })).toHaveTextContent(
+      ars('4970.10'),
+    );
+    expect(within(breakdown).getByRole('row', { name: /^Total a pagar/ })).toHaveTextContent(
+      ars('25347.51'),
+    );
+    await u.click(within(form).getByRole('button', { name: 'Guardar' }));
+    await screen.findByRole('button', { name: 'Nuevo movimiento' });
+    expect(postBody(fetchMock)).toMatchObject({ paymentMode: 'pesos' });
+  });
+
+  it('una cotización manual pisa el cálculo', async () => {
     const fetchMock = api();
     const { u, form } = await openComposer();
     await u.selectOptions(within(form).getByLabelText('Moneda'), 'USD');
-    await u.type(within(form).getByLabelText('Monto'), '20');
-    await u.type(within(form).getByLabelText('Cotización (opcional)'), '1450');
+    await u.type(within(form).getByLabelText('Monto'), '10');
+    await u.type(within(form).getByLabelText('Cotización manual (opcional)'), '2100');
     expect(
-      await within(form).findByText(text(`≈ ${formatMoney('29000', 'ARS')}`)),
+      await within(form).findByText(text(`Total a pagar: ${formatMoney('21000', 'ARS')}`)),
     ).toBeInTheDocument();
     await u.click(within(form).getByRole('button', { name: 'Guardar' }));
     await screen.findByRole('button', { name: 'Nuevo movimiento' });
-    expect(postBody(fetchMock)).toMatchObject({ currency: 'USD', exchangeRate: '1450.0000' });
-  });
-
-  it('EUR no tiene cotización automática: la exige antes de guardar', async () => {
-    const fetchMock = api();
-    const { u, form } = await openComposer();
-    await u.selectOptions(within(form).getByLabelText('Moneda'), 'EUR');
-    await u.type(within(form).getByLabelText('Monto'), '10');
-    await u.click(within(form).getByRole('button', { name: 'Guardar' }));
-    expect(await within(form).findByRole('alert')).toHaveTextContent(
-      'Ingresá la cotización de EUR a ARS.',
-    );
-    expect(postBody(fetchMock)).toBeUndefined();
-    await u.type(within(form).getByLabelText('Cotización'), '1600');
-    await u.click(within(form).getByRole('button', { name: 'Guardar' }));
-    await screen.findByRole('button', { name: 'Nuevo movimiento' });
-    expect(postBody(fetchMock)).toMatchObject({ currency: 'EUR', exchangeRate: '1600.0000' });
+    expect(postBody(fetchMock)).toMatchObject({ currency: 'USD', exchangeRate: '2100.0000' });
   });
 
   it('si no hay cotización disponible pide cargarla a mano', async () => {
-    api(() => [
-      503,
-      {
-        error: {
-          code: 'RATE_UNAVAILABLE',
-          message: 'No pudimos obtener la cotización. Ingresala manualmente.',
-          details: [],
+    const fetchMock = api({
+      rate: () => [
+        503,
+        {
+          error: {
+            code: 'RATE_UNAVAILABLE',
+            message: 'No pudimos obtener la cotización. Ingresala manualmente.',
+            details: [],
+          },
         },
-      },
-    ]);
+      ],
+    });
     const { u, form } = await openComposer();
     await u.selectOptions(within(form).getByLabelText('Moneda'), 'USD');
     expect(
       await within(form).findByText('No pudimos obtener la cotización. Ingresala manualmente.'),
     ).toBeInTheDocument();
-    expect(within(form).getByLabelText('Cotización')).toBeInTheDocument();
+    await u.type(within(form).getByLabelText('Monto'), '10');
+    await u.click(within(form).getByRole('button', { name: 'Guardar' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent(
+      'Ingresá la cotización manual.',
+    );
+    expect(postBody(fetchMock)).toBeUndefined();
+  });
+
+  it('solo ofrece ARS y USD', async () => {
+    api();
+    const { form } = await openComposer();
+    const options = within(within(form).getByLabelText('Moneda'))
+      .getAllByRole('option')
+      .map((o) => o.textContent);
+    expect(options).toEqual(['ARS', 'USD']);
+  });
+});
+
+describe('usuarios con otra moneda base', () => {
+  it('no ofrecen otra moneda: todo se carga en su moneda base', async () => {
+    api({ user: { baseCurrency: 'USD' } });
+    const { form } = await openComposer();
+    expect(within(form).queryByLabelText('Moneda')).not.toBeInTheDocument();
+    expect(within(form).getByText('USD')).toBeInTheDocument();
   });
 });
 
@@ -167,19 +207,26 @@ describe('listado multimoneda', () => {
         id: '00000000-0000-4000-8000-000000000099',
         type: 'expense',
         category: {
-          id: comida.id,
-          name: 'Comida',
-          icon: 'utensils',
-          color: '#ef4444',
+          id: subs.id,
+          name: subs.name,
+          icon: subs.icon,
+          color: subs.color,
           archived: false,
         },
         description: 'Spotify',
-        amount: '20.00',
+        amount: '10.00',
         currency: 'USD',
         baseCurrency: 'ARS',
-        exchangeRate: '1500.5000',
-        exchangeRateSource: 'dolarapi:tarjeta',
-        baseAmount: '30010.00',
+        exchangeRate: '2037.7410',
+        exchangeRateSource: 'dolarapi:oficial',
+        exchangeRateDetails: {
+          officialRate: '1656.7000',
+          ivaPct: '21.00',
+          iibbPct: '2.00',
+          gananciasPct: '0.00',
+          paymentMode: 'dollars',
+        },
+        baseAmount: '20377.41',
         isRecurring: true,
         occurredAt: today,
       },
@@ -188,7 +235,7 @@ describe('listado multimoneda', () => {
     window.history.pushState({}, '', '/expenses');
     render(<App />);
     const list = await screen.findByRole('list', { name: 'Movimientos' });
-    expect(await within(list).findByText(text(`−${formatMoney('20', 'USD')}`))).toBeInTheDocument();
-    expect(within(list).getByText(text(`≈ ${formatMoney('30010', 'ARS')}`))).toBeInTheDocument();
+    expect(await within(list).findByText(text(`−${formatMoney('10', 'USD')}`))).toBeInTheDocument();
+    expect(within(list).getByText(`≈ ${ars('20377.41')}`)).toBeInTheDocument();
   });
 });

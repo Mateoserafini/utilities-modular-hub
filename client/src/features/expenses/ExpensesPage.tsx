@@ -91,6 +91,8 @@ export function ExpensesPage() {
             categories={categories}
             today={today}
             baseCurrency={user.baseCurrency}
+            cardPaymentMode={user.cardPaymentMode}
+            iibbRate={user.iibbRate}
             pending={create.isPending}
             error={message(create.error)}
             onCancel={close}
@@ -129,6 +131,8 @@ export function ExpensesPage() {
                     categories={categories}
                     today={today}
                     baseCurrency={t.baseCurrency}
+                    cardPaymentMode={user.cardPaymentMode}
+                    iibbRate={user.iibbRate}
                     initial={t}
                     pending={update.isPending}
                     error={message(update.error)}

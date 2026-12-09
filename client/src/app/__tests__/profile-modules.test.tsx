@@ -139,3 +139,37 @@ describe('perfil', () => {
     await waitFor(() => expect(document.documentElement.dataset.theme).toBe('dark'));
   });
 });
+
+describe('preferencias de compras en dólares', () => {
+  it('guarda modo de pago e IIBB por separado del perfil', async () => {
+    const api = mockApi({
+      '/auth/refresh': () => [200, authOk],
+      '/users/me': (body, method) =>
+        method === 'PATCH' ? [200, meOk({ user: body as never })] : [200, meOk()],
+    });
+    renderAt('/profile');
+    const u = userEvent.setup();
+    const form = await screen.findByRole('form', { name: 'Compras en dólares' });
+    await u.click(within(form).getByRole('radio', { name: /Con dólares/ }));
+    const iibb = within(form).getByLabelText('IIBB de tu provincia (%)');
+    await u.clear(iibb);
+    await u.type(iibb, '3,5');
+    await u.click(within(form).getByRole('button', { name: 'Guardar preferencias' }));
+    expect(await within(form).findByRole('status')).toHaveTextContent('Preferencias guardadas.');
+    const call = api.mock.calls.find(([, init]) => init?.method === 'PATCH')!;
+    expect(JSON.parse(String(call[1]!.body))).toEqual({
+      cardPaymentMode: 'dollars',
+      iibbRate: '3.50',
+    });
+  });
+
+  it('no se muestra si la moneda base no es ARS', async () => {
+    mockApi({
+      '/auth/refresh': () => [200, authOk],
+      '/users/me': () => [200, meOk({ user: { baseCurrency: 'USD' } })],
+    });
+    renderAt('/profile');
+    await screen.findByLabelText('Nombre');
+    expect(screen.queryByRole('form', { name: 'Compras en dólares' })).not.toBeInTheDocument();
+  });
+});

@@ -28,6 +28,8 @@ const authBody = (accessToken: string) => ({
       timezone: 'America/Argentina/Buenos_Aires',
       theme: 'light',
       emailVerified: false,
+      cardPaymentMode: 'pesos',
+      iibbRate: '2.00',
     },
     accessToken,
   },

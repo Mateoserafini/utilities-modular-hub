@@ -6,6 +6,7 @@ import { PageHeader } from '../../shared/components/PageHeader';
 import { TextField } from '../../shared/components/TextField';
 import { FormError } from '../auth/FormError';
 import { AvatarField } from './AvatarField';
+import { CardPreferences } from './CardPreferences';
 import { useMe, useUpdateMe } from './useMe';
 
 function timeZones(current: string): string[] {
@@ -49,9 +50,11 @@ function Select({
 const THEME_LABELS: Record<Theme, string> = { light: 'Claro', dark: 'Oscuro' };
 
 function ProfileForm({ me }: { me: Me }) {
-  const [form, setForm] = useState<Required<UpdateMeInput>>({
+  const [form, setForm] = useState<
+    Required<Pick<UpdateMeInput, 'name' | 'baseCurrency' | 'timezone' | 'theme'>>
+  >({
     name: me.user.name,
-    baseCurrency: me.user.baseCurrency as Required<UpdateMeInput>['baseCurrency'],
+    baseCurrency: me.user.baseCurrency as NonNullable<UpdateMeInput['baseCurrency']>,
     timezone: me.user.timezone,
     theme: me.user.theme,
   });
@@ -135,6 +138,7 @@ export function ProfilePage() {
         <>
           <AvatarField user={data.user} />
           <ProfileForm me={data} />
+          {data.user.baseCurrency === 'ARS' && <CardPreferences me={data} />}
         </>
       ) : (
         <p className="text-sm text-ink-muted" role="status">

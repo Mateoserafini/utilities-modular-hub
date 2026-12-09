@@ -1,9 +1,11 @@
 import { useId, useState, type FormEvent } from 'react';
 import {
-  SUPPORTED_CURRENCIES,
   autoRatePair,
+  cardBreakdown,
+  cardRate,
   normalizeAmount,
   normalizeRate,
+  type CardPaymentMode,
   type Category,
   type Currency,
   type Transaction,
@@ -23,10 +25,12 @@ export interface TransactionFormValues {
   occurredAt: string;
   description: string | null;
   isRecurring: boolean;
-  /** Solo se envía si difiere de la moneda base (alta) o cambió (edición). */
+  /** Solo si difiere de la moneda base (alta) o cambió (edición). */
   currency?: Currency;
   /** Solo si el usuario cargó una cotización manual. */
   exchangeRate?: string;
+  /** Solo en USD sin tasa manual (alta) o si cambió (edición). */
+  paymentMode?: CardPaymentMode;
 }
 
 interface Props {
@@ -35,6 +39,9 @@ interface Props {
   today: string;
   /** Moneda base del usuario (alta) o la congelada en el movimiento (edición). */
   baseCurrency: string;
+  /** Preferencias de tarjeta del perfil. */
+  cardPaymentMode: CardPaymentMode;
+  iibbRate: string;
   initial?: Transaction;
   pending: boolean;
   error: string | null;
@@ -47,9 +54,46 @@ const TYPES: { value: TransactionType; label: string }[] = [
   { value: 'income', label: 'Ingreso' },
 ];
 
+const PAYMENT_MODES: { value: CardPaymentMode; label: string }[] = [
+  { value: 'pesos', label: 'En pesos' },
+  { value: 'dollars', label: 'Con dólares' },
+];
+
 const selectClass =
   'h-11 rounded-lg border border-line bg-surface px-3 text-base text-ink focus-visible:border-accent';
 const inputClass = `${selectClass} tabular-nums`;
+
+function Segmented<T extends string>(props: {
+  label: string;
+  value: T;
+  options: { value: T; label: string }[];
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label={props.label}
+      className="inline-flex self-start rounded-lg bg-sunken p-1"
+    >
+      {props.options.map(({ value, label }) => (
+        <button
+          key={value}
+          type="button"
+          role="radio"
+          aria-checked={props.value === value}
+          onClick={() => props.onChange(value)}
+          className={`h-9 rounded-md px-4 text-sm font-medium transition-colors ${
+            props.value === value
+              ? 'bg-surface text-ink shadow-sm'
+              : 'text-ink-muted hover:text-ink'
+          }`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export function TransactionForm(props: Props) {
   const { title, categories, today, baseCurrency, initial, pending, error, onSubmit, onCancel } =
@@ -66,6 +110,8 @@ export function TransactionForm(props: Props) {
   const [currency, setCurrency] = useState<Currency>(
     (initial?.currency ?? baseCurrency) as Currency,
   );
+  const initialMode = initial?.exchangeRateDetails?.paymentMode ?? props.cardPaymentMode;
+  const [paymentMode, setPaymentMode] = useState<CardPaymentMode>(initialMode);
   const [rateInput, setRateInput] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -73,20 +119,25 @@ export function TransactionForm(props: Props) {
   // Si la categoría elegida no es del tipo actual (o está archivada), se usa la primera disponible.
   const selected = options.some((c) => c.id === category) ? category : (options[0]?.id ?? '');
 
+  // v1: la multimoneda existe solo con base ARS, y la única moneda extra es USD.
+  const canUseUsd = baseCurrency === 'ARS';
   const foreign = currency !== baseCurrency;
   const pair = foreign ? autoRatePair(currency, baseCurrency) : null;
   const auto = useExchangeRate(pair);
   const manualRate = rateInput.trim() ? normalizeRate(rateInput) : null;
-  const autoRate = auto.data?.rate ?? null;
-  const keptRate = initial && initial.currency === currency ? initial.exchangeRate : null;
-  const rateRequired = foreign && (!pair || auto.isError);
-  const effectiveRate = manualRate ?? autoRate ?? keptRate;
   const normalizedAmount = normalizeAmount(amount);
-  // Solo para mostrar: el monto real lo calcula el server con NUMERIC exacto.
-  const equivalent =
-    foreign && normalizedAmount && effectiveRate
+  const calc = auto.data
+    ? cardRate(auto.data.rate, {
+        iibbPct: initial?.exchangeRateDetails?.iibbPct ?? props.iibbRate,
+        paymentMode,
+      })
+    : null;
+  const breakdown = calc && normalizedAmount ? cardBreakdown(normalizedAmount, calc.details) : null;
+  const manualTotal =
+    manualRate && normalizedAmount
       ? formatMoney(
-          String(Math.round(Number(normalizedAmount) * Number(effectiveRate) * 100) / 100),
+          // Solo para mostrar: el server calcula el monto exacto con NUMERIC.
+          String(Math.round(Number(normalizedAmount) * Number(manualRate) * 100) / 100),
           baseCurrency,
         )
       : null;
@@ -96,6 +147,7 @@ export function TransactionForm(props: Props) {
       : auto.error
         ? 'No pudimos obtener la cotización.'
         : null;
+  const money = (value: string) => formatMoney(value, baseCurrency);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -106,8 +158,9 @@ export function TransactionForm(props: Props) {
       return setLocalError('La cotización debe ser mayor a cero, con hasta 4 decimales.');
     }
     const currencyChanged = initial ? currency !== initial.currency : foreign;
-    if (rateRequired && !manualRate && currencyChanged) {
-      return setLocalError(`Ingresá la cotización de ${currency} a ${baseCurrency}.`);
+    const modeChanged = initial ? paymentMode !== initialMode : true;
+    if (foreign && auto.isError && !manualRate && (currencyChanged || modeChanged)) {
+      return setLocalError('Ingresá la cotización manual.');
     }
     setLocalError(null);
     onSubmit({
@@ -119,6 +172,7 @@ export function TransactionForm(props: Props) {
       isRecurring,
       ...(currencyChanged ? { currency } : {}),
       ...(foreign && manualRate ? { exchangeRate: manualRate } : {}),
+      ...(foreign && !manualRate && (currencyChanged || modeChanged) ? { paymentMode } : {}),
     });
   }
 
@@ -129,52 +183,35 @@ export function TransactionForm(props: Props) {
       noValidate
       className="flex flex-col gap-4 rounded-xl border border-line bg-surface p-4"
     >
-      <div
-        role="radiogroup"
-        aria-label="Tipo"
-        className="inline-flex self-start rounded-lg bg-sunken p-1"
-      >
-        {TYPES.map(({ value, label }) => (
-          <button
-            key={value}
-            type="button"
-            role="radio"
-            aria-checked={type === value}
-            onClick={() => setType(value)}
-            className={`h-9 rounded-md px-4 text-sm font-medium transition-colors ${
-              type === value ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted hover:text-ink'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <Segmented label="Tipo" value={type} options={TYPES} onChange={setType} />
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="grid grid-cols-[6rem_minmax(0,1fr)] gap-2">
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor={currencyId} className="text-sm font-medium">
-              Moneda
-            </label>
-            <select
-              id={currencyId}
-              value={currency}
-              onChange={(e) => {
-                setCurrency(e.target.value as Currency);
-                setRateInput('');
-              }}
-              className={selectClass}
-            >
-              {SUPPORTED_CURRENCIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </div>
+          {canUseUsd ? (
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor={currencyId} className="text-sm font-medium">
+                Moneda
+              </label>
+              <select
+                id={currencyId}
+                value={currency}
+                onChange={(e) => {
+                  setCurrency(e.target.value as Currency);
+                  setRateInput('');
+                }}
+                className={selectClass}
+              >
+                <option value="ARS">ARS</option>
+                <option value="USD">USD</option>
+              </select>
+            </div>
+          ) : (
+            <div className="flex flex-col justify-end pb-3 text-sm font-medium text-ink-muted">
+              {baseCurrency}
+            </div>
+          )}
           <TextField
             label="Monto"
-            hint={equivalent ? `≈ ${equivalent}` : undefined}
             inputMode="decimal"
             autoComplete="off"
             placeholder="0,00"
@@ -215,27 +252,78 @@ export function TransactionForm(props: Props) {
       </div>
 
       {foreign && (
-        <div className="flex flex-col gap-1.5 rounded-lg bg-sunken p-3">
-          <label htmlFor={rateId} className="text-sm font-medium">
-            {rateRequired ? 'Cotización' : 'Cotización (opcional)'}
-          </label>
-          <input
-            id={rateId}
-            inputMode="decimal"
-            autoComplete="off"
-            value={rateInput}
-            placeholder={autoRate ?? keptRate ?? `1 ${currency} en ${baseCurrency}`}
-            onChange={(e) => setRateInput(e.target.value)}
-            className={inputClass}
-          />
-          <p className="text-sm text-ink-muted">
-            {pair && auto.isPending && 'Buscando cotización…'}
-            {autoRate &&
-              `Dólar tarjeta: ${formatMoney(autoRate, baseCurrency)}${auto.data?.stale ? ' (desactualizada)' : ''}`}
-            {autoError}
-            {!pair &&
-              `Sin cotización automática para ${currency}: ingresá cuántos ${baseCurrency} vale 1 ${currency}.`}
-          </p>
+        <div className="flex flex-col gap-3 rounded-lg bg-sunken p-3">
+          <div className="flex flex-col gap-1.5">
+            <p className="text-sm font-medium">Pago del resumen de la tarjeta</p>
+            <Segmented
+              label="Pago del resumen"
+              value={paymentMode}
+              options={PAYMENT_MODES}
+              onChange={setPaymentMode}
+            />
+          </div>
+
+          {pair && auto.isPending && <p className="text-sm text-ink-muted">Buscando cotización…</p>}
+          {autoError && <p className="text-sm text-ink-muted">{autoError}</p>}
+
+          {calc && !manualRate && (
+            <table
+              aria-label="Desglose del precio en pesos"
+              className="w-full text-sm tabular-nums"
+            >
+              <tbody className="[&_td]:py-1 [&_td:last-child]:text-right">
+                <tr>
+                  <td>Cotización oficial</td>
+                  <td>
+                    {money(calc.details.officialRate)}
+                    {auto.data?.stale ? ' (desactualizada)' : ''}
+                  </td>
+                </tr>
+                {breakdown && (
+                  <>
+                    <tr className="border-t border-line">
+                      <td>Sin impuestos</td>
+                      <td>{money(breakdown.withoutTaxes)}</td>
+                    </tr>
+                    <tr>
+                      <td>IVA ({Number(calc.details.ivaPct)} %)</td>
+                      <td>{money(breakdown.iva)}</td>
+                    </tr>
+                    <tr>
+                      <td>IIBB ({Number(calc.details.iibbPct)} %)</td>
+                      <td>{money(breakdown.iibb)}</td>
+                    </tr>
+                    <tr>
+                      <td>Ganancias ({Number(calc.details.gananciasPct)} %)</td>
+                      <td>{money(breakdown.ganancias)}</td>
+                    </tr>
+                    <tr className="border-t border-line font-semibold">
+                      <td>Total a pagar</td>
+                      <td>{money(breakdown.total)}</td>
+                    </tr>
+                  </>
+                )}
+              </tbody>
+            </table>
+          )}
+
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={rateId} className="text-sm font-medium">
+              {auto.isError ? 'Cotización manual' : 'Cotización manual (opcional)'}
+            </label>
+            <input
+              id={rateId}
+              inputMode="decimal"
+              autoComplete="off"
+              value={rateInput}
+              placeholder={`${baseCurrency} por 1 ${currency}, con impuestos`}
+              onChange={(e) => setRateInput(e.target.value)}
+              className={inputClass}
+            />
+            {manualTotal && (
+              <p className="text-sm font-semibold tabular-nums">{`Total a pagar: ${manualTotal}`}</p>
+            )}
+          </div>
         </div>
       )}
 
