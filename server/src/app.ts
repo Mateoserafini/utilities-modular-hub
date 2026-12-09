@@ -2,10 +2,16 @@ import cors from 'cors';
 import express, { type Express, Router } from 'express';
 import helmet from 'helmet';
 import { getEnv } from './config/env';
+import { pingDb as realPingDb } from './config/db';
+import { createHealthRouter } from './modules/health/health.routes';
 import { errorHandler } from './shared/middleware/error-handler';
 import { notFound } from './shared/middleware/not-found';
 
-export function createApp(): Express {
+export interface AppDeps {
+  pingDb?: () => Promise<boolean>;
+}
+
+export function createApp(deps: AppDeps = {}): Express {
   const env = getEnv();
   const app = express();
 
@@ -15,6 +21,7 @@ export function createApp(): Express {
   app.use(express.json({ limit: '100kb' }));
 
   const api = Router();
+  api.use(createHealthRouter(deps.pingDb ?? realPingDb));
   if (env.NODE_ENV === 'test') {
     api.post('/__echo', (req, res) => {
       res.json({ data: req.body });
