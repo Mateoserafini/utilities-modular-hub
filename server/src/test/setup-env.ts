@@ -1,0 +1,9 @@
+import { config } from 'dotenv';
+import { fileURLToPath } from 'node:url';
+
+config({ path: fileURLToPath(new URL('../../../.env', import.meta.url)), quiet: true });
+
+process.env.NODE_ENV = 'test';
+process.env.DATABASE_URL =
+  process.env.TEST_DATABASE_URL ?? 'postgres://hub:hub@localhost:5433/hub_test';
+process.env.CORS_ALLOWED_ORIGINS ??= 'http://localhost:5173';
