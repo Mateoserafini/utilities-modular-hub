@@ -2,6 +2,7 @@ import { Menu, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Outlet } from 'react-router';
 import { SidebarContent } from './SidebarContent';
+import { QuickActions } from './QuickActions';
 import { ThemeSync } from './ThemeSync';
 
 function MobileDrawer({ onClose }: { onClose: () => void }) {
@@ -71,9 +72,10 @@ export function Shell() {
 
       {open && <MobileDrawer onClose={close} />}
 
-      <main className="mx-auto w-full max-w-5xl px-4 py-6 lg:px-8 lg:py-10">
+      <main className="mx-auto w-full max-w-5xl px-4 pt-6 pb-24 lg:px-8 lg:py-10">
         <Outlet />
       </main>
+      <QuickActions />
     </div>
   );
 }

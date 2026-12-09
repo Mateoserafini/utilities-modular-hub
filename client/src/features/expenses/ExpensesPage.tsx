@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight, Pencil, Plus, Repeat, Tags, Trash2 } from 'lucide-react';
-import { useState } from 'react';
-import { Link } from 'react-router';
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router';
 import { shiftMonth, todayInTimeZone, type Transaction } from '@hub/shared';
 import { useAuth } from '../../app/auth/useAuth';
 import { ApiRequestError } from '../../shared/api/http';
@@ -37,7 +37,14 @@ export function ExpensesPage() {
   const user = me?.user ?? state.user!;
   const today = todayInTimeZone(user.timezone);
   const [month, setMonth] = useState(today.slice(0, 7));
-  const [mode, setMode] = useState<Mode>({ kind: 'idle' });
+  const [params, setParams] = useSearchParams();
+  // ?nuevo=1 (acción rápida o Hub) abre el compositor directamente.
+  const [mode, setMode] = useState<Mode>(
+    params.get('nuevo') === '1' ? { kind: 'create' } : { kind: 'idle' },
+  );
+  useEffect(() => {
+    if (params.has('nuevo')) setParams({}, { replace: true });
+  }, [params, setParams]);
 
   const { data: transactions, isPending, isError } = useTransactions(month);
   const { data: categories = [] } = useCategories();
