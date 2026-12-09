@@ -1,11 +1,11 @@
-import type { PublicUser, RegisterInput } from '@hub/shared';
+import type { LoginInput, PublicUser, RegisterInput } from '@hub/shared';
 import { type Executor, getDb, isUniqueViolation } from '../../config/db';
-import { ConflictError } from '../../shared/errors/app-error';
+import { ConflictError, UnauthorizedError } from '../../shared/errors/app-error';
 import { DEFAULT_CATEGORIES, type CategorySeed } from '../expenses/default-categories';
 import { toPublicUser } from '../users/user.mapper';
 import * as repo from './auth.repository';
-import { hashPassword } from './password';
-import { hashToken, signAccessToken, signRefreshToken } from './tokens';
+import { hashPassword, verifyPassword } from './password';
+import { hashToken, signAccessToken, signRefreshToken, verifyRefreshToken } from './tokens';
 
 export interface Session {
   user: PublicUser;
@@ -49,4 +49,64 @@ export async function registerUser(
     if (isUniqueViolation(err)) throw new ConflictError(DUPLICATE_EMAIL);
     throw err;
   }
+}
+
+const INVALID_CREDENTIALS = 'Email o contraseña incorrectos.';
+const INVALID_SESSION = 'La sesión expiró. Volvé a iniciar sesión.';
+
+let dummyHash: Promise<string> | undefined;
+
+/** Compara contra un hash descartable para que el tiempo de respuesta no revele si el email existe. */
+async function burnPasswordCheck(password: string): Promise<void> {
+  dummyHash ??= hashPassword('dummy-password-for-timing');
+  await verifyPassword(password, await dummyHash);
+}
+
+export async function loginUser(input: LoginInput): Promise<Session> {
+  const db = getDb();
+  const user = await repo.findUserByEmail(db, input.email);
+  if (!user?.passwordHash) {
+    await burnPasswordCheck(input.password);
+    throw new UnauthorizedError(INVALID_CREDENTIALS);
+  }
+  if (!(await verifyPassword(input.password, user.passwordHash))) {
+    throw new UnauthorizedError(INVALID_CREDENTIALS);
+  }
+  return issueSession(db, user);
+}
+
+export async function refreshSession(token: string | undefined): Promise<Session> {
+  if (!token) throw new UnauthorizedError(INVALID_SESSION);
+  try {
+    await verifyRefreshToken(token);
+  } catch {
+    throw new UnauthorizedError(INVALID_SESSION);
+  }
+
+  const db = getDb();
+  const tokenHash = hashToken(token);
+  const stored = await repo.findRefreshToken(db, tokenHash);
+  if (!stored) throw new UnauthorizedError(INVALID_SESSION);
+
+  if (stored.revokedAt) {
+    // Reuso de un token ya rotado: posible robo. Se cierran todas las sesiones del usuario.
+    await repo.revokeAllRefreshTokens(db, stored.userId);
+    throw new UnauthorizedError(INVALID_SESSION);
+  }
+  if (stored.expiresAt.getTime() <= Date.now()) throw new UnauthorizedError(INVALID_SESSION);
+
+  const session = await db.transaction(async (tx) => {
+    if (!(await repo.revokeRefreshToken(tx, tokenHash))) return undefined;
+    const user = await repo.findUserById(tx, stored.userId);
+    return user ? issueSession(tx, user) : undefined;
+  });
+  if (!session) {
+    await repo.revokeAllRefreshTokens(db, stored.userId);
+    throw new UnauthorizedError(INVALID_SESSION);
+  }
+  return session;
+}
+
+export async function logoutSession(token: string | undefined): Promise<void> {
+  if (token) await repo.revokeRefreshToken(getDb(), hashToken(token));
 }
