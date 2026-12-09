@@ -1,0 +1,18 @@
+import tseslint from 'typescript-eslint';
+
+export default tseslint.config(
+  {
+    ignores: [
+      '**/dist/**',
+      '**/node_modules/**',
+      'playwright-report/**',
+      'test-results/**',
+      'e2e/playwright-report/**',
+      'e2e/test-results/**',
+      'server/src/db/migrations/**',
+      '.superpowers/**',
+      '.claude/**',
+    ],
+  },
+  ...tseslint.configs.recommended,
+);
