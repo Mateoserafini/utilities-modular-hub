@@ -11,6 +11,7 @@ import { formatDay, formatMoney, formatMonth } from '../../shared/utils/money';
 import { FormError } from '../auth/FormError';
 import { useMe } from '../profile/useMe';
 import { useCategories } from './categories/useCategories';
+import { MonthSummary } from './report/MonthSummary';
 import { TransactionForm } from './transactions/TransactionForm';
 import {
   useCreateTransaction,
@@ -82,6 +83,10 @@ export function ExpensesPage() {
           <Tags aria-hidden size={18} />
           Categorías
         </Link>
+      </div>
+
+      <div className="mb-6 max-w-3xl">
+        <MonthSummary month={month} />
       </div>
 
       <div className="flex max-w-3xl flex-col gap-3">
