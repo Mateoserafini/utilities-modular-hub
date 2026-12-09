@@ -12,3 +12,15 @@ export function normalizeAmount(input: string): string | null {
   if (/^0+$/.test(integer) && decimals === '00') return null;
   return `${integer}.${decimals}`;
 }
+
+const RATE = /^(\d{1,10})(?:[.,](\d{1,4}))?$/;
+
+/** Normaliza una cotización a string con 4 decimales (NUMERIC(14,4)). */
+export function normalizeRate(input: string): string | null {
+  const match = RATE.exec(input.trim());
+  if (!match) return null;
+  const integer = match[1]!.replace(/^0+(?=\d)/, '');
+  const decimals = (match[2] ?? '').padEnd(4, '0');
+  if (/^0+$/.test(integer) && /^0+$/.test(decimals)) return null;
+  return `${integer}.${decimals}`;
+}

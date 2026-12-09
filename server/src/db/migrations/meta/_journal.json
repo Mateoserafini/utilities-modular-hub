@@ -15,6 +15,13 @@
       "when": 1796829688651,
       "tag": "0001_transactions",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796830763596,
+      "tag": "0002_exchange_rates_cache",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,136 @@
+import request from 'supertest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { apiErrorSchema, authResponseSchema, exchangeRateResponseSchema } from '@hub/shared';
+import { createApp } from '../../../app';
+import { closeDb, getDb } from '../../../config/db';
+import { exchangeRatesCache } from '../../../db/schema';
+import { resetDb } from '../../../test/db';
+import { register } from '../../../test/auth-helpers';
+import { createDolarApiFetcher, type RateFetcher } from '../dolar-api';
+
+let now = new Date('2026-12-09T15:00:00Z');
+const fetcher = vi.fn<RateFetcher>();
+const app = createApp({ now: () => now, rateFetcher: fetcher });
+const URL_ = '/api/v1/exchange-rates?from=USD&to=ARS&type=tarjeta';
+
+beforeEach(async () => {
+  await resetDb();
+  now = new Date('2026-12-09T15:00:00Z');
+  fetcher.mockReset();
+  fetcher.mockResolvedValue({ rate: '1500.5000', fetchedAt: now });
+});
+afterAll(closeDb);
+
+async function token() {
+  return authResponseSchema.parse((await register(app)).body).data.accessToken;
+}
+const get = async (t: string) => request(app).get(URL_).set('Authorization', `Bearer ${t}`);
+const minutes = (m: number) => new Date(now.getTime() + m * 60_000);
+
+describe('GET /exchange-rates', () => {
+  it('sin cache: consulta DolarApi, guarda en DB y devuelve la cotización', async () => {
+    const res = await get(await token());
+    expect(res.status).toBe(200);
+    expect(exchangeRateResponseSchema.parse(res.body).data).toMatchObject({
+      from: 'USD',
+      to: 'ARS',
+      type: 'tarjeta',
+      rate: '1500.5000',
+      source: 'dolarapi',
+      stale: false,
+    });
+    const [row] = await getDb().select().from(exchangeRatesCache);
+    expect(row).toMatchObject({
+      rate: '1500.5000',
+      fromCurrency: 'USD',
+      toCurrency: 'ARS',
+      rateType: 'tarjeta',
+    });
+    expect(row!.expiresAt.getTime() - now.getTime()).toBe(60 * 60_000);
+  });
+
+  it('dentro del TTL lee de la cache sin llamar a la API', async () => {
+    const t = await token();
+    await get(t);
+    now = minutes(59);
+    fetcher.mockResolvedValue({ rate: '9999.0000', fetchedAt: now });
+    const res = await get(t);
+    expect(exchangeRateResponseSchema.parse(res.body).data.rate).toBe('1500.5000');
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it('vencido el TTL refresca y actualiza la cache', async () => {
+    const t = await token();
+    await get(t);
+    now = minutes(61);
+    fetcher.mockResolvedValue({ rate: '1520.0000', fetchedAt: now });
+    expect(exchangeRateResponseSchema.parse((await get(t)).body).data.rate).toBe('1520.0000');
+    const rows = await getDb().select().from(exchangeRatesCache);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.rate).toBe('1520.0000');
+  });
+
+  it('si la API falla y hay cache vencida, la usa marcándola como desactualizada', async () => {
+    const t = await token();
+    await get(t);
+    now = minutes(120);
+    fetcher.mockRejectedValue(new Error('DolarApi caída'));
+    const res = await get(t);
+    expect(res.status).toBe(200);
+    expect(exchangeRateResponseSchema.parse(res.body).data).toMatchObject({
+      rate: '1500.5000',
+      stale: true,
+    });
+  });
+
+  it('si la API falla y no hay cache → 503 RATE_UNAVAILABLE', async () => {
+    fetcher.mockRejectedValue(new Error('DolarApi caída'));
+    const res = await get(await token());
+    expect(res.status).toBe(503);
+    expect(apiErrorSchema.parse(res.body).error.code).toBe('RATE_UNAVAILABLE');
+  });
+
+  it('par no soportado → 400', async () => {
+    const res = await request(app)
+      .get('/api/v1/exchange-rates?from=EUR&to=ARS')
+      .set('Authorization', `Bearer ${await token()}`);
+    expect(res.status).toBe(400);
+  });
+
+  it('sin sesión → 401', async () => {
+    expect((await request(app).get(URL_)).status).toBe(401);
+  });
+});
+
+describe('createDolarApiFetcher', () => {
+  const json = (body: unknown, status = 200) =>
+    vi.fn(async () => new Response(JSON.stringify(body), { status }));
+
+  it('usa el valor de venta del dólar tarjeta', async () => {
+    const fetchImpl = json({
+      compra: 1400,
+      venta: 1520.5,
+      casa: 'tarjeta',
+      fechaActualizacion: '2026-12-09T14:00:00.000Z',
+    });
+    const result = await createDolarApiFetcher(fetchImpl)({
+      from: 'USD',
+      to: 'ARS',
+      type: 'tarjeta',
+    });
+    expect(result).toEqual({ rate: '1520.5000', fetchedAt: new Date('2026-12-09T14:00:00.000Z') });
+    expect(String((fetchImpl.mock.calls[0] as unknown[] | undefined)?.[0])).toBe(
+      'https://dolarapi.com/v1/dolares/tarjeta',
+    );
+  });
+
+  it('una respuesta con forma inesperada es un error (validada con Zod)', async () => {
+    const fetcherBad = createDolarApiFetcher(json({ venta: 'mucho' }));
+    await expect(fetcherBad({ from: 'USD', to: 'ARS', type: 'tarjeta' })).rejects.toThrow();
+  });
+
+  it('un HTTP de error es un error', async () => {
+    const fetcherDown = createDolarApiFetcher(json({}, 500));
+    await expect(fetcherDown({ from: 'USD', to: 'ARS', type: 'tarjeta' })).rejects.toThrow();
+  });
+});

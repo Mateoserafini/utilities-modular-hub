@@ -10,13 +10,14 @@ import { requireAuth } from '../../shared/middleware/auth-jwt';
 import { validateBody, validateParams } from '../../shared/middleware/validate';
 import * as categories from './categories.controller';
 import { createTransactionsController } from './transactions.controller';
+import type { RateFetcher } from '../exchange-rates/dolar-api';
 import type { Clock } from './transactions.service';
 
 const idParams = validateParams(z.object({ id: z.uuid({ message: 'Id inválido.' }) }));
 
-export function createExpensesRouter(options: { now: Clock }): Router {
+export function createExpensesRouter(options: { now: Clock; rateFetcher: RateFetcher }): Router {
   const router = Router();
-  const transactions = createTransactionsController(options.now);
+  const transactions = createTransactionsController(options.now, options.rateFetcher);
   router.use(requireAuth);
 
   router.get('/categories', categories.list);

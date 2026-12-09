@@ -10,6 +10,8 @@ import { createGoogleVerifier, type GoogleVerifier } from './modules/auth/google
 import { createCloudinaryUploader, type AvatarUploader } from './modules/users/avatar-uploader';
 import { createUsersRouter } from './modules/users/users.routes';
 import { createExpensesRouter } from './modules/expenses/expenses.routes';
+import { createDolarApiFetcher, type RateFetcher } from './modules/exchange-rates/dolar-api';
+import { createExchangeRatesRouter } from './modules/exchange-rates/exchange-rates.routes';
 import { errorHandler } from './shared/middleware/error-handler';
 import { notFound } from './shared/middleware/not-found';
 
@@ -20,6 +22,7 @@ export interface AppDeps {
   avatarUploader?: AvatarUploader;
   /** Reloj inyectable para calcular "hoy" en tests. */
   now?: () => Date;
+  rateFetcher?: RateFetcher;
 }
 
 export function createApp(deps: AppDeps = {}): Express {
@@ -55,7 +58,10 @@ export function createApp(deps: AppDeps = {}): Express {
         (env.CLOUDINARY_URL ? createCloudinaryUploader(env.CLOUDINARY_URL) : undefined),
     }),
   );
-  api.use('/expenses', createExpensesRouter({ now: deps.now ?? (() => new Date()) }));
+  const now = deps.now ?? (() => new Date());
+  const rateFetcher = deps.rateFetcher ?? createDolarApiFetcher();
+  api.use('/expenses', createExpensesRouter({ now, rateFetcher }));
+  api.use('/exchange-rates', createExchangeRatesRouter({ now, fetcher: rateFetcher }));
   if (env.NODE_ENV === 'test') {
     api.post('/__echo', (req, res) => {
       res.json({ data: req.body });

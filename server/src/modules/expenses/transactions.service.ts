@@ -1,4 +1,5 @@
 import {
+  autoRatePair,
   createTransactionInputSchema,
   monthBounds,
   todayInTimeZone,
@@ -10,6 +11,8 @@ import {
 import type { z } from 'zod';
 import { getDb, type Executor } from '../../config/db';
 import { NotFoundError, UnauthorizedError, ValidationError } from '../../shared/errors/app-error';
+import type { RateFetcher } from '../exchange-rates/dolar-api';
+import { getRate } from '../exchange-rates/exchange-rates.service';
 import { findUser } from '../users/users.repository';
 import * as categories from './categories.repository';
 import * as repo from './transactions.repository';
@@ -56,7 +59,7 @@ async function requireCategory(
   userId: string,
   categoryId: string,
   type: TransactionType,
-) {
+): Promise<void> {
   const category = await categories.findActive(db, userId, categoryId);
   if (!category) throw new NotFoundError('Categoría no encontrada.');
   if (category.type !== type) {
@@ -67,11 +70,32 @@ async function requireCategory(
   }
 }
 
-// M6: solo moneda base. M7 habilita otras monedas con cotización y snapshot.
-function requireBaseCurrency(currency: string, baseCurrency: string): void {
-  if (currency !== baseCurrency) {
-    throw new ValidationError([], `Por ahora solo podés cargar movimientos en ${baseCurrency}.`);
+interface Snapshot {
+  exchangeRate: string;
+  exchangeRateSource: string;
+}
+
+/** Tasa que se congela en el movimiento: 1 en moneda base, la manual si la hay, o la automática. */
+async function resolveSnapshot(
+  currency: string,
+  baseCurrency: string,
+  manualRate: string | undefined,
+  now: Clock,
+  fetcher: RateFetcher,
+): Promise<Snapshot> {
+  if (currency === baseCurrency) {
+    return { exchangeRate: '1.0000', exchangeRateSource: 'same_currency' };
   }
+  if (manualRate) return { exchangeRate: manualRate, exchangeRateSource: 'manual' };
+  const pair = autoRatePair(currency, baseCurrency);
+  if (!pair) {
+    throw new ValidationError([], `Ingresá la cotización de ${currency} a ${baseCurrency}.`);
+  }
+  const rate = await getRate(pair, now(), fetcher);
+  return {
+    exchangeRate: rate.rate,
+    exchangeRateSource: `${rate.source}:${pair.type}${rate.stale ? ':stale' : ''}`,
+  };
 }
 
 async function load(db: Executor, userId: string, id: string): Promise<Transaction> {
@@ -84,12 +108,19 @@ export async function createTransaction(
   userId: string,
   input: CreateInput,
   now: Clock,
+  fetcher: RateFetcher,
 ): Promise<Transaction> {
   const db = getDb();
   const user = await requireUser(db, userId);
   const currency = input.currency ?? user.baseCurrency;
-  requireBaseCurrency(currency, user.baseCurrency);
   await requireCategory(db, userId, input.categoryId, input.type);
+  const snapshot = await resolveSnapshot(
+    currency,
+    user.baseCurrency,
+    input.exchangeRate,
+    now,
+    fetcher,
+  );
 
   const id = await repo.insert(db, userId, {
     type: input.type,
@@ -98,8 +129,7 @@ export async function createTransaction(
     amount: input.amount,
     currency,
     baseCurrency: user.baseCurrency,
-    exchangeRate: '1.0000',
-    exchangeRateSource: 'same_currency',
+    ...snapshot,
     isRecurring: input.isRecurring,
     occurredAt: input.occurredAt ?? todayInTimeZone(user.timezone, now()),
   });
@@ -126,6 +156,8 @@ export async function updateTransaction(
   userId: string,
   id: string,
   input: UpdateInput,
+  now: Clock,
+  fetcher: RateFetcher,
 ): Promise<Transaction> {
   const db = getDb();
   const current = await repo.findOne(db, userId, id);
@@ -138,7 +170,11 @@ export async function updateTransaction(
     await requireCategory(db, userId, categoryId, type);
   }
   const currency = input.currency ?? tx.currency;
-  requireBaseCurrency(currency, tx.baseCurrency);
+  // La moneda base es la del momento del registro: no cambia aunque el usuario cambie la suya.
+  const snapshot =
+    input.currency !== undefined || input.exchangeRate !== undefined
+      ? await resolveSnapshot(currency, tx.baseCurrency, input.exchangeRate, now, fetcher)
+      : { exchangeRate: tx.exchangeRate, exchangeRateSource: tx.exchangeRateSource };
 
   await repo.update(db, userId, id, {
     type,
@@ -147,8 +183,7 @@ export async function updateTransaction(
     amount: input.amount ?? tx.amount,
     currency,
     baseCurrency: tx.baseCurrency,
-    exchangeRate: tx.exchangeRate,
-    exchangeRateSource: tx.exchangeRateSource,
+    ...snapshot,
     isRecurring: input.isRecurring ?? tx.isRecurring,
     occurredAt: input.occurredAt ?? tx.occurredAt,
   });

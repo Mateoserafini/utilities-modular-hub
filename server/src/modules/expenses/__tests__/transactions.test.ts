@@ -126,12 +126,12 @@ describe('POST /expenses/transactions', () => {
     ).toBe(404);
   });
 
-  it('moneda distinta de la base → 400 hasta habilitar multimoneda', async () => {
+  it('moneda no soportada → 400', async () => {
     const s = await session();
     const res = await create(s.token, {
       type: 'expense',
       amount: '10',
-      currency: 'USD',
+      currency: 'JPY',
       categoryId: s.id('Comida'),
     });
     expect(res.status).toBe(400);

@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { TRANSACTION_TYPES, categorySchema } from './categories';
 import { isoDateSchema, monthSchema } from './dates';
-import { normalizeAmount } from './money';
+import { normalizeAmount, normalizeRate } from './money';
+import { SUPPORTED_CURRENCIES } from './users';
 
 export const amountSchema = z.string().transform((value, ctx) => {
   const normalized = normalizeAmount(value);
@@ -22,12 +23,26 @@ const descriptionSchema = z
   .nullable()
   .transform((value) => (value ? value : null));
 
-const currencySchema = z.string().regex(/^[A-Z]{3}$/, 'Moneda inválida.');
+const currencySchema = z.enum(SUPPORTED_CURRENCIES, { message: 'Moneda no soportada.' });
+
+export const rateSchema = z.string().transform((value, ctx) => {
+  const normalized = normalizeRate(value);
+  if (!normalized) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'La cotización debe ser mayor a cero, con hasta 4 decimales.',
+    });
+    return z.NEVER;
+  }
+  return normalized;
+});
 
 export const createTransactionInputSchema = z.object({
   type: z.enum(TRANSACTION_TYPES, { message: 'Tipo inválido.' }),
   amount: amountSchema,
   currency: currencySchema.optional(),
+  /** Tasa manual: pisa la automática (ej. el valor real cobrado en el resumen). */
+  exchangeRate: rateSchema.optional(),
   categoryId: z.uuid({ message: 'Elegí una categoría.' }),
   description: descriptionSchema.default(null),
   occurredAt: isoDateSchema.optional(),
@@ -40,6 +55,7 @@ export const updateTransactionInputSchema = z
     type: z.enum(TRANSACTION_TYPES),
     amount: amountSchema,
     currency: currencySchema,
+    exchangeRate: rateSchema,
     categoryId: z.uuid({ message: 'Elegí una categoría.' }),
     description: descriptionSchema,
     occurredAt: isoDateSchema,
