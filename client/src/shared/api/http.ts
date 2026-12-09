@@ -36,18 +36,25 @@ interface RequestOptions<T> {
   schema?: ZodType<T>;
 }
 
-const NO_REFRESH_PATHS = ['/api/v1/auth/login', '/api/v1/auth/register', '/api/v1/auth/refresh'];
+const NO_REFRESH_PATHS = [
+  '/api/v1/auth/login',
+  '/api/v1/auth/register',
+  '/api/v1/auth/google',
+  '/api/v1/auth/refresh',
+];
 
 async function send(path: string, method: string, body: unknown): Promise<Response> {
   const headers = new Headers();
   if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
-  if (body !== undefined) headers.set('Content-Type', 'application/json');
+  const isForm = body instanceof FormData;
+  // Con FormData el navegador arma el Content-Type multipart con su boundary.
+  if (body !== undefined && !isForm) headers.set('Content-Type', 'application/json');
   try {
     return await fetch(path, {
       method,
       headers,
       credentials: 'same-origin',
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      ...(body !== undefined ? { body: isForm ? body : JSON.stringify(body) } : {}),
     });
   } catch {
     throw new ApiRequestError(0, 'NETWORK_ERROR', 'No se pudo conectar con el servidor.');

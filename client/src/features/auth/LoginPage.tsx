@@ -4,10 +4,12 @@ import { Button } from '../../shared/components/Button';
 import { TextField } from '../../shared/components/TextField';
 import { AuthLayout } from './AuthLayout';
 import { FormError } from './FormError';
+import { GoogleButton } from './GoogleButton';
 import { useSubmit } from './useSubmit';
 
 export function LoginPage() {
-  const { login } = useAuth();
+  const { login, loginWithGoogle } = useAuth();
+  const google = useSubmit(async (form) => loginWithGoogle(String(form.get('idToken'))));
   const { error, pending, onSubmit } = useSubmit((form) =>
     login({ email: String(form.get('email')), password: String(form.get('password')) }),
   );
@@ -28,6 +30,14 @@ export function LoginPage() {
           Entrar
         </Button>
       </form>
+      <GoogleButton
+        onCredential={(idToken) => {
+          const form = new FormData();
+          form.set('idToken', idToken);
+          void google.run(form);
+        }}
+      />
+      <FormError message={google.error} />
       <p className="text-sm text-ink-muted">
         ¿No tenés cuenta?{' '}
         <Link to="/register" className="font-medium text-accent hover:text-accent-strong">

@@ -5,6 +5,7 @@ import { Button } from '../../shared/components/Button';
 import { PageHeader } from '../../shared/components/PageHeader';
 import { TextField } from '../../shared/components/TextField';
 import { FormError } from '../auth/FormError';
+import { AvatarField } from './AvatarField';
 import { useMe, useUpdateMe } from './useMe';
 
 function timeZones(current: string): string[] {
@@ -131,7 +132,10 @@ export function ProfilePage() {
         Los gastos nuevos usan tu moneda base; los hábitos, tu zona horaria.
       </PageHeader>
       {data ? (
-        <ProfileForm me={data} />
+        <>
+          <AvatarField user={data.user} />
+          <ProfileForm me={data} />
+        </>
       ) : (
         <p className="text-sm text-ink-muted" role="status">
           {isError ? 'No se pudo cargar tu perfil.' : 'Cargando…'}

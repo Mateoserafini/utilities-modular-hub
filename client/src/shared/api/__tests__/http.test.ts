@@ -147,4 +147,14 @@ describe('apiRequest', () => {
     expect(init.body).toBe('{"a":1}');
     expect(new Headers(init.headers).get('Content-Type')).toBe('application/json');
   });
+
+  it('envía FormData sin forzar Content-Type JSON', async () => {
+    const fetchMock = mockFetch(() => json(200, { data: { ok: true } }));
+    const form = new FormData();
+    form.append('avatar', new Blob(['x'], { type: 'image/png' }), 'yo.png');
+    await apiRequest('/api/v1/x', { method: 'POST', body: form, schema: okSchema });
+    const init = fetchMock.mock.calls[0]![1]!;
+    expect(init.body).toBe(form);
+    expect(new Headers(init.headers).get('Content-Type')).toBeNull();
+  });
 });

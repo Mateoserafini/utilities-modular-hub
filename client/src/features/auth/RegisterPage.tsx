@@ -4,10 +4,12 @@ import { Button } from '../../shared/components/Button';
 import { TextField } from '../../shared/components/TextField';
 import { AuthLayout } from './AuthLayout';
 import { FormError } from './FormError';
+import { GoogleButton } from './GoogleButton';
 import { useSubmit } from './useSubmit';
 
 export function RegisterPage() {
-  const { register } = useAuth();
+  const { register, loginWithGoogle } = useAuth();
+  const google = useSubmit(async (form) => loginWithGoogle(String(form.get('idToken'))));
   const { error, pending, onSubmit } = useSubmit((form) =>
     register({
       name: String(form.get('name')),
@@ -34,6 +36,14 @@ export function RegisterPage() {
           Crear cuenta
         </Button>
       </form>
+      <GoogleButton
+        onCredential={(idToken) => {
+          const form = new FormData();
+          form.set('idToken', idToken);
+          void google.run(form);
+        }}
+      />
+      <FormError message={google.error} />
       <p className="text-sm text-ink-muted">
         ¿Ya tenés cuenta?{' '}
         <Link to="/login" className="font-medium text-accent hover:text-accent-strong">

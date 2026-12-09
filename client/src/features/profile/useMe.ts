@@ -40,6 +40,11 @@ export function useToggleModule() {
   });
 }
 
+export function useUploadAvatar() {
+  const apply = useApplyMe();
+  return useMutation({ mutationFn: (file: File) => api.uploadAvatar(file), onSuccess: apply });
+}
+
 /** Mientras no se conocen los módulos, se asumen activos (default del registro). */
 export function useModuleEnabled(key: ModuleKey): boolean {
   const { data } = useMe();

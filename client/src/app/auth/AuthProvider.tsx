@@ -13,6 +13,7 @@ export interface AuthContextValue {
   state: AuthState;
   login: (input: LoginInput) => Promise<void>;
   register: (input: Omit<RegisterInput, 'timezone'>) => Promise<void>;
+  loginWithGoogle: (idToken: string) => Promise<void>;
   logout: () => Promise<void>;
   updateUser: (user: PublicUser) => void;
 }
@@ -60,6 +61,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       register: async (input) => {
         const timezone = browserTimeZone();
         start(await authApi.register({ ...input, ...(timezone ? { timezone } : {}) }));
+      },
+      loginWithGoogle: async (idToken) => {
+        const timezone = browserTimeZone();
+        start(await authApi.loginWithGoogle({ idToken, ...(timezone ? { timezone } : {}) }));
       },
       logout: async () => {
         try {

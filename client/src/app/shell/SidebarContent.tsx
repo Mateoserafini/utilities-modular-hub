@@ -1,7 +1,8 @@
-import { LogOut, UserRound } from 'lucide-react';
+import { LogOut } from 'lucide-react';
 import { NavLink } from 'react-router';
 import { useAuth } from '../auth/useAuth';
 import { useMe } from '../../features/profile/useMe';
+import { Avatar } from '../../shared/components/Avatar';
 import { NAV_ITEMS } from './nav';
 
 export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
@@ -47,7 +48,7 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
               }`
             }
           >
-            <UserRound aria-hidden size={18} />
+            <Avatar name={state.user.name} url={state.user.avatarUrl} />
             <span className="truncate">{state.user.name}</span>
           </NavLink>
         )}

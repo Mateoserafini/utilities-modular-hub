@@ -20,3 +20,15 @@ export async function setModuleEnabled(key: ModuleKey, enabled: boolean): Promis
     })
   ).data;
 }
+
+export async function uploadAvatar(file: File): Promise<Me> {
+  const form = new FormData();
+  form.append('avatar', file);
+  return (
+    await apiRequest('/api/v1/users/me/avatar', {
+      method: 'POST',
+      body: form,
+      schema: meResponseSchema,
+    })
+  ).data;
+}
