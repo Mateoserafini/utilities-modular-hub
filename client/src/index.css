@@ -1,3 +1,6 @@
+/* Hallmark · checked: 2026-12-09 · genre: modern-minimal (inferred) · shape: app screen
+ * floor: 0 FAIL · fixed: 6 (20, 26b, 54, 63, F16, F24) · structural: printed in the session log
+ * built: the project · redesign: polish · v2.0.0 */
 @import 'tailwindcss';
 
 /* Tokens: todo color y tipografía pasa por acá (paleta default de Tailwind deshabilitada). */
@@ -12,6 +15,10 @@
   --color-accent: oklch(50% 0.09 185);
   --color-accent-strong: oklch(42% 0.085 185);
   --color-on-accent: oklch(99% 0 0);
+  --color-accent-ink: var(--color-on-accent);
+  /* Tinta sobre colores elegidos por el usuario (categorías, hábitos): igual en ambos temas. */
+  --color-ink-on-color: oklch(99% 0 0);
+  --color-ink-on-light: oklch(20% 0.02 260);
   --color-danger: oklch(52% 0.17 25);
   --color-danger-soft: oklch(96% 0.025 25);
   --color-scrim: oklch(20% 0.02 200 / 0.45);
@@ -31,6 +38,7 @@
   --color-accent: oklch(72% 0.1 185);
   --color-accent-strong: oklch(80% 0.09 185);
   --color-on-accent: oklch(18% 0.02 200);
+  --color-accent-ink: var(--color-on-accent);
   --color-danger: oklch(72% 0.15 25);
   --color-danger-soft: oklch(30% 0.06 25);
   --color-scrim: oklch(5% 0 0 / 0.6);
@@ -40,6 +48,16 @@
   html,
   body {
     overflow-x: clip;
+  }
+
+  ::selection {
+    background: color-mix(in oklch, var(--color-accent) 25%, transparent);
+    color: var(--color-ink);
+  }
+
+  html {
+    scrollbar-color: var(--color-line) var(--color-canvas);
+    caret-color: var(--color-accent);
   }
 
   body {

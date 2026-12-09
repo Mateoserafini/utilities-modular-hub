@@ -1,4 +1,5 @@
 import type { CategoryIcon as IconKey } from '@hub/shared';
+import { inkClass } from '../utils/color';
 import {
   Baby,
   Banknote,
@@ -96,7 +97,7 @@ export function CategoryIcon({ icon, size = 18 }: { icon: IconKey; size?: number
 export function CategoryBadge({ icon, color }: { icon: IconKey; color: string }) {
   return (
     <span
-      className="grid size-10 shrink-0 place-items-center rounded-full text-on-accent"
+      className={`grid size-10 shrink-0 place-items-center rounded-full ${inkClass(color)}`}
       style={{ backgroundColor: color }}
     >
       <CategoryIcon icon={icon} />

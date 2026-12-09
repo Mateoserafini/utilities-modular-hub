@@ -1,8 +1,9 @@
-import { ArrowRight, Check, Flame, Plus } from 'lucide-react';
+import { Check, Flame, Plus } from 'lucide-react';
 import { Link } from 'react-router';
 import { todayInTimeZone, type Habit } from '@hub/shared';
 import { useAuth } from '../../app/auth/useAuth';
 import { HabitIcon } from '../../shared/components/HabitIcon';
+import { inkClass } from '../../shared/utils/color';
 import { PageHeader } from '../../shared/components/PageHeader';
 import { formatMoney, formatMonth } from '../../shared/utils/money';
 import { useHabits, useToggleHabit } from '../habits/useHabits';
@@ -11,7 +12,7 @@ import { useMonthlyReport } from '../expenses/report/useMonthlyReport';
 
 const cardClass = 'flex min-w-0 flex-col gap-4 rounded-xl border border-line bg-surface p-5';
 const linkClass =
-  'inline-flex h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-ink-muted hover:bg-sunken hover:text-ink';
+  'inline-flex h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-ink-muted hover:bg-sunken hover:text-ink active:bg-line';
 
 function ExpensesCard({ month }: { month: string }) {
   const { data, isError } = useMonthlyReport(month);
@@ -57,14 +58,13 @@ function ExpensesCard({ month }: { month: string }) {
       <div className="mt-auto flex flex-wrap gap-2">
         <Link
           to="/expenses?nuevo=1"
-          className="inline-flex h-11 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-medium text-on-accent hover:bg-accent-strong"
+          className="inline-flex h-11 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-medium text-on-accent hover:bg-accent-strong active:bg-accent-strong"
         >
           <Plus aria-hidden size={18} />
           Nuevo movimiento
         </Link>
         <Link to="/expenses" className={linkClass}>
           Ver gastos
-          <ArrowRight aria-hidden size={16} />
         </Link>
       </div>
     </section>
@@ -83,13 +83,14 @@ function HabitRow({ habit }: { habit: Habit }) {
         }
         disabled={toggle.isPending}
         onClick={() => toggle.mutate({ id: habit.id })}
-        className="grid size-11 shrink-0 place-items-center rounded-full border-2 transition-colors disabled:opacity-60"
+        className={`grid size-11 shrink-0 place-items-center rounded-full border-2 transition-colors disabled:opacity-60 ${
+          habit.doneToday ? inkClass(habit.color) : ''
+        }`}
         style={
           habit.doneToday
             ? {
                 backgroundColor: habit.color,
                 borderColor: habit.color,
-                color: 'var(--color-on-accent)',
               }
             : { borderColor: habit.color, color: habit.color }
         }
@@ -140,7 +141,6 @@ function HabitsCard() {
       <div className="mt-auto">
         <Link to="/habits" className={linkClass}>
           {data?.length === 0 ? 'Crear un hábito' : 'Ver hábitos'}
-          <ArrowRight aria-hidden size={16} />
         </Link>
       </div>
     </section>

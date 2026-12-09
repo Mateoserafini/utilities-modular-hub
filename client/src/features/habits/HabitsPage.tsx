@@ -6,6 +6,7 @@ import { Button } from '../../shared/components/Button';
 import { HabitIcon } from '../../shared/components/HabitIcon';
 import { PageHeader } from '../../shared/components/PageHeader';
 import { FormError } from '../auth/FormError';
+import { inkClass } from '../../shared/utils/color';
 import { HabitForm } from './HabitForm';
 import {
   useCreateHabit,
@@ -56,13 +57,14 @@ function HabitCard({
           }
           disabled={pendingDate !== null}
           onClick={() => toggle.mutate({ id: habit.id })}
-          className="grid size-14 shrink-0 place-items-center rounded-full border-2 transition-colors disabled:opacity-60"
+          className={`grid size-14 shrink-0 place-items-center rounded-full border-2 transition-colors disabled:opacity-60 ${
+            habit.doneToday ? inkClass(habit.color) : ''
+          }`}
           style={
             habit.doneToday
               ? {
                   backgroundColor: habit.color,
                   borderColor: habit.color,
-                  color: 'var(--color-on-accent)',
                 }
               : { borderColor: habit.color, color: habit.color }
           }
@@ -114,8 +116,8 @@ function HabitCard({
             disabled={pendingDate !== null}
             onClick={() => toggle.mutate({ id: habit.id, date: day.date })}
             className={`flex h-12 flex-col items-center justify-center gap-0.5 rounded-lg text-xs transition-colors ${
-              day.target ? '' : 'opacity-50'
-            } ${day.done ? 'text-on-accent' : 'bg-sunken text-ink-muted hover:text-ink'}`}
+              day.target ? '' : 'border border-dashed border-line'
+            } ${day.done ? inkClass(habit.color) : day.target ? 'bg-sunken text-ink-muted hover:text-ink' : 'text-ink-muted hover:bg-sunken hover:text-ink'}`}
             style={day.done ? { backgroundColor: habit.color } : undefined}
           >
             <span aria-hidden>

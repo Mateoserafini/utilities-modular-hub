@@ -13,16 +13,20 @@ function Stat({
   label,
   value,
   tone,
+  className = '',
 }: {
   label: string;
   value: string;
+  className?: string;
   tone?: 'accent' | 'danger';
 }) {
   const color = tone === 'accent' ? 'text-accent' : tone === 'danger' ? 'text-danger' : 'text-ink';
   return (
-    <div className="flex min-w-0 flex-col gap-1 rounded-xl border border-line bg-surface p-4">
+    <div
+      className={`flex min-w-0 flex-col gap-1 rounded-xl border border-line bg-surface p-4 ${className}`}
+    >
       <p className="text-sm text-ink-muted">{label}</p>
-      <p className={`truncate text-xl font-semibold tabular-nums ${color}`}>{value}</p>
+      <p className={`truncate text-lg sm:text-xl font-semibold tabular-nums ${color}`}>{value}</p>
     </div>
   );
 }
@@ -69,10 +73,11 @@ function Summary({ report }: { report: MonthlyReport }) {
   const negative = report.balance.startsWith('-');
   return (
     <>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <Stat label="Ingresos" value={formatMoney(report.income, report.currency)} tone="accent" />
         <Stat label="Gastos" value={formatMoney(report.expense, report.currency)} />
         <Stat
+          className="order-first col-span-2 sm:order-none sm:col-span-1"
           label="Balance"
           value={signed(report.balance, report.currency)}
           tone={negative ? 'danger' : undefined}

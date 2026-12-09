@@ -43,7 +43,9 @@ export function ExpensesPage() {
     params.get('nuevo') === '1' ? { kind: 'create' } : { kind: 'idle' },
   );
   useEffect(() => {
-    if (params.has('nuevo')) setParams({}, { replace: true });
+    if (!params.has('nuevo')) return;
+    if (params.get('nuevo') === '1') setMode({ kind: 'create' });
+    setParams({}, { replace: true });
   }, [params, setParams]);
 
   const { data: transactions, isPending, isError } = useTransactions(month);
@@ -153,9 +155,14 @@ export function ExpensesPage() {
                   />
                 </li>
               ) : (
-                <li key={t.id} className="flex items-center gap-3 px-4 py-3">
-                  <CategoryBadge icon={t.category.icon} color={t.category.color} />
-                  <div className="min-w-0 flex-1">
+                <li
+                  key={t.id}
+                  className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-3 sm:grid-cols-[auto_minmax(0,1fr)_auto_auto]"
+                >
+                  <div className="row-span-2 sm:row-span-1">
+                    <CategoryBadge icon={t.category.icon} color={t.category.color} />
+                  </div>
+                  <div className="min-w-0">
                     <p className="truncate text-sm font-medium">{titleOf(t)}</p>
                     <p className="flex items-center gap-1.5 truncate text-sm text-ink-muted">
                       {t.description ? `${t.category.name}, ` : ''}
@@ -164,7 +171,7 @@ export function ExpensesPage() {
                     </p>
                   </div>
                   <p
-                    className={`shrink-0 text-sm font-semibold tabular-nums ${
+                    className={`text-right text-sm font-semibold tabular-nums ${
                       t.type === 'income' ? 'text-accent' : 'text-ink'
                     }`}
                   >
@@ -176,7 +183,7 @@ export function ExpensesPage() {
                     )}
                   </p>
                   {mode.kind === 'confirm' && mode.id === t.id ? (
-                    <div className="flex items-center gap-1">
+                    <div className="col-span-2 col-start-2 flex items-center justify-end gap-1 sm:col-span-1 sm:col-start-auto">
                       <Button variant="ghost" onClick={() => setMode({ kind: 'idle' })}>
                         Cancelar
                       </Button>
@@ -190,7 +197,7 @@ export function ExpensesPage() {
                       </Button>
                     </div>
                   ) : (
-                    <div className="flex shrink-0 items-center">
+                    <div className="col-start-3 -mr-2 flex items-center justify-self-end sm:col-start-auto sm:mr-0">
                       <button
                         type="button"
                         aria-label={`Editar ${titleOf(t)}`}
@@ -198,7 +205,7 @@ export function ExpensesPage() {
                           update.reset();
                           setMode({ kind: 'edit', id: t.id });
                         }}
-                        className="grid size-11 place-items-center rounded-lg text-ink-muted hover:bg-sunken hover:text-ink"
+                        className="grid size-11 place-items-center rounded-lg text-ink-muted hover:bg-sunken hover:text-ink active:bg-line"
                       >
                         <Pencil aria-hidden size={18} />
                       </button>
@@ -206,7 +213,7 @@ export function ExpensesPage() {
                         type="button"
                         aria-label={`Eliminar ${titleOf(t)}`}
                         onClick={() => setMode({ kind: 'confirm', id: t.id })}
-                        className="grid size-11 place-items-center rounded-lg text-ink-muted hover:bg-sunken hover:text-danger"
+                        className="grid size-11 place-items-center rounded-lg text-ink-muted hover:bg-sunken hover:text-danger active:bg-line"
                       >
                         <Trash2 aria-hidden size={18} />
                       </button>
