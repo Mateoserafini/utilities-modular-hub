@@ -8,3 +8,4 @@ export * from './money';
 export * from './transactions';
 export * from './exchange-rates';
 export * from './card-rate';
+export * from './habits';
