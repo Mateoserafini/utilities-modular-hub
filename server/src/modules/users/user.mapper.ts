@@ -13,5 +13,7 @@ export function toPublicUser(row: UserRow): PublicUser {
     timezone: row.timezone,
     theme: row.theme === 'dark' ? 'dark' : 'light',
     emailVerified: row.emailVerified,
+    cardPaymentMode: row.cardPaymentMode === 'dollars' ? 'dollars' : 'pesos',
+    iibbRate: row.iibbRate,
   };
 }

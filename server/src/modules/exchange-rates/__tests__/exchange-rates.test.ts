@@ -11,7 +11,7 @@ import { createDolarApiFetcher, type RateFetcher } from '../dolar-api';
 let now = new Date('2026-12-09T15:00:00Z');
 const fetcher = vi.fn<RateFetcher>();
 const app = createApp({ now: () => now, rateFetcher: fetcher });
-const URL_ = '/api/v1/exchange-rates?from=USD&to=ARS&type=tarjeta';
+const URL_ = '/api/v1/exchange-rates?from=USD&to=ARS&type=oficial';
 
 beforeEach(async () => {
   await resetDb();
@@ -34,7 +34,7 @@ describe('GET /exchange-rates', () => {
     expect(exchangeRateResponseSchema.parse(res.body).data).toMatchObject({
       from: 'USD',
       to: 'ARS',
-      type: 'tarjeta',
+      type: 'oficial',
       rate: '1500.5000',
       source: 'dolarapi',
       stale: false,
@@ -44,7 +44,7 @@ describe('GET /exchange-rates', () => {
       rate: '1500.5000',
       fromCurrency: 'USD',
       toCurrency: 'ARS',
-      rateType: 'tarjeta',
+      rateType: 'oficial',
     });
     expect(row!.expiresAt.getTime() - now.getTime()).toBe(60 * 60_000);
   });
@@ -106,31 +106,31 @@ describe('createDolarApiFetcher', () => {
   const json = (body: unknown, status = 200) =>
     vi.fn(async () => new Response(JSON.stringify(body), { status }));
 
-  it('usa el valor de venta del dólar tarjeta', async () => {
+  it('usa el valor de venta del dólar oficial', async () => {
     const fetchImpl = json({
       compra: 1400,
       venta: 1520.5,
-      casa: 'tarjeta',
+      casa: 'oficial',
       fechaActualizacion: '2026-12-09T14:00:00.000Z',
     });
     const result = await createDolarApiFetcher(fetchImpl)({
       from: 'USD',
       to: 'ARS',
-      type: 'tarjeta',
+      type: 'oficial',
     });
     expect(result).toEqual({ rate: '1520.5000', fetchedAt: new Date('2026-12-09T14:00:00.000Z') });
     expect(String((fetchImpl.mock.calls[0] as unknown[] | undefined)?.[0])).toBe(
-      'https://dolarapi.com/v1/dolares/tarjeta',
+      'https://dolarapi.com/v1/dolares/oficial',
     );
   });
 
   it('una respuesta con forma inesperada es un error (validada con Zod)', async () => {
     const fetcherBad = createDolarApiFetcher(json({ venta: 'mucho' }));
-    await expect(fetcherBad({ from: 'USD', to: 'ARS', type: 'tarjeta' })).rejects.toThrow();
+    await expect(fetcherBad({ from: 'USD', to: 'ARS', type: 'oficial' })).rejects.toThrow();
   });
 
   it('un HTTP de error es un error', async () => {
     const fetcherDown = createDolarApiFetcher(json({}, 500));
-    await expect(fetcherDown({ from: 'USD', to: 'ARS', type: 'tarjeta' })).rejects.toThrow();
+    await expect(fetcherDown({ from: 'USD', to: 'ARS', type: 'oficial' })).rejects.toThrow();
   });
 });

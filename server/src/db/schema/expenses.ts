@@ -5,6 +5,7 @@ import {
   check,
   date,
   index,
+  jsonb,
   numeric,
   pgTable,
   timestamp,
@@ -12,6 +13,7 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
+import type { CardRateDetails } from '@hub/shared';
 import { users } from './users';
 
 export const expenseCategories = pgTable(
@@ -60,6 +62,7 @@ export const transactions = pgTable(
     baseCurrency: char('base_currency', { length: 3 }).notNull(),
     exchangeRate: numeric('exchange_rate', { precision: 14, scale: 4 }).notNull().default('1.0000'),
     exchangeRateSource: varchar('exchange_rate_source', { length: 60 }),
+    exchangeRateDetails: jsonb('exchange_rate_details').$type<CardRateDetails>(),
     baseAmount: numeric('base_amount', { precision: 14, scale: 2 }).notNull(),
     isRecurring: boolean('is_recurring').notNull().default(false),
     occurredAt: date('occurred_at').notNull(),

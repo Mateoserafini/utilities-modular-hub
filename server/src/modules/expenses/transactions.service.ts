@@ -1,5 +1,8 @@
 import {
   autoRatePair,
+  cardRate,
+  type CardPaymentMode,
+  type CardRateDetails,
   createTransactionInputSchema,
   monthBounds,
   todayInTimeZone,
@@ -42,6 +45,7 @@ function toTransaction(row: NonNullable<Awaited<ReturnType<typeof repo.findOne>>
     baseCurrency: tx.baseCurrency,
     exchangeRate: tx.exchangeRate,
     exchangeRateSource: tx.exchangeRateSource,
+    exchangeRateDetails: tx.exchangeRateDetails ?? null,
     baseAmount: tx.baseAmount,
     isRecurring: tx.isRecurring,
     occurredAt: tx.occurredAt,
@@ -73,28 +77,55 @@ async function requireCategory(
 interface Snapshot {
   exchangeRate: string;
   exchangeRateSource: string;
+  exchangeRateDetails: CardRateDetails | null;
 }
 
-/** Tasa que se congela en el movimiento: 1 en moneda base, la manual si la hay, o la automática. */
+interface SnapshotUser {
+  iibbRate: string;
+  cardPaymentMode: string;
+}
+
+/**
+ * Tasa que se congela en el movimiento: 1 en moneda base; la manual si la hay; o la oficial
+ * con impuestos de tarjeta (solo USD con base ARS).
+ */
 async function resolveSnapshot(
   currency: string,
   baseCurrency: string,
-  manualRate: string | undefined,
+  options: { manualRate?: string; paymentMode?: CardPaymentMode; user: SnapshotUser },
   now: Clock,
   fetcher: RateFetcher,
 ): Promise<Snapshot> {
   if (currency === baseCurrency) {
-    return { exchangeRate: '1.0000', exchangeRateSource: 'same_currency' };
+    return {
+      exchangeRate: '1.0000',
+      exchangeRateSource: 'same_currency',
+      exchangeRateDetails: null,
+    };
   }
-  if (manualRate) return { exchangeRate: manualRate, exchangeRateSource: 'manual' };
   const pair = autoRatePair(currency, baseCurrency);
   if (!pair) {
-    throw new ValidationError([], `Ingresá la cotización de ${currency} a ${baseCurrency}.`);
+    const allowed = baseCurrency === 'ARS' ? 'ARS o USD' : baseCurrency;
+    throw new ValidationError([], `Solo podés cargar movimientos en ${allowed}.`);
+  }
+  if (options.manualRate) {
+    return {
+      exchangeRate: options.manualRate,
+      exchangeRateSource: 'manual',
+      exchangeRateDetails: null,
+    };
   }
   const rate = await getRate(pair, now(), fetcher);
+  const paymentMode =
+    options.paymentMode ?? (options.user.cardPaymentMode === 'dollars' ? 'dollars' : 'pesos');
+  const { effectiveRate, details } = cardRate(rate.rate, {
+    iibbPct: options.user.iibbRate,
+    paymentMode,
+  });
   return {
-    exchangeRate: rate.rate,
+    exchangeRate: effectiveRate,
     exchangeRateSource: `${rate.source}:${pair.type}${rate.stale ? ':stale' : ''}`,
+    exchangeRateDetails: details,
   };
 }
 
@@ -117,7 +148,7 @@ export async function createTransaction(
   const snapshot = await resolveSnapshot(
     currency,
     user.baseCurrency,
-    input.exchangeRate,
+    { manualRate: input.exchangeRate, paymentMode: input.paymentMode, user },
     now,
     fetcher,
   );
@@ -171,10 +202,27 @@ export async function updateTransaction(
   }
   const currency = input.currency ?? tx.currency;
   // La moneda base es la del momento del registro: no cambia aunque el usuario cambie la suya.
-  const snapshot =
-    input.currency !== undefined || input.exchangeRate !== undefined
-      ? await resolveSnapshot(currency, tx.baseCurrency, input.exchangeRate, now, fetcher)
-      : { exchangeRate: tx.exchangeRate, exchangeRateSource: tx.exchangeRateSource };
+  const recompute =
+    input.currency !== undefined ||
+    input.exchangeRate !== undefined ||
+    input.paymentMode !== undefined;
+  const snapshot: Snapshot = recompute
+    ? await resolveSnapshot(
+        currency,
+        tx.baseCurrency,
+        {
+          manualRate: input.exchangeRate,
+          paymentMode: input.paymentMode,
+          user: await requireUser(db, userId),
+        },
+        now,
+        fetcher,
+      )
+    : {
+        exchangeRate: tx.exchangeRate,
+        exchangeRateSource: tx.exchangeRateSource ?? 'same_currency',
+        exchangeRateDetails: tx.exchangeRateDetails ?? null,
+      };
 
   await repo.update(db, userId, id, {
     type,

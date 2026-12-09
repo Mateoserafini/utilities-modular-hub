@@ -153,3 +153,27 @@ describe('PATCH /api/v1/users/me/modules/:moduleKey', () => {
     });
   });
 });
+
+describe('preferencias de tarjeta', () => {
+  it('por defecto: resumen en pesos e IIBB 2 %', async () => {
+    const { token } = await session();
+    expect(meResponseSchema.parse((await getMe(token)).body).data.user).toMatchObject({
+      cardPaymentMode: 'pesos',
+      iibbRate: '2.00',
+    });
+  });
+
+  it('actualiza modo de pago e IIBB', async () => {
+    const { token } = await session();
+    const res = await patchMe(token, { cardPaymentMode: 'dollars', iibbRate: '3,5' });
+    expect(meResponseSchema.parse(res.body).data.user).toMatchObject({
+      cardPaymentMode: 'dollars',
+      iibbRate: '3.50',
+    });
+  });
+
+  it('IIBB fuera de 0–10 % → 400', async () => {
+    const { token } = await session();
+    expect((await patchMe(token, { iibbRate: '12' })).status).toBe(400);
+  });
+});

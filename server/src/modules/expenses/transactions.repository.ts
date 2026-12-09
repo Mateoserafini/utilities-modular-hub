@@ -1,5 +1,5 @@
 import { and, desc, eq, gte, lt, sql, type SQL } from 'drizzle-orm';
-import type { TransactionType } from '@hub/shared';
+import type { CardRateDetails, TransactionType } from '@hub/shared';
 import type { Executor } from '../../config/db';
 import { expenseCategories, transactions } from '../../db/schema';
 
@@ -61,6 +61,7 @@ export interface TransactionValues {
   baseCurrency: string;
   exchangeRate: string;
   exchangeRateSource: string | null;
+  exchangeRateDetails: CardRateDetails | null;
   isRecurring: boolean;
   occurredAt: string;
 }

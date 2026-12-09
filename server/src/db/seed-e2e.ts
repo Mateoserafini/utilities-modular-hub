@@ -16,7 +16,7 @@ const values = {
 };
 await drizzle(pool)
   .insert(exchangeRatesCache)
-  .values({ fromCurrency: 'USD', toCurrency: 'ARS', rateType: 'tarjeta', ...values })
+  .values({ fromCurrency: 'USD', toCurrency: 'ARS', rateType: 'oficial', ...values })
   .onConflictDoUpdate({
     target: [
       exchangeRatesCache.fromCurrency,
@@ -26,4 +26,4 @@ await drizzle(pool)
     set: values,
   });
 await pool.end();
-console.log('Cotización E2E sembrada (USD→ARS 1500).');
+console.log('Cotización E2E sembrada (oficial USD→ARS 1500).');

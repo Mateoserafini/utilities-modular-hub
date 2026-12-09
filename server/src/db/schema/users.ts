@@ -3,6 +3,7 @@ import {
   boolean,
   char,
   index,
+  numeric,
   pgTable,
   text,
   timestamp,
@@ -29,6 +30,8 @@ export const users = pgTable('users', {
   timezone: varchar('timezone', { length: 64 }).notNull().default('America/Argentina/Buenos_Aires'),
   theme: varchar('theme', { length: 16 }).notNull().default('light'),
   emailVerified: boolean('email_verified').notNull().default(false),
+  cardPaymentMode: varchar('card_payment_mode', { length: 16 }).notNull().default('pesos'),
+  iibbRate: numeric('iibb_rate', { precision: 5, scale: 2 }).notNull().default('2.00'),
   ...timestamps,
 });
 
