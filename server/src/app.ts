@@ -10,6 +10,7 @@ import { createGoogleVerifier, type GoogleVerifier } from './modules/auth/google
 import { createCloudinaryUploader, type AvatarUploader } from './modules/users/avatar-uploader';
 import { createUsersRouter } from './modules/users/users.routes';
 import { createExpensesRouter } from './modules/expenses/expenses.routes';
+import { createHabitsRouter } from './modules/habits/habits.routes';
 import { createDolarApiFetcher, type RateFetcher } from './modules/exchange-rates/dolar-api';
 import { createExchangeRatesRouter } from './modules/exchange-rates/exchange-rates.routes';
 import { errorHandler } from './shared/middleware/error-handler';
@@ -62,6 +63,7 @@ export function createApp(deps: AppDeps = {}): Express {
   const rateFetcher = deps.rateFetcher ?? createDolarApiFetcher();
   api.use('/expenses', createExpensesRouter({ now, rateFetcher }));
   api.use('/exchange-rates', createExchangeRatesRouter({ now, fetcher: rateFetcher }));
+  api.use('/habits', createHabitsRouter({ now }));
   if (env.NODE_ENV === 'test') {
     api.post('/__echo', (req, res) => {
       res.json({ data: req.body });

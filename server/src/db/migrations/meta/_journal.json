@@ -29,6 +29,13 @@
       "when": 1796831923447,
       "tag": "0003_card_tax_preferences",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796833227297,
+      "tag": "0004_habits",
+      "breakpoints": true
     }
   ]
 }
