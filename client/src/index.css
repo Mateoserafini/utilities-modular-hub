@@ -1,1 +1,48 @@
 @import "tailwindcss";
+
+/* Tokens: todo color y tipografía pasa por acá (paleta default de Tailwind deshabilitada). */
+@theme {
+  --color-*: initial;
+  --color-canvas: oklch(98.5% 0.004 180);
+  --color-surface: oklch(100% 0 0);
+  --color-sunken: oklch(96% 0.006 180);
+  --color-ink: oklch(22% 0.02 200);
+  --color-ink-muted: oklch(48% 0.015 200);
+  --color-line: oklch(90% 0.008 190);
+  --color-accent: oklch(50% 0.09 185);
+  --color-accent-strong: oklch(42% 0.085 185);
+  --color-on-accent: oklch(99% 0 0);
+  --color-danger: oklch(52% 0.17 25);
+  --color-danger-soft: oklch(96% 0.025 25);
+  --color-scrim: oklch(20% 0.02 200 / 0.45);
+
+  --font-sans: ui-sans-serif, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+@layer base {
+  html,
+  body {
+    overflow-x: clip;
+  }
+
+  body {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

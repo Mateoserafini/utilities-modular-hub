@@ -117,6 +117,13 @@ describe('POST /api/v1/auth/register', () => {
     expect(apiErrorSchema.parse(res.body).error.code).toBe('VALIDATION_ERROR');
   });
 
+  it('el mensaje de validación es el del primer problema, en castellano', async () => {
+    const res = await register(app, { password: 'corta' });
+    expect(apiErrorSchema.parse(res.body).error.message).toBe(
+      'La contraseña debe tener al menos 8 caracteres.',
+    );
+  });
+
   it('email inválido → 400 VALIDATION_ERROR', async () => {
     const res = await register(app, { email: 'no-es-email' });
     expect(res.status).toBe(400);

@@ -21,7 +21,11 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
     return;
   }
   if (err instanceof ZodError) {
-    send(res, 400, { code: 'VALIDATION_ERROR', message: 'Datos inválidos.', details: err.issues });
+    send(res, 400, {
+      code: 'VALIDATION_ERROR',
+      message: err.issues[0]?.message ?? 'Datos inválidos.',
+      details: err.issues,
+    });
     return;
   }
   const type = bodyParserType(err);

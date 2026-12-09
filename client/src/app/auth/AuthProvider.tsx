@@ -1,0 +1,70 @@
+import { createContext, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import type { LoginInput, PublicUser, RegisterInput } from '@hub/shared';
+import * as authApi from '../../features/auth/api';
+import { onSessionExpired, refreshSession, setAccessToken } from '../../shared/api/http';
+
+type AuthState =
+  | { status: 'loading'; user: null }
+  | { status: 'anonymous'; user: null }
+  | { status: 'authenticated'; user: PublicUser };
+
+export interface AuthContextValue {
+  state: AuthState;
+  login: (input: LoginInput) => Promise<void>;
+  register: (input: Omit<RegisterInput, 'timezone'>) => Promise<void>;
+  logout: () => Promise<void>;
+}
+
+export const AuthContext = createContext<AuthContextValue | null>(null);
+
+function browserTimeZone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone;
+  } catch {
+    return undefined;
+  }
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<AuthState>({ status: 'loading', user: null });
+
+  const start = useCallback((session: authApi.SessionData) => {
+    setAccessToken(session.accessToken);
+    setState({ status: 'authenticated', user: session.user });
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void refreshSession().then((session) => {
+      if (!active) return;
+      setState(session ? { status: 'authenticated', user: session.user } : { status: 'anonymous', user: null });
+    });
+    const off = onSessionExpired(() => setState({ status: 'anonymous', user: null }));
+    return () => {
+      active = false;
+      off();
+    };
+  }, []);
+
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      state,
+      login: async (input) => start(await authApi.login(input)),
+      register: async (input) => {
+        const timezone = browserTimeZone();
+        start(await authApi.register({ ...input, ...(timezone ? { timezone } : {}) }));
+      },
+      logout: async () => {
+        try {
+          await authApi.logout();
+        } finally {
+          setAccessToken(null);
+          setState({ status: 'anonymous', user: null });
+        }
+      },
+    }),
+    [state, start],
+  );
+
+  return <AuthContext value={value}>{children}</AuthContext>;
+}
