@@ -16,9 +16,37 @@ export async function findUserById(db: Executor, id: string): Promise<UserRow | 
   return row;
 }
 
+export async function findUserByGoogleId(
+  db: Executor,
+  googleId: string,
+): Promise<UserRow | undefined> {
+  const [row] = await db.select().from(users).where(eq(users.googleId, googleId)).limit(1);
+  return row;
+}
+
+export async function linkGoogleId(
+  db: Executor,
+  userId: string,
+  googleId: string,
+): Promise<UserRow> {
+  const [row] = await db
+    .update(users)
+    .set({ googleId, emailVerified: true, updatedAt: new Date() })
+    .where(eq(users.id, userId))
+    .returning();
+  return row!;
+}
+
 export async function insertUser(
   db: Executor,
-  values: { name: string; email: string; passwordHash: string; timezone?: string },
+  values: {
+    name: string;
+    email: string;
+    passwordHash: string | null;
+    timezone?: string;
+    googleId?: string;
+    emailVerified?: boolean;
+  },
 ): Promise<UserRow> {
   const [row] = await db.insert(users).values(values).returning();
   return row!;

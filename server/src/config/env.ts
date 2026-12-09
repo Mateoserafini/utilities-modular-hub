@@ -20,6 +20,11 @@ const envSchema = z.object({
   JWT_ACCESS_SECRET: z.string().min(32),
   JWT_REFRESH_SECRET: z.string().min(32),
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
+  GOOGLE_CLIENT_ID: z.string().min(1).optional(),
+  CLOUDINARY_URL: z
+    .string()
+    .regex(/^cloudinary:\/\/.+:.+@.+$/)
+    .optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;

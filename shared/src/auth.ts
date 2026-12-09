@@ -57,3 +57,9 @@ export const authResponseSchema = z.object({
   }),
 });
 export type AuthResponse = z.infer<typeof authResponseSchema>;
+
+export const googleAuthInputSchema = z.object({
+  idToken: z.string().min(1).max(4096),
+  timezone: timeZoneSchema.optional(),
+});
+export type GoogleAuthInput = z.infer<typeof googleAuthInputSchema>;

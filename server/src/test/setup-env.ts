@@ -10,3 +10,6 @@ process.env.CORS_ALLOWED_ORIGINS ??= 'http://localhost:5173';
 process.env.JWT_ACCESS_SECRET ??= 'test-access-secret-at-least-32-characters-long';
 process.env.JWT_REFRESH_SECRET ??= 'test-refresh-secret-at-least-32-characters-long';
 process.env.AUTH_RATE_LIMIT_MAX = '1000';
+// Los servicios externos se inyectan como fakes en los tests que los usan.
+delete process.env.GOOGLE_CLIENT_ID;
+delete process.env.CLOUDINARY_URL;

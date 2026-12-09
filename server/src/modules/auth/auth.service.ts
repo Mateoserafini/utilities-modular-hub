@@ -4,6 +4,7 @@ import { ConflictError, UnauthorizedError } from '../../shared/errors/app-error'
 import { DEFAULT_CATEGORIES, type CategorySeed } from '../expenses/default-categories';
 import { toPublicUser } from '../users/user.mapper';
 import * as repo from './auth.repository';
+import type { GoogleIdentity } from './google-verifier';
 import { hashPassword, verifyPassword } from './password';
 import { hashToken, signAccessToken, signRefreshToken, verifyRefreshToken } from './tokens';
 
@@ -109,4 +110,43 @@ export async function refreshSession(token: string | undefined): Promise<Session
 
 export async function logoutSession(token: string | undefined): Promise<void> {
   if (token) await repo.revokeRefreshToken(getDb(), hashToken(token));
+}
+
+const GOOGLE_REJECTED = 'No se pudo iniciar sesión con Google.';
+
+export async function googleSignIn(
+  identity: GoogleIdentity,
+  timezone?: string,
+): Promise<{ session: Session; created: boolean }> {
+  const db = getDb();
+
+  const byGoogleId = await repo.findUserByGoogleId(db, identity.googleId);
+  if (byGoogleId) return { session: await issueSession(db, byGoogleId), created: false };
+
+  const byEmail = await repo.findUserByEmail(db, identity.email);
+  if (byEmail) {
+    // El email ya está atado a otra cuenta de Google: no se re-vincula en silencio.
+    if (byEmail.googleId) throw new UnauthorizedError(GOOGLE_REJECTED);
+    const linked = await repo.linkGoogleId(db, byEmail.id, identity.googleId);
+    return { session: await issueSession(db, linked), created: false };
+  }
+
+  try {
+    const session = await db.transaction(async (tx) => {
+      const user = await repo.insertUser(tx, {
+        name: identity.name,
+        email: identity.email,
+        passwordHash: null,
+        googleId: identity.googleId,
+        emailVerified: true,
+        ...(timezone ? { timezone } : {}),
+      });
+      await repo.seedUserDefaults(tx, user.id, DEFAULT_CATEGORIES);
+      return issueSession(tx, user);
+    });
+    return { session, created: true };
+  } catch (err) {
+    if (isUniqueViolation(err)) throw new UnauthorizedError(GOOGLE_REJECTED);
+    throw err;
+  }
 }

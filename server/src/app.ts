@@ -6,6 +6,7 @@ import { getEnv } from './config/env';
 import { pingDb as realPingDb } from './config/db';
 import { createHealthRouter } from './modules/health/health.routes';
 import { createAuthRouter } from './modules/auth/auth.routes';
+import { createGoogleVerifier, type GoogleVerifier } from './modules/auth/google-verifier';
 import { createUsersRouter } from './modules/users/users.routes';
 import { errorHandler } from './shared/middleware/error-handler';
 import { notFound } from './shared/middleware/not-found';
@@ -13,6 +14,7 @@ import { notFound } from './shared/middleware/not-found';
 export interface AppDeps {
   pingDb?: () => Promise<boolean>;
   authRateLimitMax?: number;
+  googleVerifier?: GoogleVerifier;
 }
 
 export function createApp(deps: AppDeps = {}): Express {
@@ -31,7 +33,14 @@ export function createApp(deps: AppDeps = {}): Express {
   api.use(createHealthRouter(deps.pingDb ?? (() => realPingDb())));
   api.use(
     '/auth',
-    createAuthRouter({ rateLimitMax: deps.authRateLimitMax ?? env.AUTH_RATE_LIMIT_MAX }),
+    createAuthRouter({
+      rateLimitMax: deps.authRateLimitMax ?? env.AUTH_RATE_LIMIT_MAX,
+      googleVerifier:
+        deps.googleVerifier ??
+        (env.GOOGLE_CLIENT_ID
+          ? createGoogleVerifier({ clientId: env.GOOGLE_CLIENT_ID })
+          : undefined),
+    }),
   );
   api.use('/users', createUsersRouter());
   if (env.NODE_ENV === 'test') {
