@@ -90,6 +90,7 @@ Cada módulo indica qué deja funcionando y qué tests suma. Los números de CU 
 - CRUD completo con archivado vs borrado físico (CU-05, CU-06, CU-07), protección IDOR.
 - Pantalla de categorías con pestañas Gastos/Ingresos, selector de ícono y color.
 - *E2E:* #2 y el chequeo de categorías sembradas de #1.
+- *Decisiones de implementación:* la tabla `transactions` (spec §2.2 completa) se crea en M5 para que el borrado decida entre eliminar y archivar. `DELETE /expenses/categories/:id` responde `200 { data: { id, result: 'deleted' | 'archived' } }`. Una categoría archivada responde 404 a edición y borrado. Catálogo: 40 íconos de Lucide en `shared/src/categories.ts`; paleta sugerida de 12 colores, aunque la API acepta cualquier `#RRGGBB` (se guarda en minúsculas).
 
 ### M6 — Movimientos en moneda base
 - Tabla `transactions` + migración; CRUD con filtros `month`, `type`, `categoryId`.
