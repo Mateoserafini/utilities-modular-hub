@@ -41,4 +41,12 @@ describe('rate limiting de auth', () => {
     await request(app).get('/api/v1/health');
     expect((await request(app).get('/api/v1/health')).status).toBe(200);
   });
+
+  it('refresh tolera 10 veces más pedidos que login (se llama en cada carga de página)', async () => {
+    const app = createApp({ authRateLimitMax: 2 });
+    for (let i = 0; i < 20; i++) {
+      expect((await request(app).post('/api/v1/auth/refresh')).status).toBe(401);
+    }
+    expect((await request(app).post('/api/v1/auth/refresh')).status).toBe(429);
+  });
 });
