@@ -9,6 +9,7 @@ import { createAuthRouter } from './modules/auth/auth.routes';
 import { createGoogleVerifier, type GoogleVerifier } from './modules/auth/google-verifier';
 import { createCloudinaryUploader, type AvatarUploader } from './modules/users/avatar-uploader';
 import { createUsersRouter } from './modules/users/users.routes';
+import { createExpensesRouter } from './modules/expenses/expenses.routes';
 import { errorHandler } from './shared/middleware/error-handler';
 import { notFound } from './shared/middleware/not-found';
 
@@ -52,6 +53,7 @@ export function createApp(deps: AppDeps = {}): Express {
         (env.CLOUDINARY_URL ? createCloudinaryUploader(env.CLOUDINARY_URL) : undefined),
     }),
   );
+  api.use('/expenses', createExpensesRouter());
   if (env.NODE_ENV === 'test') {
     api.post('/__echo', (req, res) => {
       res.json({ data: req.body });

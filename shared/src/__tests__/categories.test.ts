@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { CATEGORY_ICONS, createCategoryInputSchema, updateCategoryInputSchema } from '../index';
+
+const valid = { name: 'Mascotas', type: 'expense', icon: 'paw-print', color: '#AA33cc' };
+
+describe('CATEGORY_ICONS', () => {
+  it('incluye todos los íconos de las categorías sembradas', () => {
+    for (const icon of ['home', 'receipt', 'zap', 'flame', 'utensils', 'car', 'headphones', 'tag', 'briefcase', 'laptop', 'wallet']) {
+      expect(CATEGORY_ICONS).toContain(icon);
+    }
+  });
+});
+
+describe('createCategoryInputSchema', () => {
+  it('normaliza el color a minúsculas y recorta el nombre', () => {
+    expect(createCategoryInputSchema.parse({ ...valid, name: '  Mascotas ' })).toEqual({
+      ...valid,
+      color: '#aa33cc',
+    });
+  });
+
+  it('acepta descripción nula u omitida', () => {
+    expect(createCategoryInputSchema.safeParse({ ...valid, description: null }).success).toBe(true);
+    expect(createCategoryInputSchema.safeParse(valid).success).toBe(true);
+  });
+
+  it('una descripción vacía se guarda como null', () => {
+    expect(createCategoryInputSchema.parse({ ...valid, description: '  ' }).description).toBeNull();
+  });
+
+  it('rechaza un ícono fuera del catálogo', () => {
+    expect(createCategoryInputSchema.safeParse({ ...valid, icon: 'skull' }).success).toBe(false);
+  });
+
+  it('rechaza un color que no es #RRGGBB', () => {
+    for (const color of ['#abc', 'red', '#12345g', 'aa33cc']) {
+      expect(createCategoryInputSchema.safeParse({ ...valid, color }).success).toBe(false);
+    }
+  });
+
+  it('rechaza un tipo desconocido', () => {
+    expect(createCategoryInputSchema.safeParse({ ...valid, type: 'saving' }).success).toBe(false);
+  });
+
+  it('rechaza nombres de más de 60 caracteres', () => {
+    expect(createCategoryInputSchema.safeParse({ ...valid, name: 'x'.repeat(61) }).success).toBe(false);
+  });
+});
+
+describe('updateCategoryInputSchema', () => {
+  it('no permite cambiar el tipo', () => {
+    expect(updateCategoryInputSchema.parse({ name: 'X', type: 'income' })).toEqual({ name: 'X' });
+  });
+
+  it('rechaza un body vacío', () => {
+    expect(updateCategoryInputSchema.safeParse({}).success).toBe(false);
+  });
+});
