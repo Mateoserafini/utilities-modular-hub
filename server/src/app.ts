@@ -7,6 +7,7 @@ import { pingDb as realPingDb } from './config/db';
 import { createHealthRouter } from './modules/health/health.routes';
 import { createAuthRouter } from './modules/auth/auth.routes';
 import { createGoogleVerifier, type GoogleVerifier } from './modules/auth/google-verifier';
+import { createCloudinaryUploader, type AvatarUploader } from './modules/users/avatar-uploader';
 import { createUsersRouter } from './modules/users/users.routes';
 import { errorHandler } from './shared/middleware/error-handler';
 import { notFound } from './shared/middleware/not-found';
@@ -15,6 +16,7 @@ export interface AppDeps {
   pingDb?: () => Promise<boolean>;
   authRateLimitMax?: number;
   googleVerifier?: GoogleVerifier;
+  avatarUploader?: AvatarUploader;
 }
 
 export function createApp(deps: AppDeps = {}): Express {
@@ -42,7 +44,14 @@ export function createApp(deps: AppDeps = {}): Express {
           : undefined),
     }),
   );
-  api.use('/users', createUsersRouter());
+  api.use(
+    '/users',
+    createUsersRouter({
+      avatarUploader:
+        deps.avatarUploader ??
+        (env.CLOUDINARY_URL ? createCloudinaryUploader(env.CLOUDINARY_URL) : undefined),
+    }),
+  );
   if (env.NODE_ENV === 'test') {
     api.post('/__echo', (req, res) => {
       res.json({ data: req.body });

@@ -20,6 +20,12 @@ describe('parseEnv', () => {
     expect(() => parseEnv({ ...valid, DATABASE_URL: undefined })).toThrow(/DATABASE_URL/);
   });
 
+  it('las integraciones opcionales vacías cuentan como no configuradas', () => {
+    const env = parseEnv({ ...valid, GOOGLE_CLIENT_ID: '', CLOUDINARY_URL: '' });
+    expect(env.GOOGLE_CLIENT_ID).toBeUndefined();
+    expect(env.CLOUDINARY_URL).toBeUndefined();
+  });
+
   it('falla si un secreto JWT es corto', () => {
     expect(() => parseEnv({ ...valid, JWT_ACCESS_SECRET: 'corto' })).toThrow(/JWT_ACCESS_SECRET/);
   });

@@ -1,6 +1,14 @@
 import type { Request, Response } from 'express';
 import type { MeResponse, ModuleKey } from '@hub/shared';
+import {
+  AppError,
+  ServiceUnavailableError,
+  UpstreamError,
+  ValidationError,
+} from '../../shared/errors/app-error';
 import { getUserId } from '../../shared/middleware/auth-jwt';
+import { sniffImage } from '../../shared/utils/image-sniff';
+import type { AvatarUploader } from './avatar-uploader';
 import * as service from './users.service';
 
 function send(res: Response, data: MeResponse['data']): void {
@@ -19,4 +27,24 @@ export async function updateMe(req: Request, res: Response): Promise<void> {
 export async function toggleModule(req: Request, res: Response): Promise<void> {
   const key = req.params.moduleKey as ModuleKey;
   send(res, await service.setModuleEnabled(getUserId(req), key, req.body.enabled));
+}
+
+export function uploadAvatar(uploader: AvatarUploader | undefined) {
+  return async (req: Request, res: Response): Promise<void> => {
+    if (!uploader) throw new ServiceUnavailableError('La subida de fotos no está configurada.');
+    const userId = getUserId(req);
+    const file = req.file;
+    if (!file) throw new ValidationError([], 'Elegí una imagen.');
+    const mimeType = sniffImage(file.buffer);
+    if (!mimeType) throw new ValidationError([], 'La foto debe ser PNG, JPEG o WebP.');
+    let avatarUrl: string;
+    try {
+      avatarUrl = await uploader({ userId, buffer: file.buffer, mimeType });
+    } catch (err) {
+      if (err instanceof AppError) throw err;
+      console.error('Error subiendo avatar:', err);
+      throw new UpstreamError('No se pudo subir la foto. Probá de nuevo.');
+    }
+    send(res, await service.setAvatar(userId, avatarUrl));
+  };
 }

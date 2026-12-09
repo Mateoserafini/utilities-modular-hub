@@ -36,3 +36,9 @@ export async function setModuleEnabled(
   await repo.setModule(db, userId, key, enabled);
   return buildMe(db, userId);
 }
+
+export async function setAvatar(userId: string, avatarUrl: string): Promise<Me> {
+  const db = getDb();
+  if (!(await repo.setAvatarUrl(db, userId, avatarUrl))) throw new UnauthorizedError();
+  return buildMe(db, userId);
+}

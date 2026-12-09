@@ -34,6 +34,12 @@ export class ServiceUnavailableError extends AppError {
   }
 }
 
+export class UpstreamError extends AppError {
+  constructor(message: string) {
+    super(502, 'UPSTREAM_ERROR', message);
+  }
+}
+
 export class ValidationError extends AppError {
   constructor(details: unknown[], message = 'Datos inválidos.') {
     super(400, 'VALIDATION_ERROR', message, details);

@@ -17,6 +17,15 @@ export async function updateUser(db: Executor, userId: string, changes: UpdateMe
   return row;
 }
 
+export async function setAvatarUrl(db: Executor, userId: string, avatarUrl: string) {
+  const [row] = await db
+    .update(users)
+    .set({ avatarUrl, updatedAt: new Date() })
+    .where(eq(users.id, userId))
+    .returning({ id: users.id });
+  return row;
+}
+
 export async function listModules(db: Executor, userId: string) {
   return db
     .select({ key: userModules.moduleKey, enabled: userModules.enabled })

@@ -12,6 +12,9 @@ const originsSchema = z
   )
   .pipe(z.array(z.url()).min(1));
 
+const optional = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => (value === '' ? undefined : value), schema.optional());
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(3000),
@@ -20,11 +23,8 @@ const envSchema = z.object({
   JWT_ACCESS_SECRET: z.string().min(32),
   JWT_REFRESH_SECRET: z.string().min(32),
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
-  GOOGLE_CLIENT_ID: z.string().min(1).optional(),
-  CLOUDINARY_URL: z
-    .string()
-    .regex(/^cloudinary:\/\/.+:.+@.+$/)
-    .optional(),
+  GOOGLE_CLIENT_ID: optional(z.string().min(1)),
+  CLOUDINARY_URL: optional(z.string().regex(/^cloudinary:\/\/.+:.+@.+$/)),
 });
 
 export type Env = z.infer<typeof envSchema>;
