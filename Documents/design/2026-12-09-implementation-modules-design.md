@@ -101,6 +101,8 @@ Cada módulo indica qué deja funcionando y qué tests suma. Los números de CU 
 - Tabla `exchange_rates_cache`; cliente DolarApi validado con Zod; TTL, fallback, tasa manual.
 - `GET /exchange-rates`; snapshot al crear/editar movimientos; equivalente en vivo en el composer.
 - *Tests:* `exchange-rates` §6.1 completo (CU-08 alternativos).
+- *Cambio de requerimiento documentado:* M6 rechazaba (400) cualquier moneda distinta de la base como restricción temporal. M7 la levanta, así que el test de M6 "moneda distinta de la base → 400 hasta habilitar multimoneda" (`server/src/modules/expenses/__tests__/transactions.test.ts`) se reemplaza por "moneda no soportada → 400"; el comportamiento multimoneda se cubre en `transactions-fx.test.ts`.
+- *Decisiones de implementación:* cotización automática solo USD→ARS (dólar tarjeta, valor `venta` de DolarApi), TTL 60 min. Fuente del snapshot: `same_currency`, `manual`, `dolarapi:tarjeta` o `dolarapi:tarjeta:stale` (API caída, se usó la cache vencida). Sin cache ni API → 503 `RATE_UNAVAILABLE` y la UI pide tasa manual. Cualquier otro par (ej. EUR→ARS, ARS→USD) exige tasa manual. Limitación conocida: con `exchange_rate NUMERIC(14,4)` una tasa como ARS→USD (≈0,0007) pierde precisión; queda para revisar con el usuario.
 
 ### M8 — Balance, dashboard por categorías y reporte mensual
 - `GET /expenses/reports/monthly` (SUM en SQL, porcentajes) y vista de reporte con selector de mes (default: mes actual en `users.timezone`).
