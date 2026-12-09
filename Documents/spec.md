@@ -1,7 +1,7 @@
 # Especificación Técnica y Casos de Uso (`spec.md`) — Utilities Modular Hub v1
 
 > **Estado:** Aprobado para implementación (Fase 0)  
-> **Documentos relacionados:** [intent.md](./intent.md) · [CLAUDE.md](../CLAUDE.md) · [DESIGN.md](../DESIGN.md)
+> **Documentos relacionados:** [intent.md](./intent.md) · [CLAUDE.md](../CLAUDE.md)
 
 ---
 
@@ -203,6 +203,11 @@ Reglas transversales del esquema:
   }
   ```
 - Autenticación: Header `Authorization: Bearer <access_token>`. Todos los endpoints privados extraen `userId` únicamente del JWT verificado (nunca del body/query).
+- **Hardening y seguridad HTTP (obligatorio en `server/`):**
+  - **Contraseñas:** hasheadas con **`bcryptjs`** (implementación JS pura, sin binarios nativos, apta para Vercel Serverless) con cost >= 12; `password_hash` nunca se serializa en respuestas ni logs.
+  - **CORS estricto:** allowlist explícita mediante `CORS_ALLOWED_ORIGINS` (en desarrollo solo el origen/puerto específico del cliente, ej. `http://localhost:5173`; en producción solo el dominio exacto de Vercel). Se rechazan orígenes fuera de la lista.
+  - **Validación estricta de payloads:** todos los `body`, `query` y `params` pasan por esquemas **Zod** que descartan propiedades desconocidas, junto con límite de tamaño en `express.json({ limit: '100kb' })`.
+  - **Protección adicional:** `helmet` para headers de seguridad HTTP y rate limiting en rutas de autenticación (`/auth/login`, `/auth/register`, `/auth/refresh`).
 
 ### Endpoints
 
@@ -256,7 +261,7 @@ Reglas transversales del esquema:
 - **Flujo principal:**
   1. El usuario ingresa nombre, email y contraseña (mínimo 8 caracteres). El cliente envía también la `timezone` detectada por el navegador (`Intl.DateTimeFormat().resolvedOptions().timeZone`).
   2. El backend valida los datos con Zod y verifica que el email no exista.
-  3. Hashea la contraseña (`bcrypt`/`argon2`) e inicia una **transacción DB**:
+  3. Hashea la contraseña con `bcryptjs` e inicia una **transacción DB**:
      - Crea el registro en `users` (`email_verified = false`, `base_currency = 'ARS'`).
      - Inserta `user_modules` (`expenses = true`, `habits = true`).
      - Siembra las categorías iniciales atómicas en `expense_categories` (gastos e ingresos) asignadas a ese `user_id`.
@@ -367,11 +372,9 @@ Reglas transversales del esquema:
 
 ## 5. Lineamientos UX / UI Aprobados para v1
 
-- **Referencia visual oficial:** [DESIGN.md](../DESIGN.md) (modo **Operate** de `impeccable` + micro-interacciones de `emil-design-eng`, implementado con **Tailwind CSS** + variables semánticas).
-- **Navegación unificada Desktop + Mobile:**
-  - Desktop (`> 860px`): Sidebar fijo en capa neutra secundaria.
-  - Mobile (`<= 860px`): Sidebar Off-Canvas lateral izquierdo con curva `--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1)`, backdrop suave y cierre por toque afuera o tecla `Escape`.
-- **Consistencia visual:** Íconos 100% SVG del mismo peso de trazo (cero emojis como íconos de UI), soporte Claro/Oscuro, `tabular-nums` en montos/fechas/rachas, feedback táctil `:active { transform: scale(0.97) }`, carga rápida inline en lugar de modales innecesarios.
+- **Navegación unificada Desktop + Mobile:** sidebar fijo en Desktop y sidebar off-canvas en Mobile (cierre por toque afuera o tecla `Escape`).
+- **Tema:** soporte Claro/Oscuro (`users.theme`).
+- **Carga rápida:** registrar movimientos y hábitos en 1–2 toques, inline en lugar de modales innecesarios.
 - **PWA:** Manifest + meta tags iOS/Android para instalación en pantalla de inicio.
 
 ---

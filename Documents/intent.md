@@ -29,7 +29,7 @@ Construir una aplicación web (con proyección a app mobile nativa) que funcione
 
 | Capa | Tecnología | Notas |
 | :--- | :--- | :--- |
-| **Frontend** | React + TypeScript + Tailwind CSS | Responsive (mobile-first) con soporte **PWA** (instalable en iOS y Android) y tokens definidos en `DESIGN.md`. |
+| **Frontend** | React + TypeScript + Tailwind CSS | Responsive (mobile-first) con soporte **PWA** (instalable en iOS y Android). |
 | **Backend** | Node.js + TypeScript + Express | API REST modular, ejecutada en modo **stateless** en Vercel Serverless (sin estado en memoria ni cron jobs internos). |
 | **Base de Datos** | PostgreSQL en **Neon** | Relacional, aislamiento estricto por `user_id`, conexión mediante **pooler / driver serverless de Neon** y precisión exacta (`NUMERIC` / centavos) para montos de dinero. |
 | **Media / Archivos** | **Cloudinary** | Fotos de perfil y futuras imágenes. |
@@ -94,9 +94,9 @@ Estos elementos **no** forman parte de la v1, pero la arquitectura debe tenerlos
 ## 6. Lineamientos Iniciales de UX (Desktop + Mobile PWA)
 
 - **Mobile-first real:** Cargar un gasto o marcar un hábito desde el teléfono debe tomar **menos de 5–10 segundos** (1 o 2 toques).
-- **Navegación adaptativa:**
-  - **Desktop:** Barra lateral (sidebar) con acceso al Hub y a los módulos activos del usuario.
-  - **Mobile / PWA:** Barra de navegación inferior (bottom navigation) con los accesos principales y un botón de acción rápida para registrar movimientos o hábitos sin fricción.
+- **Navegación unificada con sidebar:**
+  - **Desktop:** Barra lateral (sidebar) fija con acceso al Hub y a los módulos activos del usuario.
+  - **Mobile / PWA:** El mismo sidebar como panel lateral off-canvas (se abre desde un botón y se cierra al tocar afuera o con `Escape`), junto con un botón de acción rápida para registrar movimientos o hábitos sin fricción.
 - **Identidad visual personalizable pero consistente:** Los colores e íconos que el usuario elige para sus categorías y hábitos dan personalidad, sobre una interfaz limpia, moderna y legible en ambos tamaños de pantalla.
 
 ---
