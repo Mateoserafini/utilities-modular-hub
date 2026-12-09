@@ -1,0 +1,80 @@
+import { z } from 'zod';
+import { TRANSACTION_TYPES, categorySchema } from './categories';
+import { isoDateSchema, monthSchema } from './dates';
+import { normalizeAmount } from './money';
+
+export const amountSchema = z.string().transform((value, ctx) => {
+  const normalized = normalizeAmount(value);
+  if (!normalized) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'El monto debe ser mayor a cero, con hasta 2 decimales.',
+    });
+    return z.NEVER;
+  }
+  return normalized;
+});
+
+const descriptionSchema = z
+  .string()
+  .trim()
+  .max(160, 'Máximo 160 caracteres.')
+  .nullable()
+  .transform((value) => (value ? value : null));
+
+const currencySchema = z.string().regex(/^[A-Z]{3}$/, 'Moneda inválida.');
+
+export const createTransactionInputSchema = z.object({
+  type: z.enum(TRANSACTION_TYPES, { message: 'Tipo inválido.' }),
+  amount: amountSchema,
+  currency: currencySchema.optional(),
+  categoryId: z.uuid({ message: 'Elegí una categoría.' }),
+  description: descriptionSchema.default(null),
+  occurredAt: isoDateSchema.optional(),
+  isRecurring: z.boolean().default(false),
+});
+export type CreateTransactionInput = z.input<typeof createTransactionInputSchema>;
+
+export const updateTransactionInputSchema = z
+  .object({
+    type: z.enum(TRANSACTION_TYPES),
+    amount: amountSchema,
+    currency: currencySchema,
+    categoryId: z.uuid({ message: 'Elegí una categoría.' }),
+    description: descriptionSchema,
+    occurredAt: isoDateSchema,
+    isRecurring: z.boolean(),
+  })
+  .partial()
+  .refine((value) => Object.keys(value).length > 0, { message: 'No hay cambios para guardar.' });
+export type UpdateTransactionInput = z.input<typeof updateTransactionInputSchema>;
+
+export const transactionListQuerySchema = z.object({
+  month: monthSchema.optional(),
+  type: z.enum(TRANSACTION_TYPES).optional(),
+  categoryId: z.uuid().optional(),
+});
+
+export const transactionSchema = z.object({
+  id: z.uuid(),
+  type: z.enum(TRANSACTION_TYPES),
+  category: categorySchema.pick({ id: true, name: true, icon: true, color: true }).extend({
+    archived: z.boolean(),
+  }),
+  description: z.string().nullable(),
+  amount: z.string(),
+  currency: z.string(),
+  baseCurrency: z.string(),
+  exchangeRate: z.string(),
+  exchangeRateSource: z.string().nullable(),
+  baseAmount: z.string(),
+  isRecurring: z.boolean(),
+  occurredAt: z.string(),
+});
+export type Transaction = z.infer<typeof transactionSchema>;
+
+export const transactionResponseSchema = z.object({ data: transactionSchema });
+export const transactionListResponseSchema = z.object({
+  data: z.array(transactionSchema),
+  meta: z.object({ month: z.string() }),
+});

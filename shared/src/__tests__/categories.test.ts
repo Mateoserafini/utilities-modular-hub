@@ -5,7 +5,19 @@ const valid = { name: 'Mascotas', type: 'expense', icon: 'paw-print', color: '#A
 
 describe('CATEGORY_ICONS', () => {
   it('incluye todos los íconos de las categorías sembradas', () => {
-    for (const icon of ['home', 'receipt', 'zap', 'flame', 'utensils', 'car', 'headphones', 'tag', 'briefcase', 'laptop', 'wallet']) {
+    for (const icon of [
+      'home',
+      'receipt',
+      'zap',
+      'flame',
+      'utensils',
+      'car',
+      'headphones',
+      'tag',
+      'briefcase',
+      'laptop',
+      'wallet',
+    ]) {
       expect(CATEGORY_ICONS).toContain(icon);
     }
   });
@@ -43,7 +55,9 @@ describe('createCategoryInputSchema', () => {
   });
 
   it('rechaza nombres de más de 60 caracteres', () => {
-    expect(createCategoryInputSchema.safeParse({ ...valid, name: 'x'.repeat(61) }).success).toBe(false);
+    expect(createCategoryInputSchema.safeParse({ ...valid, name: 'x'.repeat(61) }).success).toBe(
+      false,
+    );
   });
 });
 

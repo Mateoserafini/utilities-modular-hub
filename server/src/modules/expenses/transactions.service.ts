@@ -1,0 +1,160 @@
+import {
+  createTransactionInputSchema,
+  monthBounds,
+  todayInTimeZone,
+  transactionListQuerySchema,
+  updateTransactionInputSchema,
+  type Transaction,
+  type TransactionType,
+} from '@hub/shared';
+import type { z } from 'zod';
+import { getDb, type Executor } from '../../config/db';
+import { NotFoundError, UnauthorizedError, ValidationError } from '../../shared/errors/app-error';
+import { findUser } from '../users/users.repository';
+import * as categories from './categories.repository';
+import * as repo from './transactions.repository';
+
+type CreateInput = z.output<typeof createTransactionInputSchema>;
+type UpdateInput = z.output<typeof updateTransactionInputSchema>;
+type ListQuery = z.output<typeof transactionListQuerySchema>;
+export type Clock = () => Date;
+
+const NOT_FOUND = 'Movimiento no encontrado.';
+
+function toTransaction(row: NonNullable<Awaited<ReturnType<typeof repo.findOne>>>): Transaction {
+  const { tx, category } = row;
+  return {
+    id: tx.id,
+    type: tx.type as TransactionType,
+    category: {
+      id: category.id,
+      name: category.name,
+      icon: category.icon as Transaction['category']['icon'],
+      color: category.color,
+      archived: category.archivedAt !== null,
+    },
+    description: tx.description,
+    amount: tx.amount,
+    currency: tx.currency,
+    baseCurrency: tx.baseCurrency,
+    exchangeRate: tx.exchangeRate,
+    exchangeRateSource: tx.exchangeRateSource,
+    baseAmount: tx.baseAmount,
+    isRecurring: tx.isRecurring,
+    occurredAt: tx.occurredAt,
+  };
+}
+
+async function requireUser(db: Executor, userId: string) {
+  const user = await findUser(db, userId);
+  if (!user) throw new UnauthorizedError();
+  return user;
+}
+
+async function requireCategory(
+  db: Executor,
+  userId: string,
+  categoryId: string,
+  type: TransactionType,
+) {
+  const category = await categories.findActive(db, userId, categoryId);
+  if (!category) throw new NotFoundError('Categoría no encontrada.');
+  if (category.type !== type) {
+    throw new ValidationError(
+      [],
+      `La categoría no corresponde a un ${type === 'expense' ? 'gasto' : 'ingreso'}.`,
+    );
+  }
+}
+
+// M6: solo moneda base. M7 habilita otras monedas con cotización y snapshot.
+function requireBaseCurrency(currency: string, baseCurrency: string): void {
+  if (currency !== baseCurrency) {
+    throw new ValidationError([], `Por ahora solo podés cargar movimientos en ${baseCurrency}.`);
+  }
+}
+
+async function load(db: Executor, userId: string, id: string): Promise<Transaction> {
+  const row = await repo.findOne(db, userId, id);
+  if (!row) throw new NotFoundError(NOT_FOUND);
+  return toTransaction(row);
+}
+
+export async function createTransaction(
+  userId: string,
+  input: CreateInput,
+  now: Clock,
+): Promise<Transaction> {
+  const db = getDb();
+  const user = await requireUser(db, userId);
+  const currency = input.currency ?? user.baseCurrency;
+  requireBaseCurrency(currency, user.baseCurrency);
+  await requireCategory(db, userId, input.categoryId, input.type);
+
+  const id = await repo.insert(db, userId, {
+    type: input.type,
+    categoryId: input.categoryId,
+    description: input.description,
+    amount: input.amount,
+    currency,
+    baseCurrency: user.baseCurrency,
+    exchangeRate: '1.0000',
+    exchangeRateSource: 'same_currency',
+    isRecurring: input.isRecurring,
+    occurredAt: input.occurredAt ?? todayInTimeZone(user.timezone, now()),
+  });
+  return load(db, userId, id);
+}
+
+export async function listTransactions(
+  userId: string,
+  query: ListQuery,
+  now: Clock,
+): Promise<{ data: Transaction[]; meta: { month: string } }> {
+  const db = getDb();
+  const user = await requireUser(db, userId);
+  const month = query.month ?? todayInTimeZone(user.timezone, now()).slice(0, 7);
+  const rows = await repo.list(db, userId, {
+    ...monthBounds(month),
+    type: query.type,
+    categoryId: query.categoryId,
+  });
+  return { data: rows.map(toTransaction), meta: { month } };
+}
+
+export async function updateTransaction(
+  userId: string,
+  id: string,
+  input: UpdateInput,
+): Promise<Transaction> {
+  const db = getDb();
+  const current = await repo.findOne(db, userId, id);
+  if (!current) throw new NotFoundError(NOT_FOUND);
+  const { tx } = current;
+
+  const type = input.type ?? (tx.type as TransactionType);
+  const categoryId = input.categoryId ?? tx.categoryId;
+  if (input.type !== undefined || input.categoryId !== undefined) {
+    await requireCategory(db, userId, categoryId, type);
+  }
+  const currency = input.currency ?? tx.currency;
+  requireBaseCurrency(currency, tx.baseCurrency);
+
+  await repo.update(db, userId, id, {
+    type,
+    categoryId,
+    description: input.description !== undefined ? input.description : tx.description,
+    amount: input.amount ?? tx.amount,
+    currency,
+    baseCurrency: tx.baseCurrency,
+    exchangeRate: tx.exchangeRate,
+    exchangeRateSource: tx.exchangeRateSource,
+    isRecurring: input.isRecurring ?? tx.isRecurring,
+    occurredAt: input.occurredAt ?? tx.occurredAt,
+  });
+  return load(db, userId, id);
+}
+
+export async function deleteTransaction(userId: string, id: string): Promise<void> {
+  if (!(await repo.remove(getDb(), userId, id))) throw new NotFoundError(NOT_FOUND);
+}

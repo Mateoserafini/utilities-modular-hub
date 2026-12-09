@@ -18,6 +18,8 @@ export interface AppDeps {
   authRateLimitMax?: number;
   googleVerifier?: GoogleVerifier;
   avatarUploader?: AvatarUploader;
+  /** Reloj inyectable para calcular "hoy" en tests. */
+  now?: () => Date;
 }
 
 export function createApp(deps: AppDeps = {}): Express {
@@ -53,7 +55,7 @@ export function createApp(deps: AppDeps = {}): Express {
         (env.CLOUDINARY_URL ? createCloudinaryUploader(env.CLOUDINARY_URL) : undefined),
     }),
   );
-  api.use('/expenses', createExpensesRouter());
+  api.use('/expenses', createExpensesRouter({ now: deps.now ?? (() => new Date()) }));
   if (env.NODE_ENV === 'test') {
     api.post('/__echo', (req, res) => {
       res.json({ data: req.body });
