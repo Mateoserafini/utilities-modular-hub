@@ -68,7 +68,7 @@ export const createHabitInputSchema = z
     icon: fields.icon.default('check-circle'),
     color: colorSchema.default('#0f766e'),
     frequencyType: fields.frequencyType.default('daily'),
-    targetDays: targetDaysSchema.optional(),
+    targetDays: targetDaysSchema.nullable().optional(),
   })
   .superRefine(checkFrequency)
   .transform((value) => ({

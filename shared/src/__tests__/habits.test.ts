@@ -68,3 +68,9 @@ describe('habitToggleInputSchema', () => {
     expect(habitToggleInputSchema.safeParse({ date: '2026-02-30' }).success).toBe(false);
   });
 });
+
+describe('createHabitInputSchema con targetDays null', () => {
+  it('acepta null en hábitos diarios (lo que envía el client)', () => {
+    expect(createHabitInputSchema.parse({ name: 'Leer', targetDays: null }).targetDays).toBeNull();
+  });
+});
