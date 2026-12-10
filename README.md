@@ -94,7 +94,7 @@ utilities-modular-hub/
 ├── api/                 Puerta de entrada para Vercel (1 archivo)
 ├── docker/              Script que crea la base de tests (1 archivo)
 ├── scripts/             Utilidades sueltas (genera los íconos de la PWA)
-├── Documents/           intent, spec, diseño, planes y registro de sesiones
+├── Documents/           intent, spec, diseño, planes, sesiones y tareas (índice en Documents/README.md)
 ├── docker-compose.yml   Postgres local en Docker
 ├── package.json         Scripts de todo el repo (dev, test, gate…)
 ├── pnpm-workspace.yaml  Declara que client, server y shared son un solo monorepo
@@ -113,14 +113,15 @@ utilities-modular-hub/
 - **`scripts/`**: herramientas que se corren a mano, como `render-icons.mjs`, que genera los PNG de la PWA desde `client/public/icon.svg`.
 - **`docker/` + `docker-compose.yml`**: base de datos local sin instalar nada más que Docker, y una base separada para tests que se puede borrar sin miedo.
 - **Archivos de configuración en la raíz** (`package.json`, `pnpm-workspace.yaml`, `tsconfig.base.json`, `eslint.config.js`): son del monorepo entero. Con ellos un solo `pnpm install` instala todo y un solo `pnpm gate` verifica todo.
-- **Carpetas que aparecen pero no se suben a git**: `node_modules/` (dependencias), `.hallmark/` (capturas y registros de la auditoría de diseño), `playwright-report/` y `test-results/` (resultados de tests), `.superpowers/` (archivos de trabajo del asistente), `.env` (tus secretos). Están en `.gitignore`.
+- **Tres carpetas parecidas, tres cosas distintas**: `shared/` en la raíz es el paquete `@hub/shared` que usan client y server. Adentro de cada app, la base técnica propia se llama `core/` (`server/src/core/`, `client/src/core/`) para no confundirla con ese paquete.
+- **Carpetas que aparecen pero no se suben a git**: `node_modules/` (dependencias), `.hallmark/` (capturas y registros de la auditoría de diseño), `playwright-report/` y `test-results/` (resultados de tests), `.superpowers/`, `.atl/` y `.claude/` (archivos de trabajo de los asistentes), `.env` (tus secretos). Están en `.gitignore`.
 
 ### Adentro de `server/src/`
 
 ```text
 config/        env.ts (variables validadas con Zod), db.ts (conexión a Postgres)
 db/schema/     tablas (Drizzle)        db/migrations/  SQL generado y versionado
-shared/        errores, middlewares (auth JWT, validación, rate limit, errores)
+core/          errores, middlewares (auth JWT, validación, rate limit, orígenes, errores)
 modules/       un módulo por dominio, cada uno con routes, service, repository y __tests__
   auth/            registro, login, Google, refresh y logout
   users/           perfil, preferencias, módulos activos, avatar
@@ -136,7 +137,7 @@ main.ts        la levanta en el puerto 3000 en local
 ```text
 app/        router, sesión (AuthProvider), shell con sidebar, tema
 features/   una carpeta por pantalla: auth, hub, expenses, habits, modules, profile
-shared/     cliente HTTP (con refresh automático), componentes, utilidades de formato
+core/       cliente HTTP (con refresh automático), componentes, utilidades de formato
 test/       helpers de tests
 ```
 

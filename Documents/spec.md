@@ -21,7 +21,7 @@
 server/
   src/
     config/                 # env (validado con Zod), db (Neon), cloudinary
-    shared/
+    core/                   # base técnica del server (no confundir con el paquete shared/)
       errors/               # AppError, NotFoundError, UnauthorizedError, ConflictError
       middleware/           # authJwt, validateZod, errorHandler
       utils/                # fechas/timezone, formato monetario
@@ -39,7 +39,7 @@ server/
 client/
   src/
     app/                    # router, providers (Auth, Theme), layout Shell (Sidebar Desktop/Mobile)
-    shared/
+    core/                   # base técnica del client (no confundir con el paquete shared/)
       api/                  # cliente HTTP con refresh token automático
       components/           # botones, inputs, switches, íconos SVG (catálogo consistente)
       utils/                # formatters (ARS/USD, fechas), hooks
