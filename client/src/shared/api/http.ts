@@ -43,7 +43,12 @@ const NO_REFRESH_PATHS = [
   '/api/v1/auth/refresh',
 ];
 
-async function send(path: string, method: string, body: unknown): Promise<Response> {
+async function send(
+  path: string,
+  method: string,
+  body: unknown,
+  keepalive = false,
+): Promise<Response> {
   const headers = new Headers();
   if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
   const isForm = body instanceof FormData;
@@ -54,6 +59,7 @@ async function send(path: string, method: string, body: unknown): Promise<Respon
       method,
       headers,
       credentials: 'same-origin',
+      ...(keepalive ? { keepalive: true } : {}),
       ...(body !== undefined ? { body: isForm ? body : JSON.stringify(body) } : {}),
     });
   } catch {
@@ -76,7 +82,9 @@ let refreshing: Promise<AuthResponse['data'] | null> | null = null;
 export function refreshSession(): Promise<AuthResponse['data'] | null> {
   refreshing ??= (async () => {
     try {
-      const res = await send('/api/v1/auth/refresh', 'POST', undefined);
+      // keepalive: si el usuario navega mientras el refresh está en vuelo, el navegador no
+      // lo aborta y guarda la cookie rotada; si no, el token viejo ya quedó revocado.
+      const res = await send('/api/v1/auth/refresh', 'POST', undefined, true);
       if (!res.ok) return null;
       const parsed = authResponseSchema.safeParse(await res.json());
       if (!parsed.success) return null;

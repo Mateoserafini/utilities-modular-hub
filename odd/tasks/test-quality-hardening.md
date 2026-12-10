@@ -15,6 +15,9 @@ Constraint (CLAUDE.md): tests are never relaxed or skipped to make them pass; pr
 
 - S3: Possible bug found by the T2 audit: a USD movement whose converted `base_amount` exceeds `NUMERIC(14,2)` (for example amount `999999999999.99` × ~2037) probably returns 500. User decision: "Rechazar con 400 (recomendado)" — validate base_amount before saving and return 400 `VALIDATION_ERROR` with a clear message, with no migration. Applies to create and edit (manual or automatic rate).
 
+- S4: Logout bug (T5 finding). User decision: "Sí, aplicala" — ignore the server's logout error and clear the local session anyway, with no unhandled rejection.
+- S5: Aborted-refresh bug (T5 finding). User decision: "C. Ventana de gracia + keepalive" — (a) server: reusing a refresh token that was rotated less than 30 s ago issues a new session without closing the others, and outside the window reuse still revokes the whole family; logout and the family revocation delete the tokens so they never enter the window; (b) client: the refresh request uses `keepalive: true`. Spec: update the reuse rule.
+
 ## Tasks
 
 - T1 (S1) Fix the five findings: comments, documented proxy dependency, multi-currency tests. Route: inline. Commit: pending.
@@ -22,6 +25,8 @@ Constraint (CLAUDE.md): tests are never relaxed or skipped to make them pass; pr
 - T3 (S2) Audit the client and e2e tests and produce a findings list. Route: gentle-ai-explore. Commit: n/a.
 - T4 (S2, S3) Apply odd/tasks/test-quality-hardening.audit-server.md and fix S3. Route: gentle-ai-worker. Commit: pending.
 - T5 (S2) Apply odd/tasks/test-quality-hardening.audit-client.md. Route: gentle-ai-worker (e2e against database hub_e2e). Commit: pending.
+- T7 (S4) Logout fix + test. Route: inline. Commit: pending.
+- T8 (S5) Refresh grace window + keepalive + spec + tests. Route: inline + gentle-ai-verify (Risk: item 2). Commit: pending.
 - T6 (S1-S2) Full gate (typecheck, lint, unit, e2e Desktop+Mobile) in the /tmp/umh-test hoisted copy. Route: inline. Commit: n/a.
 
 ## Log
@@ -33,4 +38,5 @@ Constraint (CLAUDE.md): tests are never relaxed or skipped to make them pass; pr
 - L6: T4 done (worker): S3 assertBaseAmountFits in transactions.service.ts. RED 4/19 (500 instead of 400), then GREEN. Server 254, shared 75. One test removed (reports "si el usuario cambió de moneda base…", covered by "totaliza aparte…"); the standalone "no ACAO" test was merged into the 403 test.
 - L7: T5 done (worker): strict api-mock (an unmocked request fails the test), client 114, e2e 54, aria-label on the categories list. Suspected production bugs, not fixed: (a) AuthProvider.logout rethrows from finally when the server returns 500, giving an unhandled rejection (SidebarContent.tsx:56, AuthProvider.tsx:67-75); (b) a full navigation while /auth/refresh is in flight aborts the rotated token and logs the user out.
 - L8: T6 gate on the combined copy: tsc shared/server/client/e2e clean, eslint clean, shared 75/75, server 254/254, client 114/114, e2e 54/54 (Desktop + Mobile). RDD assess: risk medium, native unassessable (the untracked .hallmark/ is undeclared), no verifier required. Nothing committed; commits are pending the user's decision.
+- L9: Commits: d8f9b03, 684dd26, 15a1d32, 4b87f55, 2a69e9c (tests, T1-T5), f05b5dc. User: "dale commitea todo esto, luego propon las correxiones de los bugs." Then approved S4 and S5 option C.
 - L2: Context — the report and origin-guard changes from the audit (otherCurrencies, origin guard, EUR comment, spec CU-09) are still uncommitted on develop. The gate was green before this feature: shared 58, server 209, client 81, e2e 39.

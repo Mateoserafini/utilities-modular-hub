@@ -91,9 +91,15 @@ export async function revokeRefreshToken(db: Executor, tokenHash: string): Promi
   return rows.length > 0;
 }
 
-export async function revokeAllRefreshTokens(db: Executor, userId: string): Promise<void> {
-  await db
-    .update(refreshTokens)
-    .set({ revokedAt: new Date() })
-    .where(and(eq(refreshTokens.userId, userId), isNull(refreshTokens.revokedAt)));
+/**
+ * Borra todos los refresh tokens del usuario (reuso detectado). Se borran en vez de marcarse
+ * revocados para que ninguno entre en la ventana de gracia de la rotación.
+ */
+export async function deleteAllRefreshTokens(db: Executor, userId: string): Promise<void> {
+  await db.delete(refreshTokens).where(eq(refreshTokens.userId, userId));
+}
+
+/** Borra un refresh token (logout): un token cerrado nunca entra en la ventana de gracia. */
+export async function deleteRefreshToken(db: Executor, tokenHash: string): Promise<void> {
+  await db.delete(refreshTokens).where(eq(refreshTokens.tokenHash, tokenHash));
 }

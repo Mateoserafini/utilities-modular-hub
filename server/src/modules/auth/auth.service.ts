@@ -54,6 +54,8 @@ export async function registerUser(
 
 const INVALID_CREDENTIALS = 'Email o contraseña incorrectos.';
 const INVALID_SESSION = 'La sesión expiró. Volvé a iniciar sesión.';
+/** Un refresh rotado hace menos de esto se acepta otra vez (respuesta abortada, dos pestañas). */
+const REUSE_GRACE_MS = 30_000;
 
 let dummyHash: Promise<string> | undefined;
 
@@ -89,27 +91,30 @@ export async function refreshSession(token: string | undefined): Promise<Session
   const stored = await repo.findRefreshToken(db, tokenHash);
   if (!stored) throw new UnauthorizedError(INVALID_SESSION);
 
-  if (stored.revokedAt) {
-    // Reuso de un token ya rotado: posible robo. Se cierran todas las sesiones del usuario.
-    await repo.revokeAllRefreshTokens(db, stored.userId);
-    throw new UnauthorizedError(INVALID_SESSION);
-  }
   if (stored.expiresAt.getTime() <= Date.now()) throw new UnauthorizedError(INVALID_SESSION);
 
   const session = await db.transaction(async (tx) => {
-    if (!(await repo.revokeRefreshToken(tx, tokenHash))) return undefined;
+    // Si otro pedido ya lo rotó (navegación que abortó la respuesta, dos pestañas), se acepta
+    // dentro de la ventana de gracia. Fuera de ella es reuso: posible robo.
+    if (!(await repo.revokeRefreshToken(tx, tokenHash))) {
+      const current = await repo.findRefreshToken(tx, tokenHash);
+      if (!current?.revokedAt || Date.now() - current.revokedAt.getTime() >= REUSE_GRACE_MS) {
+        return undefined;
+      }
+    }
     const user = await repo.findUserById(tx, stored.userId);
     return user ? issueSession(tx, user) : undefined;
   });
   if (!session) {
-    await repo.revokeAllRefreshTokens(db, stored.userId);
+    // Reuso fuera de la ventana: se cierran todas las sesiones del usuario.
+    await repo.deleteAllRefreshTokens(db, stored.userId);
     throw new UnauthorizedError(INVALID_SESSION);
   }
   return session;
 }
 
 export async function logoutSession(token: string | undefined): Promise<void> {
-  if (token) await repo.revokeRefreshToken(getDb(), hashToken(token));
+  if (token) await repo.deleteRefreshToken(getDb(), hashToken(token));
 }
 
 const GOOGLE_REJECTED = 'No se pudo iniciar sesión con Google.';

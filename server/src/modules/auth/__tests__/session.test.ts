@@ -1,5 +1,5 @@
 import request from 'supertest';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiErrorSchema, authResponseSchema } from '@hub/shared';
 import { createApp } from '../../../app';
 import { closeDb, getDb } from '../../../config/db';
@@ -73,16 +73,72 @@ describe('POST /api/v1/auth/refresh', () => {
     const rotated = cookieValue(refreshCookieFrom(res)!);
     expect(rotated).not.toBe(original);
 
-    const again = await refresh(original);
-    expect(again.status).toBe(401);
+    // La anterior queda revocada: pasada la ventana de gracia ya no sirve.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 31_000 });
+    try {
+      expect((await refresh(original)).status).toBe(401);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
-  it('reusar un refresh ya rotado revoca toda la familia de sesiones', async () => {
+  it('reusar un refresh rotado hace más de 30 s revoca toda la familia de sesiones', async () => {
     const original = await registeredRefreshToken();
     const rotated = cookieValue(refreshCookieFrom(await refresh(original))!);
-    expect((await refresh(original)).status).toBe(401);
-    const res = await refresh(rotated);
-    expect(res.status).toBe(401);
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 31_000 });
+    try {
+      expect((await refresh(original)).status).toBe(401);
+      expect((await refresh(rotated)).status).toBe(401);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reusar un refresh rotado hace menos de 30 s emite una sesión nueva sin cerrar las demás', async () => {
+    const original = await registeredRefreshToken();
+    const rotated = cookieValue(refreshCookieFrom(await refresh(original))!);
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 29_000 });
+    try {
+      const again = await refresh(original);
+      expect(again.status).toBe(200);
+      expect(authResponseSchema.parse(again.body).data.accessToken).toBeTruthy();
+      const graceToken = cookieValue(refreshCookieFrom(again)!);
+      expect(graceToken).not.toBe(original);
+      expect(graceToken).not.toBe(rotated);
+      expect((await refresh(rotated)).status).toBe(200);
+      expect((await refresh(graceToken)).status).toBe(200);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('la ventana de gracia acepta a los 29 999 ms y rechaza a los 30 000 ms', async () => {
+    const start = Date.now();
+    vi.useFakeTimers({ toFake: ['Date'], now: start });
+    try {
+      const first = await registeredRefreshToken();
+      await refresh(first);
+      vi.setSystemTime(start + 29_999);
+      expect((await refresh(first)).status).toBe(200);
+
+      await resetDb();
+      vi.setSystemTime(start);
+      const second = await registeredRefreshToken();
+      await refresh(second);
+      vi.setSystemTime(start + 30_000);
+      expect((await refresh(second)).status).toBe(401);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('dos refresh simultáneos con el mismo token reciben sesión los dos', async () => {
+    const original = await registeredRefreshToken();
+    const [a, b] = await Promise.all([refresh(original), refresh(original)]);
+    expect([a.status, b.status]).toEqual([200, 200]);
+    const tokens = [a, b].map((res) => cookieValue(refreshCookieFrom(res)!));
+    expect(tokens[0]).not.toBe(tokens[1]);
+    for (const token of tokens) expect((await refresh(token)).status).toBe(200);
   });
 
   it('sin cookie → 401', async () => {
@@ -138,6 +194,27 @@ describe('POST /api/v1/auth/logout', () => {
     await request(app).post('/api/v1/auth/logout').set('Cookie', `refresh_token=${first}`);
     expect((await refresh(second)).status).toBe(200);
     expect((await refresh(first)).status).toBe(401);
+  });
+
+  it('un refresh cerrado con logout no se acepta ni dentro de la ventana de gracia', async () => {
+    const original = await registeredRefreshToken();
+    const rotated = cookieValue(refreshCookieFrom(await refresh(original))!);
+    await request(app).post('/api/v1/auth/logout').set('Cookie', `refresh_token=${rotated}`);
+    expect((await refresh(rotated)).status).toBe(401);
+  });
+
+  it('tras detectar un reuso fuera de la ventana, ningún token de la familia vuelve a servir', async () => {
+    const original = await registeredRefreshToken();
+    const rotated = cookieValue(refreshCookieFrom(await refresh(original))!);
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 31_000 });
+    try {
+      expect((await refresh(original)).status).toBe(401);
+    } finally {
+      vi.useRealTimers();
+    }
+    // Inmediatamente después, ni el viejo ni el rotado entran por la ventana de gracia.
+    expect((await refresh(original)).status).toBe(401);
+    expect((await refresh(rotated)).status).toBe(401);
   });
 
   it('sin cookie también responde 204', async () => {

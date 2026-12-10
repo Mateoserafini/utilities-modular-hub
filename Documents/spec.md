@@ -219,8 +219,8 @@ Reglas transversales del esquema:
 | **Auth** | `POST /api/v1/auth/register` | Registro email + contraseña + seeding atómico de categorías y módulos. |
 | **Auth** | `POST /api/v1/auth/login` | Login email + contraseña → devuelve Access + Refresh JWT. |
 | **Auth** | `POST /api/v1/auth/google` | Verifica `idToken` de Google OAuth, crea usuario (con seeding si es nuevo) o inicia sesión. |
-| **Auth** | `POST /api/v1/auth/refresh` | Rota Refresh Token y emite nuevo Access Token. |
-| **Auth** | `POST /api/v1/auth/logout` | Revoca Refresh Token actual. |
+| **Auth** | `POST /api/v1/auth/refresh` | Rota Refresh Token y emite nuevo Access Token. Un token rotado hace menos de 30 s se acepta otra vez y emite otra sesión (respuesta abortada por navegación, dos pestañas); reusarlo después se trata como robo y borra todos los refresh tokens del usuario. |
+| **Auth** | `POST /api/v1/auth/logout` | Borra el Refresh Token actual (un token cerrado nunca entra en la ventana de gracia). |
 | **Users** | `GET /api/v1/users/me` | Obtiene perfil, preferencias (`base_currency`, `timezone`, `theme`, `card_payment_mode`, `iibb_rate`) y módulos activos. |
 | **Users** | `PATCH /api/v1/users/me` | Actualiza nombre, `base_currency`, `timezone`, `theme`, `card_payment_mode`, `iibb_rate`. |
 | **Users** | `POST /api/v1/users/me/avatar` | Sube foto de perfil a Cloudinary y guarda `avatar_url`. |

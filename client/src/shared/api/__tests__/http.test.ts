@@ -73,6 +73,23 @@ describe('apiRequest', () => {
     );
   });
 
+  it('el refresh usa keepalive para que una navegación no lo aborte', async () => {
+    setAccessToken('viejo');
+    const fetchMock = mockFetch((url, init) => {
+      if (url.endsWith('/auth/refresh')) return json(200, authBody('nuevo'));
+      return authHeader(init) === 'Bearer nuevo'
+        ? json(200, { data: { ok: true } })
+        : json(401, { error: { code: 'UNAUTHORIZED', message: 'x', details: [] } });
+    });
+    await apiRequest('/api/v1/x', { schema: okSchema });
+    const calls = fetchMock.mock.calls;
+    const refreshInit = calls.find(([u]) => String(u).endsWith('/auth/refresh'))![1]!;
+    expect(refreshInit.keepalive).toBe(true);
+    // El resto de los pedidos no usa keepalive (tiene límite de 64 KB de body).
+    const others = calls.filter(([u]) => !String(u).endsWith('/auth/refresh'));
+    expect(others.map(([, init]) => init?.keepalive)).toEqual([undefined, undefined]);
+  });
+
   it('varios 401 simultáneos disparan un solo refresh', async () => {
     setAccessToken('viejo');
     const fetchMock = mockFetch((url, init) => {
