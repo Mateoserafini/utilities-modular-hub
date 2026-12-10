@@ -27,6 +27,7 @@ test-results/
 playwright/.cache/
 
 # Agent / AI local configuration & skills
+.claude
 CLAUDE.md
 .agents/
 skills-lock.json
