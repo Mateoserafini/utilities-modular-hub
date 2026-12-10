@@ -69,6 +69,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout: async () => {
         try {
           await authApi.logout();
+        } catch {
+          // Si el servidor falla, la sesión local se cierra igual: el usuario pidió salir.
         } finally {
           setAccessToken(null);
           queryClient.clear();

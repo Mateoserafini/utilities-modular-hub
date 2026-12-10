@@ -221,6 +221,33 @@ describe('shell', () => {
     expect(screen.queryByRole('dialog', { name: 'Menú' })).not.toBeInTheDocument();
   });
 
+  it('si el servidor falla al cerrar sesión, igual vuelve al login sin errores sin manejar', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => unhandled.push(reason);
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      const api = mockApi({
+        '/auth/refresh': () => [200, authOk],
+        '/auth/logout': () => [
+          500,
+          { error: { code: 'INTERNAL_ERROR', message: 'Error interno.', details: [] } },
+        ],
+        ...hubData,
+      });
+      renderAt('/');
+      await screen.findByRole('heading', { name: 'Resumen' });
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+      expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument();
+      expect(window.location.pathname).toBe('/login');
+      expect(api.mock.calls.filter(([url]) => String(url).endsWith('/auth/logout'))).toHaveLength(1);
+      // Deja correr las microtareas pendientes antes de mirar los rechazos sin manejar.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+  });
+
   it('cerrar sesión vuelve al login', async () => {
     const { u, api } = await renderShell();
     await u.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
