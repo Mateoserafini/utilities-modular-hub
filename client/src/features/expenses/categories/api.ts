@@ -6,7 +6,7 @@ import {
   type CreateCategoryInput,
   type UpdateCategoryInput,
 } from '@hub/shared';
-import { apiRequest } from '../../../shared/api/http';
+import { apiRequest } from '../../../core/api/http';
 
 const BASE = '/api/v1/expenses/categories';
 

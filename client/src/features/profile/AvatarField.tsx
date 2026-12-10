@@ -1,7 +1,7 @@
 import { useState, type ChangeEvent } from 'react';
 import type { PublicUser } from '@hub/shared';
-import { ApiRequestError } from '../../shared/api/http';
-import { Avatar } from '../../shared/components/Avatar';
+import { ApiRequestError } from '../../core/api/http';
+import { Avatar } from '../../core/components/Avatar';
 import { FormError } from '../auth/FormError';
 import { useUploadAvatar } from './useMe';
 

@@ -6,8 +6,8 @@ import {
   habitToggleInputSchema,
   updateHabitInputSchema,
 } from '@hub/shared';
-import { getUserId, requireAuth } from '../../shared/middleware/auth-jwt';
-import { validateBody, validateParams } from '../../shared/middleware/validate';
+import { getUserId, requireAuth } from '../../core/middleware/auth-jwt';
+import { validateBody, validateParams } from '../../core/middleware/validate';
 import * as service from './habits.service';
 
 const idParams = validateParams(z.object({ id: z.uuid({ message: 'Id inválido.' }) }));

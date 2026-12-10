@@ -2,7 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { todayInTimeZone } from '@hub/shared';
-import { setAccessToken } from '../../shared/api/http';
+import { setAccessToken } from '../../core/api/http';
 import { authOk, emptyReport, meOk, mockApi, unauthorized } from '../../test/api-mock';
 import { App } from '../App';
 

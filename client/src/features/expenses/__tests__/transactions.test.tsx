@@ -3,8 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { shiftMonth, todayInTimeZone, type Category, type Transaction } from '@hub/shared';
 import { App } from '../../../app/App';
-import { setAccessToken } from '../../../shared/api/http';
-import { formatMoney } from '../../../shared/utils/money';
+import { setAccessToken } from '../../../core/api/http';
+import { formatMoney } from '../../../core/utils/money';
 import { authOk, emptyReport, meOk, mockApi } from '../../../test/api-mock';
 
 const TZ = 'America/Argentina/Buenos_Aires';

@@ -4,8 +4,8 @@ import type {
   MonthlyReport,
   OtherCurrencyTotal,
 } from '@hub/shared';
-import { CategoryIcon } from '../../../shared/components/CategoryIcon';
-import { formatMoney } from '../../../shared/utils/money';
+import { CategoryIcon } from '../../../core/components/CategoryIcon';
+import { formatMoney } from '../../../core/utils/money';
 import { useMonthlyReport } from './useMonthlyReport';
 
 function signed(amount: string, currency: string): string {

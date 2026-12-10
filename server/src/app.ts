@@ -13,9 +13,9 @@ import { createExpensesRouter } from './modules/expenses/expenses.routes';
 import { createHabitsRouter } from './modules/habits/habits.routes';
 import { createDolarApiFetcher, type RateFetcher } from './modules/exchange-rates/dolar-api';
 import { createExchangeRatesRouter } from './modules/exchange-rates/exchange-rates.routes';
-import { errorHandler } from './shared/middleware/error-handler';
-import { rejectForeignOrigins } from './shared/middleware/origin-guard';
-import { notFound } from './shared/middleware/not-found';
+import { errorHandler } from './core/middleware/error-handler';
+import { rejectForeignOrigins } from './core/middleware/origin-guard';
+import { notFound } from './core/middleware/not-found';
 
 export interface AppDeps {
   pingDb?: () => Promise<boolean>;

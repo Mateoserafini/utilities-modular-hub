@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { ApiRequestError } from '../../shared/api/http';
+import { ApiRequestError } from '../../core/api/http';
 
 export function useSubmit(action: (form: FormData) => Promise<void>) {
   const [error, setError] = useState<string | null>(null);

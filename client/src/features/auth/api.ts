@@ -4,7 +4,7 @@ import {
   type LoginInput,
   type RegisterInput,
 } from '@hub/shared';
-import { apiRequest } from '../../shared/api/http';
+import { apiRequest } from '../../core/api/http';
 
 export type SessionData = AuthResponse['data'];
 

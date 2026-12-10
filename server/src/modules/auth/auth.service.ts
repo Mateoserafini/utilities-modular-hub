@@ -1,6 +1,6 @@
 import type { LoginInput, PublicUser, RegisterInput } from '@hub/shared';
 import { type Executor, getDb, isUniqueViolation } from '../../config/db';
-import { ConflictError, UnauthorizedError } from '../../shared/errors/app-error';
+import { ConflictError, UnauthorizedError } from '../../core/errors/app-error';
 import { DEFAULT_CATEGORIES, type CategorySeed } from '../expenses/default-categories';
 import { toPublicUser } from '../users/user.mapper';
 import * as repo from './auth.repository';

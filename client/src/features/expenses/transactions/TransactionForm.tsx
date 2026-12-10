@@ -11,10 +11,10 @@ import {
   type Transaction,
   type TransactionType,
 } from '@hub/shared';
-import { ApiRequestError } from '../../../shared/api/http';
-import { Button } from '../../../shared/components/Button';
-import { TextField } from '../../../shared/components/TextField';
-import { formatMoney, toInputAmount } from '../../../shared/utils/money';
+import { ApiRequestError } from '../../../core/api/http';
+import { Button } from '../../../core/components/Button';
+import { TextField } from '../../../core/components/TextField';
+import { formatMoney, toInputAmount } from '../../../core/utils/money';
 import { FormError } from '../../auth/FormError';
 import { useExchangeRate } from './useExchangeRate';
 

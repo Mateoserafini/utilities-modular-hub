@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { exchangeRateResponseSchema, type RatePair } from '@hub/shared';
-import { apiRequest } from '../../../shared/api/http';
+import { apiRequest } from '../../../core/api/http';
 
 export function useExchangeRate(pair: RatePair | null) {
   return useQuery({

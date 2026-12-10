@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { normalizePercent, type CardPaymentMode, type Me } from '@hub/shared';
-import { ApiRequestError } from '../../shared/api/http';
-import { Button } from '../../shared/components/Button';
-import { TextField } from '../../shared/components/TextField';
+import { ApiRequestError } from '../../core/api/http';
+import { Button } from '../../core/components/Button';
+import { TextField } from '../../core/components/TextField';
 import { FormError } from '../auth/FormError';
 import { useUpdateMe } from './useMe';
 

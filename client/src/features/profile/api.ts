@@ -1,5 +1,5 @@
 import { meResponseSchema, type Me, type ModuleKey, type UpdateMeInput } from '@hub/shared';
-import { apiRequest } from '../../shared/api/http';
+import { apiRequest } from '../../core/api/http';
 
 export async function fetchMe(): Promise<Me> {
   return (await apiRequest('/api/v1/users/me', { schema: meResponseSchema })).data;

@@ -1,9 +1,9 @@
 import { useId, useMemo, useState, type FormEvent } from 'react';
 import { SUPPORTED_CURRENCIES, type Me, type Theme, type UpdateMeInput } from '@hub/shared';
-import { ApiRequestError } from '../../shared/api/http';
-import { Button } from '../../shared/components/Button';
-import { PageHeader } from '../../shared/components/PageHeader';
-import { TextField } from '../../shared/components/TextField';
+import { ApiRequestError } from '../../core/api/http';
+import { Button } from '../../core/components/Button';
+import { PageHeader } from '../../core/components/PageHeader';
+import { TextField } from '../../core/components/TextField';
 import { FormError } from '../auth/FormError';
 import { AvatarField } from './AvatarField';
 import { CardPreferences } from './CardPreferences';

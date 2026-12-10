@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { LoginInput, PublicUser, RegisterInput } from '@hub/shared';
 import * as authApi from '../../features/auth/api';
-import { onSessionExpired, refreshSession, setAccessToken } from '../../shared/api/http';
+import { onSessionExpired, refreshSession, setAccessToken } from '../../core/api/http';
 
 type AuthState =
   | { status: 'loading'; user: null }

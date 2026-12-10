@@ -8,7 +8,7 @@ import {
 } from '@hub/shared';
 import type { z } from 'zod';
 import { getDb } from '../../config/db';
-import { UnauthorizedError } from '../../shared/errors/app-error';
+import { UnauthorizedError } from '../../core/errors/app-error';
 import { findUser } from '../users/users.repository';
 import type { Clock } from './transactions.service';
 

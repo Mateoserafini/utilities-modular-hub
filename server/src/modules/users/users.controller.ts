@@ -5,9 +5,9 @@ import {
   ServiceUnavailableError,
   UpstreamError,
   ValidationError,
-} from '../../shared/errors/app-error';
-import { getUserId } from '../../shared/middleware/auth-jwt';
-import { sniffImage } from '../../shared/utils/image-sniff';
+} from '../../core/errors/app-error';
+import { getUserId } from '../../core/middleware/auth-jwt';
+import { sniffImage } from '../../core/utils/image-sniff';
 import type { AvatarUploader } from './avatar-uploader';
 import * as service from './users.service';
 

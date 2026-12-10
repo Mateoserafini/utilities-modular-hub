@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { monthlyReportResponseSchema } from '@hub/shared';
-import { apiRequest } from '../../../shared/api/http';
+import { apiRequest } from '../../../core/api/http';
 
 export function useMonthlyReport(month: string) {
   return useQuery({

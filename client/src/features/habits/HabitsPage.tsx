@@ -2,12 +2,12 @@ import type React from 'react';
 import { Check, Flame, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import type { Habit } from '@hub/shared';
-import { ApiRequestError } from '../../shared/api/http';
-import { Button } from '../../shared/components/Button';
-import { HabitIcon } from '../../shared/components/HabitIcon';
-import { PageHeader } from '../../shared/components/PageHeader';
+import { ApiRequestError } from '../../core/api/http';
+import { Button } from '../../core/components/Button';
+import { HabitIcon } from '../../core/components/HabitIcon';
+import { PageHeader } from '../../core/components/PageHeader';
 import { FormError } from '../auth/FormError';
-import { inkClass } from '../../shared/utils/color';
+import { inkClass } from '../../core/utils/color';
 import { HabitForm } from './HabitForm';
 import {
   useCreateHabit,

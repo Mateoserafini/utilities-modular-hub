@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { todayInTimeZone, type Category } from '@hub/shared';
 import { App } from '../../../app/App';
-import { setAccessToken } from '../../../shared/api/http';
+import { setAccessToken } from '../../../core/api/http';
 import { authOk, emptyReport, meOk, mockApi } from '../../../test/api-mock';
 
 let seq = 0;

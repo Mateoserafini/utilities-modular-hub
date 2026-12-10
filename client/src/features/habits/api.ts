@@ -6,7 +6,7 @@ import {
   type Habit,
   type UpdateHabitInput,
 } from '@hub/shared';
-import { apiRequest } from '../../shared/api/http';
+import { apiRequest } from '../../core/api/http';
 
 const BASE = '/api/v1/habits';
 

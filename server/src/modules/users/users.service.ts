@@ -1,6 +1,6 @@
 import { MODULE_KEYS, type Me, type ModuleKey, type UpdateMeInput } from '@hub/shared';
 import { getDb, type Executor } from '../../config/db';
-import { UnauthorizedError } from '../../shared/errors/app-error';
+import { UnauthorizedError } from '../../core/errors/app-error';
 import { toPublicUser } from './user.mapper';
 import * as repo from './users.repository';
 

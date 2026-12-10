@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import { useAuth } from '../../app/auth/useAuth';
-import { Button } from '../../shared/components/Button';
-import { TextField } from '../../shared/components/TextField';
+import { Button } from '../../core/components/Button';
+import { TextField } from '../../core/components/TextField';
 import { AuthLayout } from './AuthLayout';
 import { FormError } from './FormError';
 import { GoogleButton } from './GoogleButton';

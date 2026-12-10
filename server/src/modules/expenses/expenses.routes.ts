@@ -6,10 +6,10 @@ import {
   updateCategoryInputSchema,
   updateTransactionInputSchema,
 } from '@hub/shared';
-import { requireAuth } from '../../shared/middleware/auth-jwt';
-import { validateBody, validateParams } from '../../shared/middleware/validate';
+import { requireAuth } from '../../core/middleware/auth-jwt';
+import { validateBody, validateParams } from '../../core/middleware/validate';
 import { monthlyReportQuerySchema } from '@hub/shared';
-import { getUserId } from '../../shared/middleware/auth-jwt';
+import { getUserId } from '../../core/middleware/auth-jwt';
 import * as categories from './categories.controller';
 import { monthlyReport } from './reports.service';
 import { createTransactionsController } from './transactions.controller';

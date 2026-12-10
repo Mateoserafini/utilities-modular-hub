@@ -2,7 +2,7 @@ import type { Category, TransactionType } from '@hub/shared';
 import { createCategoryInputSchema, updateCategoryInputSchema } from '@hub/shared';
 import type { z } from 'zod';
 import { getDb, isUniqueViolation } from '../../config/db';
-import { ConflictError, NotFoundError } from '../../shared/errors/app-error';
+import { ConflictError, NotFoundError } from '../../core/errors/app-error';
 import * as repo from './categories.repository';
 
 type CreateInput = z.output<typeof createCategoryInputSchema>;

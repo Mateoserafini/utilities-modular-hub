@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { googleAuthInputSchema, loginInputSchema, registerInputSchema } from '@hub/shared';
-import { authRateLimit } from '../../shared/middleware/rate-limit';
-import { validateBody } from '../../shared/middleware/validate';
+import { authRateLimit } from '../../core/middleware/rate-limit';
+import { validateBody } from '../../core/middleware/validate';
 import * as controller from './auth.controller';
 import type { GoogleVerifier } from './google-verifier';
 

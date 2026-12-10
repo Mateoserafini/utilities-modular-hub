@@ -6,9 +6,9 @@ import {
   type Habit,
   type HabitIcon as HabitIconKey,
 } from '@hub/shared';
-import { Button } from '../../shared/components/Button';
-import { HabitIcon } from '../../shared/components/HabitIcon';
-import { TextField } from '../../shared/components/TextField';
+import { Button } from '../../core/components/Button';
+import { HabitIcon } from '../../core/components/HabitIcon';
+import { TextField } from '../../core/components/TextField';
 import { FormError } from '../auth/FormError';
 
 export interface HabitFormValues {

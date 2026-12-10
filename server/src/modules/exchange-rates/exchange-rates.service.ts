@@ -2,7 +2,7 @@ import { and, eq } from 'drizzle-orm';
 import type { ExchangeRate, RatePair } from '@hub/shared';
 import { getDb } from '../../config/db';
 import { exchangeRatesCache } from '../../db/schema';
-import { AppError } from '../../shared/errors/app-error';
+import { AppError } from '../../core/errors/app-error';
 import type { RateFetcher } from './dolar-api';
 
 const TTL_MS = 60 * 60 * 1000;

@@ -2,7 +2,7 @@ import { LogOut } from 'lucide-react';
 import { NavLink } from 'react-router';
 import { useAuth } from '../auth/useAuth';
 import { useMe } from '../../features/profile/useMe';
-import { Avatar } from '../../shared/components/Avatar';
+import { Avatar } from '../../core/components/Avatar';
 import { NAV_ITEMS } from './nav';
 
 export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {

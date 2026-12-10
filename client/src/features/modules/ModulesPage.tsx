@@ -1,9 +1,9 @@
 import type { ModuleKey } from '@hub/shared';
-import { PageHeader } from '../../shared/components/PageHeader';
-import { Switch } from '../../shared/components/Switch';
+import { PageHeader } from '../../core/components/PageHeader';
+import { Switch } from '../../core/components/Switch';
 import { FormError } from '../auth/FormError';
 import { useMe, useToggleModule } from '../profile/useMe';
-import { ApiRequestError } from '../../shared/api/http';
+import { ApiRequestError } from '../../core/api/http';
 
 const MODULES: { key: ModuleKey; label: string; description: string }[] = [
   {

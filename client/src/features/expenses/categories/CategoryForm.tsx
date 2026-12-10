@@ -5,9 +5,9 @@ import {
   type Category,
   type CategoryIcon as IconKey,
 } from '@hub/shared';
-import { Button } from '../../../shared/components/Button';
-import { CategoryIcon } from '../../../shared/components/CategoryIcon';
-import { TextField } from '../../../shared/components/TextField';
+import { Button } from '../../../core/components/Button';
+import { CategoryIcon } from '../../../core/components/CategoryIcon';
+import { TextField } from '../../../core/components/TextField';
 import { FormError } from '../../auth/FormError';
 
 export interface CategoryFormValues {

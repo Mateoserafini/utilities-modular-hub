@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import { transactionListQuerySchema } from '@hub/shared';
-import { getUserId } from '../../shared/middleware/auth-jwt';
+import { getUserId } from '../../core/middleware/auth-jwt';
 import type { RateFetcher } from '../exchange-rates/dolar-api';
 import * as service from './transactions.service';
 

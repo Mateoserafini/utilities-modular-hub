@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import { categoryListQuerySchema } from '@hub/shared';
-import { getUserId } from '../../shared/middleware/auth-jwt';
+import { getUserId } from '../../core/middleware/auth-jwt';
 import * as service from './categories.service';
 
 const idOf = (req: Request) => String(req.params.id);

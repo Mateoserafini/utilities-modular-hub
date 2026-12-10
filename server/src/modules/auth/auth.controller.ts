@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import type { AuthResponse } from '@hub/shared';
 import { REFRESH_COOKIE, clearRefreshCookie, setRefreshCookie } from './auth.cookies';
-import { ServiceUnavailableError, UnauthorizedError } from '../../shared/errors/app-error';
+import { ServiceUnavailableError, UnauthorizedError } from '../../core/errors/app-error';
 import {
   googleSignIn,
   loginUser,

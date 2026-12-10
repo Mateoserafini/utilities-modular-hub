@@ -7,7 +7,7 @@ import {
 } from '@hub/shared';
 import type { z } from 'zod';
 import { getDb, type Executor } from '../../config/db';
-import { NotFoundError, UnauthorizedError, ValidationError } from '../../shared/errors/app-error';
+import { NotFoundError, UnauthorizedError, ValidationError } from '../../core/errors/app-error';
 import { findUser } from '../users/users.repository';
 import * as repo from './habits.repository';
 import { computeStreaks, weekMatrix } from './streaks';

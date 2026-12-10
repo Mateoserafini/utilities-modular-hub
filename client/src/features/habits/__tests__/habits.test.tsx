@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Habit } from '@hub/shared';
 import { App } from '../../../app/App';
-import { setAccessToken } from '../../../shared/api/http';
+import { setAccessToken } from '../../../core/api/http';
 import { authOk, meOk, mockApi } from '../../../test/api-mock';
 
 const TODAY = '2026-12-09';

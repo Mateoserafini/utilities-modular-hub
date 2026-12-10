@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { exchangeRateQuerySchema } from '@hub/shared';
-import { requireAuth } from '../../shared/middleware/auth-jwt';
+import { requireAuth } from '../../core/middleware/auth-jwt';
 import type { RateFetcher } from './dolar-api';
 import { getRate } from './exchange-rates.service';
 

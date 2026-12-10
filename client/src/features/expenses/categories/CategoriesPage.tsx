@@ -2,10 +2,10 @@ import { ArrowLeft, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import type { Category, TransactionType } from '@hub/shared';
-import { ApiRequestError } from '../../../shared/api/http';
-import { Button } from '../../../shared/components/Button';
-import { CategoryBadge } from '../../../shared/components/CategoryIcon';
-import { PageHeader } from '../../../shared/components/PageHeader';
+import { ApiRequestError } from '../../../core/api/http';
+import { Button } from '../../../core/components/Button';
+import { CategoryBadge } from '../../../core/components/CategoryIcon';
+import { PageHeader } from '../../../core/components/PageHeader';
 import { FormError } from '../../auth/FormError';
 import { CategoryForm } from './CategoryForm';
 import {

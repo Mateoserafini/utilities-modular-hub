@@ -2,9 +2,9 @@ import { Router, type RequestHandler } from 'express';
 import multer, { MulterError } from 'multer';
 import { z } from 'zod';
 import { moduleKeySchema, moduleToggleSchema, updateMeInputSchema } from '@hub/shared';
-import { AppError } from '../../shared/errors/app-error';
-import { requireAuth } from '../../shared/middleware/auth-jwt';
-import { validateBody, validateParams } from '../../shared/middleware/validate';
+import { AppError } from '../../core/errors/app-error';
+import { requireAuth } from '../../core/middleware/auth-jwt';
+import { validateBody, validateParams } from '../../core/middleware/validate';
 import type { AvatarUploader } from './avatar-uploader';
 import * as controller from './users.controller';
 
