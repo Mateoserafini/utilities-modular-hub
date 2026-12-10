@@ -33,6 +33,20 @@ test('contraseña incorrecta muestra un error', async ({ page }) => {
   await expect(page.getByRole('alert')).toHaveText('Email o contraseña incorrectos.');
 });
 
+test('registrar un email que ya existe muestra el error y no abre sesión', async ({ page }) => {
+  const email = uniqueEmail('dup');
+  await registerViaUi(page, 'Ana', email);
+  await page.context().clearCookies();
+  await page.goto('/register');
+  await page.getByLabel('Nombre').fill('Otra Ana');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Contraseña').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Crear cuenta' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Ya existe una cuenta con ese email.');
+  await expect(page).toHaveURL(/\/register$/);
+  await expect(page.getByRole('heading', { name: 'Resumen' })).toHaveCount(0);
+});
+
 test('sin sesión, una ruta privada redirige al login', async ({ page }) => {
   await page.goto('/habits');
   await expect(page).toHaveURL(/\/login$/);

@@ -22,6 +22,43 @@ test('perfil: guarda preferencias, aplica el tema y persisten tras recargar', as
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 });
 
+test('preferencias de tarjeta: modo de pago e IIBB persisten tras recargar', async ({ page }) => {
+  await page.goto('/profile');
+  const form = page.getByRole('form', { name: 'Compras en dólares' });
+  await expect(form.getByRole('radio', { name: /En pesos/ })).toBeChecked();
+  await expect(form.getByLabel('IIBB de tu provincia (%)')).toHaveValue('2,00');
+
+  await form.getByRole('radio', { name: /Con dólares/ }).check();
+  await form.getByLabel('IIBB de tu provincia (%)').fill('3,5');
+  await form.getByRole('button', { name: 'Guardar preferencias' }).click();
+  await expect(form.getByRole('status')).toHaveText('Preferencias guardadas.');
+
+  await page.reload();
+  const reloaded = page.getByRole('form', { name: 'Compras en dólares' });
+  await expect(reloaded.getByRole('radio', { name: /Con dólares/ })).toBeChecked();
+  await expect(reloaded.getByLabel('IIBB de tu provincia (%)')).toHaveValue('3,50');
+});
+
+test('módulos: desactivar y reactivar Hábitos conserva sus datos', async ({ page }) => {
+  await page.goto('/habits');
+  await page.getByRole('button', { name: 'Nuevo hábito' }).click();
+  const form = page.getByRole('form', { name: 'Nuevo hábito' });
+  await form.getByLabel('Nombre').fill('Leer');
+  await form.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByRole('article', { name: 'Leer' })).toBeVisible();
+
+  await page.goto('/modules');
+  const habits = page.getByRole('switch', { name: 'Hábitos' });
+  await expect(habits).toHaveAttribute('aria-checked', 'true');
+  await habits.click();
+  await expect(habits).toHaveAttribute('aria-checked', 'false');
+  await habits.click();
+  await expect(habits).toHaveAttribute('aria-checked', 'true');
+
+  await page.goto('/habits');
+  await expect(page.getByRole('article', { name: 'Leer' })).toBeVisible();
+});
+
 test('módulos: desactivar Hábitos lo saca del sidebar y persiste', async ({ page, isMobile }) => {
   await page.goto('/modules');
   const habits = page.getByRole('switch', { name: 'Hábitos' });

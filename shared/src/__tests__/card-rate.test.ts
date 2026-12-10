@@ -31,6 +31,12 @@ describe('cardRate', () => {
     );
   });
 
+  it('un empate exacto sube al siguiente (half-up): 1000,0050 × 1,23 = 1230,00615 → 1230,0062', () => {
+    expect(cardRate('1000.0050', { iibbPct: '2.00', paymentMode: 'dollars' }).effectiveRate).toBe(
+      '1230.0062',
+    );
+  });
+
   it('IIBB 0 % deja solo el IVA', () => {
     expect(cardRate('1000.0000', { iibbPct: '0.00', paymentMode: 'dollars' }).effectiveRate).toBe(
       '1210.0000',
@@ -56,6 +62,7 @@ describe('normalizePercent', () => {
     expect(normalizePercent('2')).toBe('2.00');
     expect(normalizePercent('3,5')).toBe('3.50');
     expect(normalizePercent('0')).toBe('0.00');
+    expect(normalizePercent('10')).toBe('10.00');
     for (const bad of ['10.01', '-1', 'x', '1.234']) expect(normalizePercent(bad)).toBeNull();
   });
 });

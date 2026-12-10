@@ -1,6 +1,7 @@
 import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  apiErrorSchema,
   authResponseSchema,
   categoryListResponseSchema,
   monthlyReportResponseSchema,
@@ -62,6 +63,7 @@ describe('GET /expenses/reports/monthly', () => {
       expense: '13600.50',
       balance: '486399.50',
       excludedCount: 0,
+      otherCurrencies: [],
     });
   });
 
@@ -84,6 +86,15 @@ describe('GET /expenses/reports/monthly', () => {
       ['income', 'Sueldo', '100.00', '100.0'],
     ]);
     expect(byCategory[0]).toMatchObject({ icon: 'utensils', archived: false });
+  });
+
+  it('el porcentaje se redondea a 1 decimal: tres categorías iguales → 33.3 cada una', async () => {
+    const s = await session();
+    for (const name of ['Comida', 'Luz', 'Gas']) {
+      await s.add({ type: 'expense', amount: '100', categoryId: s.id(name) });
+    }
+    const { byCategory } = await s.report('?month=2026-11');
+    expect(byCategory.map((c) => c.percentage)).toEqual(['33.3', '33.3', '33.3']);
   });
 
   it('un mes sin movimientos devuelve ceros', async () => {
@@ -130,16 +141,37 @@ describe('GET /expenses/reports/monthly', () => {
     expect(byCategory[0]).toMatchObject({ name: 'Comida', archived: true, total: '10.00' });
   });
 
-  it('si el usuario cambió de moneda base, los movimientos viejos quedan fuera y se informan', async () => {
+  it('totaliza aparte, sin convertir, los movimientos de cada otra moneda base', async () => {
     const s = await session();
-    await s.add({ type: 'expense', amount: '10', categoryId: s.id('Comida') });
+    await s.add({ type: 'income', amount: '100', categoryId: s.id('Sueldo') });
+    await s.add({ type: 'expense', amount: '10.50', categoryId: s.id('Comida') });
     await request(app).patch('/api/v1/users/me').set(s.auth).send({ baseCurrency: 'USD' });
     await s.add({ type: 'expense', amount: '3', categoryId: s.id('Luz') });
-    expect(await s.report('?month=2026-11')).toMatchObject({
-      currency: 'USD',
-      expense: '3.00',
-      excludedCount: 1,
-    });
+    const r = await s.report('?month=2026-11');
+    expect(r).toMatchObject({ currency: 'USD', income: '0.00', expense: '3.00', excludedCount: 2 });
+    expect(r.byCategory.map((c) => c.name)).toEqual(['Luz']);
+    expect(r.otherCurrencies).toEqual([
+      { currency: 'ARS', income: '100.00', expense: '10.50', balance: '89.50', count: 2 },
+    ]);
+  });
+
+  it('con varias otras monedas base, da un total por moneda ordenado por código', async () => {
+    const s = await session();
+    const setBase = (baseCurrency: string) =>
+      request(app).patch('/api/v1/users/me').set(s.auth).send({ baseCurrency });
+    await setBase('USD');
+    await s.add({ type: 'expense', amount: '7', categoryId: s.id('Comida') });
+    await setBase('ARS');
+    await s.add({ type: 'expense', amount: '10', categoryId: s.id('Comida') });
+    await s.add({ type: 'income', amount: '40', categoryId: s.id('Sueldo') });
+    await setBase('EUR');
+    await s.add({ type: 'expense', amount: '2', categoryId: s.id('Luz') });
+    const r = await s.report('?month=2026-11');
+    expect(r).toMatchObject({ currency: 'EUR', expense: '2.00', excludedCount: 3 });
+    expect(r.otherCurrencies).toEqual([
+      { currency: 'ARS', income: '40.00', expense: '10.00', balance: '30.00', count: 2 },
+      { currency: 'USD', income: '0.00', expense: '7.00', balance: '-7.00', count: 1 },
+    ]);
   });
 
   it('no mezcla datos de otros usuarios', async () => {
@@ -147,6 +179,25 @@ describe('GET /expenses/reports/monthly', () => {
     const beto = await session('beto@example.com');
     await ana.add({ type: 'expense', amount: '10', categoryId: ana.id('Comida') });
     expect((await beto.report('?month=2026-11')).expense).toBe('0.00');
+  });
+
+  it('con month explícito, el 1/12 y el 31/12 entran y el 30/11 y el 1/1 no', async () => {
+    const s = await session();
+    for (const [amount, occurredAt] of [
+      ['1', '2026-11-30'],
+      ['10', '2026-12-01'],
+      ['100', '2026-12-31'],
+      ['1000', '2027-01-01'],
+    ] as const) {
+      await s.add({ type: 'expense', amount, categoryId: s.id('Comida'), occurredAt });
+    }
+    expect(await s.report('?month=2026-12')).toMatchObject({ month: '2026-12', expense: '110.00' });
+  });
+
+  it('sin sesión → 401 UNAUTHORIZED', async () => {
+    const res = await request(app).get('/api/v1/expenses/reports/monthly');
+    expect(res.status).toBe(401);
+    expect(apiErrorSchema.parse(res.body).error.code).toBe('UNAUTHORIZED');
   });
 
   it('mes inválido → 400', async () => {

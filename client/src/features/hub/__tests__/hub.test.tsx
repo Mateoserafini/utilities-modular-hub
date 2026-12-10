@@ -18,17 +18,37 @@ const report: MonthlyReport = {
   expense: '120000.00',
   balance: '380000.00',
   excludedCount: 0,
+  otherCurrencies: [],
   byCategory: [],
 };
 
+const serverError = { error: { code: 'INTERNAL', message: 'Error interno.', details: [] } };
+
+/** Los 7 días que terminan en `end` (el último es "hoy" del usuario). */
+function weekEnding(end: string) {
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(`${end}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() - (6 - i));
+    return { date: d.toISOString().slice(0, 10), done: false, target: true };
+  });
+}
+
 let habits: Habit[];
+let reportStatus: number;
+let habitsStatus: number;
 
 function api(modules: { expenses?: boolean; habits?: boolean } = {}) {
   return mockApi({
     '/auth/refresh': () => [200, authOk],
     '/users/me': () => [200, meOk(modules)],
-    '/expenses/reports/monthly': () => [200, { data: report }],
-    '/habits': () => [200, { data: habits, meta: { date: today } }],
+    '/expenses/reports/monthly': () =>
+      reportStatus === 200 ? [200, { data: report }] : [reportStatus, serverError],
+    '/expenses/categories': () => [200, { data: [] }],
+    '/expenses/transactions': () => [200, { data: [], meta: { month: today.slice(0, 7) } }],
+    '/habits': () =>
+      habitsStatus === 200
+        ? [200, { data: habits, meta: { date: today } }]
+        : [habitsStatus, serverError],
     [`/habits/${HID}/toggle`]: () => {
       habits[0] = { ...habits[0]!, doneToday: true, currentStreak: 4 };
       return [200, { data: habits[0] }];
@@ -44,6 +64,8 @@ function renderHub() {
 
 beforeEach(() => {
   setAccessToken(null);
+  reportStatus = 200;
+  habitsStatus = 200;
   habits = [
     {
       id: HID,
@@ -54,11 +76,7 @@ beforeEach(() => {
       frequencyType: 'daily',
       targetDays: null,
       doneToday: false,
-      week: Array.from({ length: 7 }, (_, i) => ({
-        date: `2026-12-0${i + 1}`,
-        done: false,
-        target: true,
-      })),
+      week: weekEnding(today),
       currentStreak: 3,
       bestStreak: 5,
     },
@@ -97,7 +115,7 @@ describe('Hub', () => {
       name: 'Gym',
       frequencyType: 'weekdays',
       targetDays: [1],
-      week: habits[0]!.week.map((d, i) => ({ ...d, target: i !== 6 })),
+      week: weekEnding(today).map((d, i) => ({ ...d, target: i !== 6 })),
     });
     api();
     renderHub();
@@ -113,6 +131,27 @@ describe('Hub', () => {
     await waitFor(() =>
       expect(screen.queryByRole('region', { name: 'Hábitos de hoy' })).not.toBeInTheDocument(),
     );
+    expect(screen.getByRole('region', { name: 'Gastos del mes' })).toBeInTheDocument();
+  });
+
+  it('si falla el resumen, Gastos del mes muestra el error y Hábitos sigue funcionando', async () => {
+    reportStatus = 500;
+    api();
+    renderHub();
+    const gastos = await screen.findByRole('region', { name: 'Gastos del mes' });
+    expect(await within(gastos).findByText('No se pudo cargar el resumen.', {}, { timeout: 5000 })).toBeInTheDocument();
+    const card = screen.getByRole('region', { name: 'Hábitos de hoy' });
+    expect(await within(card).findByText('Leer')).toBeInTheDocument();
+  });
+
+  it('si fallan los hábitos, Hábitos de hoy muestra el error y Gastos sigue funcionando', async () => {
+    habitsStatus = 500;
+    api();
+    renderHub();
+    const card = await screen.findByRole('region', { name: 'Hábitos de hoy' });
+    expect(await within(card).findByText('No se pudieron cargar.', {}, { timeout: 5000 })).toBeInTheDocument();
+    const gastos = screen.getByRole('region', { name: 'Gastos del mes' });
+    expect(await within(gastos).findByText(ars('380000'))).toBeInTheDocument();
   });
 
   it('sin hábitos invita a crear el primero', async () => {

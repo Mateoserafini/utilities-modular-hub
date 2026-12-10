@@ -43,7 +43,10 @@ describe('POST /api/v1/users/me/avatar', () => {
     expect(user.avatarUrl).toBe(
       `https://res.cloudinary.com/demo/image/upload/avatars/${user.id}.jpg`,
     );
-    expect(uploader).toHaveBeenCalledWith(expect.objectContaining({ userId: user.id }));
+    expect(uploader).toHaveBeenCalledTimes(1);
+    const sent = uploader.mock.calls[0]![0];
+    expect(sent.userId).toBe(user.id);
+    expect(sent.buffer.equals(PNG)).toBe(true);
     const me = await request(app).get('/api/v1/users/me').set('Authorization', `Bearer ${t}`);
     expect(meResponseSchema.parse(me.body).data.user.avatarUrl).toBe(user.avatarUrl);
   });
@@ -73,9 +76,23 @@ describe('POST /api/v1/users/me/avatar', () => {
 
   it('archivo de más de 2 MB → 413', async () => {
     const big = Buffer.concat([PNG, Buffer.alloc(2 * 1024 * 1024)]);
-    const res = await upload(await token(), big, 'big.png', 'image/png');
+    const t = await token();
+    const res = await upload(t, big, 'big.png', 'image/png');
     expect(res.status).toBe(413);
     expect(apiErrorSchema.parse(res.body).error.code).toBe('PAYLOAD_TOO_LARGE');
+    expect(uploader).not.toHaveBeenCalled();
+    const me = await request(app).get('/api/v1/users/me').set('Authorization', `Bearer ${t}`);
+    expect(meResponseSchema.parse(me.body).data.user.avatarUrl).toBeNull();
+  });
+
+  it('un archivo en un campo que no se llama "avatar" → 400 VALIDATION_ERROR', async () => {
+    const res = await request(app)
+      .post('/api/v1/users/me/avatar')
+      .set('Authorization', `Bearer ${await token()}`)
+      .attach('foto', PNG, { filename: 'yo.png', contentType: 'image/png' });
+    expect(res.status).toBe(400);
+    expect(apiErrorSchema.parse(res.body).error.code).toBe('VALIDATION_ERROR');
+    expect(uploader).not.toHaveBeenCalled();
   });
 
   it('sin sesión → 401', async () => {
@@ -99,5 +116,6 @@ describe('POST /api/v1/users/me/avatar', () => {
     const plain = createApp();
     const res = await upload(await token(plain), PNG, 'yo.png', 'image/png', plain);
     expect(res.status).toBe(503);
+    expect(apiErrorSchema.parse(res.body).error.code).toBe('SERVICE_UNAVAILABLE');
   });
 });

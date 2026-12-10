@@ -12,6 +12,21 @@ describe('registerInputSchema', () => {
     expect(registerInputSchema.safeParse({ ...base, password: 'corta' }).success).toBe(false);
   });
 
+  it('la contraseña de 7 caracteres se rechaza y la de 8 se acepta', () => {
+    expect(registerInputSchema.safeParse({ ...base, password: '1234567' }).success).toBe(false);
+    expect(registerInputSchema.safeParse({ ...base, password: '12345678' }).success).toBe(true);
+  });
+
+  it('el nombre vacío y el de 121 caracteres se rechazan; el de 120 se acepta', () => {
+    expect(registerInputSchema.safeParse({ ...base, name: '' }).success).toBe(false);
+    expect(registerInputSchema.safeParse({ ...base, name: 'a'.repeat(121) }).success).toBe(false);
+    expect(registerInputSchema.safeParse({ ...base, name: 'a'.repeat(120) }).success).toBe(true);
+  });
+
+  it('rechaza un email inválido', () => {
+    expect(registerInputSchema.safeParse({ ...base, email: 'no-es-email' }).success).toBe(false);
+  });
+
   it('rechaza una zona horaria inexistente', () => {
     expect(registerInputSchema.safeParse({ ...base, timezone: 'Mars/Olympus' }).success).toBe(
       false,

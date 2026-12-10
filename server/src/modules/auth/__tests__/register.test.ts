@@ -1,4 +1,5 @@
 import { eq } from 'drizzle-orm';
+import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { apiErrorSchema, authResponseSchema } from '@hub/shared';
 import { createApp } from '../../../app';
@@ -7,7 +8,7 @@ import { expenseCategories, refreshTokens, userModules, users } from '../../../d
 import { resetDb } from '../../../test/db';
 import { cookieValue, refreshCookieFrom, register } from '../../../test/auth-helpers';
 import { registerUser } from '../auth.service';
-import { hashToken } from '../tokens';
+import { hashToken, verifyAccessToken } from '../tokens';
 
 const app = createApp();
 
@@ -28,6 +29,7 @@ describe('POST /api/v1/auth/register', () => {
       emailVerified: false,
     });
     expect(JSON.stringify(res.body)).not.toMatch(/password/i);
+    await expect(verifyAccessToken(data.accessToken)).resolves.toBe(data.user.id);
   });
 
   it('setea el refresh token en cookie httpOnly acotada a /api/v1/auth y guarda solo su hash', async () => {
@@ -109,6 +111,10 @@ describe('POST /api/v1/auth/register', () => {
     const res = await register(app, { email: 'ANA@example.com' });
     expect(res.status).toBe(409);
     expect(apiErrorSchema.parse(res.body).error.code).toBe('CONFLICT');
+    const rows = await getDb().select().from(users);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.name).toBe('Ana Pérez');
+    expect(await getDb().select().from(refreshTokens)).toHaveLength(1);
   });
 
   it('contraseña débil → 400 VALIDATION_ERROR', async () => {
@@ -117,7 +123,13 @@ describe('POST /api/v1/auth/register', () => {
     expect(apiErrorSchema.parse(res.body).error.code).toBe('VALIDATION_ERROR');
   });
 
-  it('el mensaje de validación es el del primer problema, en castellano', async () => {
+  it('con varios problemas, el mensaje es el del primero, en castellano', async () => {
+    const res = await register(app, { name: '', password: 'corta' });
+    expect(res.status).toBe(400);
+    expect(apiErrorSchema.parse(res.body).error.message).toBe('El nombre es obligatorio.');
+  });
+
+  it('el mensaje de contraseña débil está en castellano', async () => {
     const res = await register(app, { password: 'corta' });
     expect(apiErrorSchema.parse(res.body).error.message).toBe(
       'La contraseña debe tener al menos 8 caracteres.',
@@ -127,6 +139,14 @@ describe('POST /api/v1/auth/register', () => {
   it('email inválido → 400 VALIDATION_ERROR', async () => {
     const res = await register(app, { email: 'no-es-email' });
     expect(res.status).toBe(400);
+    expect(apiErrorSchema.parse(res.body).error.code).toBe('VALIDATION_ERROR');
+    expect(await getDb().select().from(users)).toHaveLength(0);
+  });
+
+  it('sin body → 400 VALIDATION_ERROR', async () => {
+    const res = await request(app).post('/api/v1/auth/register');
+    expect(res.status).toBe(400);
+    expect(apiErrorSchema.parse(res.body).error.code).toBe('VALIDATION_ERROR');
   });
 });
 
@@ -135,9 +155,17 @@ describe('registerUser (atomicidad)', () => {
     await expect(
       registerUser(
         { name: 'Ana', email: 'ana@example.com', password: 'secreta123' },
-        { defaultCategories: [{ name: 'Rota', type: 'expense', icon: 'tag', color: '#1234567' }] },
+        {
+          defaultCategories: [
+            { name: 'Repetida', type: 'expense', icon: 'tag', color: '#111111' },
+            { name: 'Repetida', type: 'expense', icon: 'tag', color: '#222222' },
+          ],
+        },
       ),
     ).rejects.toThrow();
     expect(await getDb().select().from(users)).toHaveLength(0);
+    expect(await getDb().select().from(userModules)).toHaveLength(0);
+    expect(await getDb().select().from(expenseCategories)).toHaveLength(0);
+    expect(await getDb().select().from(refreshTokens)).toHaveLength(0);
   });
 });

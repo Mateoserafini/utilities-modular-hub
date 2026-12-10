@@ -19,6 +19,13 @@ describe('normalizeRate', () => {
   });
 });
 
+describe('normalizeRate: límite de dígitos enteros', () => {
+  it('acepta 10 dígitos enteros y rechaza 11', () => {
+    expect(normalizeRate('9999999999')).toBe('9999999999.0000');
+    expect(normalizeRate('10000000000')).toBeNull();
+  });
+});
+
 describe('autoRatePair', () => {
   it('solo USD→ARS tiene cotización automática (oficial + impuestos)', () => {
     expect(autoRatePair('USD', 'ARS')).toEqual({ from: 'USD', to: 'ARS', type: 'oficial' });

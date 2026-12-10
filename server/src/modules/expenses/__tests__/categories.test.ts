@@ -7,10 +7,11 @@ import {
   categoryDeleteResponseSchema,
   categoryListResponseSchema,
   categoryResponseSchema,
+  transactionListResponseSchema,
 } from '@hub/shared';
 import { createApp } from '../../../app';
 import { closeDb, getDb } from '../../../config/db';
-import { expenseCategories, transactions } from '../../../db/schema';
+import { expenseCategories } from '../../../db/schema';
 import { resetDb } from '../../../test/db';
 import { register } from '../../../test/auth-helpers';
 
@@ -39,6 +40,22 @@ async function categoryId(t: string, name: string) {
   return cats.find((c) => c.name === name)!.id;
 }
 
+const TRANSACTIONS = '/api/v1/expenses/transactions';
+
+/** Carga un gasto por la API para que la categoría tenga historial. */
+async function addExpense(t: string, categoryId: string) {
+  const res = await request(app)
+    .post(TRANSACTIONS)
+    .set(auth(t))
+    .send({ type: 'expense', amount: '10', categoryId, occurredAt: '2026-12-01' });
+  expect(res.status).toBe(201);
+}
+
+const historyOf = async (t: string) =>
+  transactionListResponseSchema.parse(
+    (await request(app).get(`${TRANSACTIONS}?month=2026-12`).set(auth(t))).body,
+  ).data;
+
 describe('GET /expenses/categories', () => {
   it('lista las 11 categorías sembradas del usuario', async () => {
     const { token } = await session();
@@ -61,15 +78,29 @@ describe('GET /expenses/categories', () => {
   it('no muestra categorías de otros usuarios', async () => {
     const ana = await session('ana@example.com');
     const beto = await session('beto@example.com');
-    await create(ana.token, mascotas);
-    const names = categoryListResponseSchema
-      .parse((await list(beto.token)).body)
-      .data.map((c) => c.name);
-    expect(names).not.toContain('Mascotas');
+    const created = categoryResponseSchema.parse((await create(ana.token, mascotas)).body).data;
+    const idsOf = async (t: string) =>
+      categoryListResponseSchema.parse((await list(t)).body).data.map((c) => c.id);
+    expect(await idsOf(ana.token)).toContain(created.id);
+    expect(await idsOf(beto.token)).not.toContain(created.id);
   });
 
   it('sin sesión → 401', async () => {
     expect((await request(app).get(BASE)).status).toBe(401);
+  });
+});
+
+describe('categorías sin sesión', () => {
+  it('POST, PATCH y DELETE sin token → 401 UNAUTHORIZED', async () => {
+    const id = '7d1c8c2e-1f3a-4b1e-9a55-2b8f0c1d2e3f';
+    for (const res of [
+      await request(app).post(BASE).send(mascotas),
+      await request(app).patch(`${BASE}/${id}`).send({ name: 'X' }),
+      await request(app).delete(`${BASE}/${id}`),
+    ]) {
+      expect(res.status).toBe(401);
+      expect(apiErrorSchema.parse(res.body).error.code).toBe('UNAUTHORIZED');
+    }
   });
 });
 
@@ -93,6 +124,10 @@ describe('POST /expenses/categories', () => {
     const res = await create(token, { ...mascotas, name: 'COMIDA' });
     expect(res.status).toBe(409);
     expect(apiErrorSchema.parse(res.body).error.code).toBe('CONFLICT');
+    const comidas = categoryListResponseSchema
+      .parse((await list(token)).body)
+      .data.filter((c) => c.name.toLowerCase() === 'comida');
+    expect(comidas.map((c) => c.name)).toEqual(['Comida']);
   });
 
   it('el mismo nombre en el otro tipo está permitido', async () => {
@@ -110,6 +145,22 @@ describe('POST /expenses/categories', () => {
   it('ícono fuera del catálogo → 400', async () => {
     const { token } = await session();
     expect((await create(token, { ...mascotas, icon: 'skull' })).status).toBe(400);
+  });
+
+  it('nombre de 61 caracteres → 400 y de 60 se acepta', async () => {
+    const { token } = await session();
+    const res = await create(token, { ...mascotas, name: 'a'.repeat(61) });
+    expect(res.status).toBe(400);
+    expect(apiErrorSchema.parse(res.body).error.code).toBe('VALIDATION_ERROR');
+    expect((await create(token, { ...mascotas, name: 'a'.repeat(60) })).status).toBe(201);
+  });
+
+  it('descripción de 161 caracteres → 400 y de 160 se acepta', async () => {
+    const { token } = await session();
+    const res = await create(token, { ...mascotas, description: 'd'.repeat(161) });
+    expect(res.status).toBe(400);
+    expect(apiErrorSchema.parse(res.body).error.code).toBe('VALIDATION_ERROR');
+    expect((await create(token, { ...mascotas, description: 'd'.repeat(160) })).status).toBe(201);
   });
 
   it('no acepta user_id del body', async () => {
@@ -160,6 +211,27 @@ describe('PATCH /expenses/categories/:id', () => {
     const { token } = await session();
     const id = await categoryId(token, 'Luz');
     expect((await patch(token, id, { name: 'gas' })).status).toBe(409);
+    const luz = categoryListResponseSchema
+      .parse((await list(token)).body)
+      .data.find((c) => c.id === id);
+    expect(luz?.name).toBe('Luz');
+  });
+
+  it('ícono fuera del catálogo → 400 y el ícono no cambia', async () => {
+    const { token } = await session();
+    const id = await categoryId(token, 'Luz');
+    expect((await patch(token, id, { icon: 'skull' })).status).toBe(400);
+    const luz = categoryListResponseSchema
+      .parse((await list(token)).body)
+      .data.find((c) => c.id === id);
+    expect(luz?.icon).toBe('zap');
+  });
+
+  it('UUID inexistente → 404 NOT_FOUND', async () => {
+    const { token } = await session();
+    const res = await patch(token, '7d1c8c2e-1f3a-4b1e-9a55-2b8f0c1d2e3f', { name: 'X' });
+    expect(res.status).toBe(404);
+    expect(apiErrorSchema.parse(res.body).error.code).toBe('NOT_FOUND');
   });
 
   it('categoría de otro usuario → 404 (IDOR)', async () => {
@@ -195,62 +267,37 @@ describe('DELETE /expenses/categories/:id', () => {
   });
 
   it('con movimientos: la archiva, la oculta del listado y conserva el historial', async () => {
-    const { token, userId } = await session();
+    const { token } = await session();
     const id = await categoryId(token, 'Comida');
-    await getDb().insert(transactions).values({
-      userId,
-      categoryId: id,
-      type: 'expense',
-      amount: '1500.00',
-      currency: 'ARS',
-      baseCurrency: 'ARS',
-      baseAmount: '1500.00',
-      occurredAt: '2026-12-01',
-    });
+    await addExpense(token, id);
     const res = await remove(token, id);
     expect(categoryDeleteResponseSchema.parse(res.body).data.result).toBe('archived');
     const names = categoryListResponseSchema
       .parse((await list(token)).body)
       .data.map((c) => c.name);
     expect(names).not.toContain('Comida');
-    const [row] = await getDb()
-      .select()
-      .from(expenseCategories)
-      .where(eq(expenseCategories.id, id));
-    expect(row!.archivedAt).not.toBeNull();
-    expect(row).toMatchObject({ name: 'Comida', icon: 'utensils' });
+    const history = await historyOf(token);
+    expect(history).toHaveLength(1);
+    expect(history[0]!.category).toMatchObject({
+      id,
+      name: 'Comida',
+      icon: 'utensils',
+      archived: true,
+    });
   });
 
   it('tras archivar, se puede crear otra activa con el mismo nombre', async () => {
-    const { token, userId } = await session();
+    const { token } = await session();
     const id = await categoryId(token, 'Comida');
-    await getDb().insert(transactions).values({
-      userId,
-      categoryId: id,
-      type: 'expense',
-      amount: '10.00',
-      currency: 'ARS',
-      baseCurrency: 'ARS',
-      baseAmount: '10.00',
-      occurredAt: '2026-12-01',
-    });
+    await addExpense(token, id);
     await remove(token, id);
     expect((await create(token, { ...mascotas, name: 'Comida' })).status).toBe(201);
   });
 
   it('una categoría archivada ya no se puede editar ni borrar → 404', async () => {
-    const { token, userId } = await session();
+    const { token } = await session();
     const id = await categoryId(token, 'Comida');
-    await getDb().insert(transactions).values({
-      userId,
-      categoryId: id,
-      type: 'expense',
-      amount: '10.00',
-      currency: 'ARS',
-      baseCurrency: 'ARS',
-      baseAmount: '10.00',
-      occurredAt: '2026-12-01',
-    });
+    await addExpense(token, id);
     await remove(token, id);
     expect((await patch(token, id, { name: 'X' })).status).toBe(404);
     expect((await remove(token, id)).status).toBe(404);

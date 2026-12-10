@@ -5,7 +5,7 @@ import { todayInTimeZone, type Category, type Transaction } from '@hub/shared';
 import { App } from '../../../app/App';
 import { setAccessToken } from '../../../shared/api/http';
 import { formatMoney } from '../../../shared/utils/money';
-import { authOk, meOk, mockApi } from '../../../test/api-mock';
+import { authOk, emptyReport, meOk, mockApi } from '../../../test/api-mock';
 
 const today = todayInTimeZone('America/Argentina/Buenos_Aires');
 const subs: Category = {
@@ -33,11 +33,15 @@ const oficial = {
 
 let store: Transaction[];
 
-function api(options: { rate?: () => [number, unknown?]; user?: object } = {}) {
+function api(
+  options: { rate?: () => [number, unknown?]; user?: object; categories?: Category[] } = {},
+) {
+  const baseCurrency = (options.user as { baseCurrency?: string } | undefined)?.baseCurrency;
   return mockApi({
     '/auth/refresh': () => [200, authOk],
     '/users/me': () => [200, meOk({ user: options.user as never })],
-    '/expenses/categories': () => [200, { data: [subs] }],
+    '/expenses/categories': () => [200, { data: options.categories ?? [subs] }],
+    '/expenses/reports/monthly': () => [200, emptyReport(today.slice(0, 7), baseCurrency)],
     '/exchange-rates': options.rate ?? (() => [200, oficial]),
     '/expenses/transactions': (body, method) => {
       if (method === 'POST') {
@@ -191,12 +195,90 @@ describe('compositor en USD (base ARS)', () => {
   });
 });
 
+describe('compositor en USD: casos adicionales', () => {
+  it('marca la cotización como desactualizada cuando el servidor la informa vieja', async () => {
+    api({
+      rate: () => [200, { data: { ...oficial.data, stale: true } }],
+    });
+    const { u, form } = await openComposer();
+    await u.selectOptions(within(form).getByLabelText('Moneda'), 'USD');
+    await u.type(within(form).getByLabelText('Monto'), '10');
+    const breakdown = await within(form).findByRole('table', {
+      name: 'Desglose del precio en pesos',
+    });
+    expect(within(breakdown).getByRole('row', { name: /^Cotización oficial/ })).toHaveTextContent(
+      text(`${ars('1656.70')} (desactualizada)`),
+    );
+  });
+
+  it('la cotización vigente no se marca como desactualizada', async () => {
+    api();
+    const { u, form } = await openComposer();
+    await u.selectOptions(within(form).getByLabelText('Moneda'), 'USD');
+    await u.type(within(form).getByLabelText('Monto'), '10');
+    const breakdown = await within(form).findByRole('table', {
+      name: 'Desglose del precio en pesos',
+    });
+    expect(breakdown).not.toHaveTextContent('desactualizada');
+  });
+
+  it('el IIBB del desglose usa la alícuota del perfil sobre el monto convertido sin impuestos', async () => {
+    api({ user: { cardPaymentMode: 'dollars', iibbRate: '3.00' } });
+    const { u, form } = await openComposer();
+    await u.selectOptions(within(form).getByLabelText('Moneda'), 'USD');
+    await u.type(within(form).getByLabelText('Monto'), '10');
+    const breakdown = await within(form).findByRole('table', {
+      name: 'Desglose del precio en pesos',
+    });
+    // 10 USD × 1656,70 = 16.567,00 sin impuestos; 3 % = 497,01.
+    expect(within(breakdown).getByRole('row', { name: /^Sin impuestos/ })).toHaveTextContent(
+      ars('16567'),
+    );
+    const iibb = within(breakdown).getByRole('row', { name: /^IIBB/ });
+    expect(iibb).toHaveTextContent('IIBB (3 %)');
+    expect(iibb).toHaveTextContent(ars('497.01'));
+  });
+
+  it('un monto con 3 decimales muestra el error y no llama a la API', async () => {
+    const fetchMock = api();
+    const { u, form } = await openComposer();
+    await u.selectOptions(within(form).getByLabelText('Moneda'), 'USD');
+    await u.type(within(form).getByLabelText('Monto'), '10,555');
+    await u.click(within(form).getByRole('button', { name: 'Guardar' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent(
+      'Ingresá un monto mayor a cero, con hasta 2 decimales.',
+    );
+    expect(postBody(fetchMock)).toBeUndefined();
+  });
+
+  it('sin categorías pide elegir una y no llama a la API', async () => {
+    const fetchMock = api({ categories: [] });
+    const { u, form } = await openComposer();
+    await u.type(within(form).getByLabelText('Monto'), '10');
+    await u.click(within(form).getByRole('button', { name: 'Guardar' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('Elegí una categoría.');
+    expect(postBody(fetchMock)).toBeUndefined();
+  });
+});
+
 describe('usuarios con otra moneda base', () => {
   it('no ofrecen otra moneda: todo se carga en su moneda base', async () => {
-    api({ user: { baseCurrency: 'USD' } });
-    const { form } = await openComposer();
+    const fetchMock = api({ user: { baseCurrency: 'USD' } });
+    const { u, form } = await openComposer();
     expect(within(form).queryByLabelText('Moneda')).not.toBeInTheDocument();
-    expect(within(form).getByText('USD')).toBeInTheDocument();
+    expect(within(form).getByText('USD', { exact: true })).toBeInTheDocument();
+    await u.type(within(form).getByLabelText('Monto'), '10');
+    await u.click(within(form).getByRole('button', { name: 'Guardar' }));
+    await screen.findByRole('button', { name: 'Nuevo movimiento' });
+    // Sin moneda distinta de la base, el alta no envía currency ni cotización.
+    expect(postBody(fetchMock)).toEqual({
+      type: 'expense',
+      amount: '10.00',
+      categoryId: subs.id,
+      occurredAt: today,
+      description: null,
+      isRecurring: false,
+    });
   });
 });
 

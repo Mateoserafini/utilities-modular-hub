@@ -21,6 +21,16 @@ describe('rate limiting de auth', () => {
     expect(apiErrorSchema.parse(res.body).error.code).toBe('RATE_LIMITED');
   });
 
+  it('/auth/register también tiene límite: la tercera llamada responde 429 RATE_LIMITED', async () => {
+    const app = createApp({ authRateLimitMax: 2 });
+    const post = () => request(app).post('/api/v1/auth/register').send({});
+    expect((await post()).status).toBe(400);
+    expect((await post()).status).toBe(400);
+    const res = await post();
+    expect(res.status).toBe(429);
+    expect(apiErrorSchema.parse(res.body).error.code).toBe('RATE_LIMITED');
+  });
+
   it('el contador vive en la DB: dos instancias de la app lo comparten', async () => {
     const first = createApp({ authRateLimitMax: 2 });
     const second = createApp({ authRateLimitMax: 2 });

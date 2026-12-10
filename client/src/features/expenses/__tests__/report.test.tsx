@@ -1,6 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { todayInTimeZone, type MonthlyReport } from '@hub/shared';
+import { shiftMonth, todayInTimeZone, type MonthlyReport } from '@hub/shared';
 import { App } from '../../../app/App';
 import { setAccessToken } from '../../../shared/api/http';
 import { formatMoney } from '../../../shared/utils/money';
@@ -17,6 +18,7 @@ function report(partial: Partial<MonthlyReport> = {}): MonthlyReport {
     expense: '13600.50',
     balance: '486399.50',
     excludedCount: 0,
+    otherCurrencies: [],
     byCategory: [
       {
         categoryId: '00000000-0000-4000-8000-000000000001',
@@ -67,6 +69,8 @@ function renderWith(data: MonthlyReport) {
 
 beforeEach(() => setAccessToken(null));
 
+const serverError = { error: { code: 'INTERNAL', message: 'Error interno.', details: [] } };
+
 describe('resumen del mes', () => {
   it('muestra ingresos, gastos y balance', async () => {
     renderWith(report());
@@ -92,7 +96,7 @@ describe('resumen del mes', () => {
     );
   });
 
-  it('marca el balance negativo', async () => {
+  it('muestra el balance negativo con signo −', async () => {
     renderWith(report({ income: '0.00', expense: '100.00', balance: '-100.00', byCategory: [] }));
     const summary = await screen.findByRole('region', { name: 'Resumen del mes' });
     expect(await within(summary).findByText(`−${ars('100')}`)).toBeInTheDocument();
@@ -107,9 +111,108 @@ describe('resumen del mes', () => {
     ).toBeInTheDocument();
   });
 
+  it('muestra los totales de cada otra moneda base, sin convertir', async () => {
+    renderWith(
+      report({
+        excludedCount: 2,
+        otherCurrencies: [
+          { currency: 'USD', income: '200.00', expense: '50.00', balance: '150.00', count: 2 },
+        ],
+      }),
+    );
+    const list = await screen.findByRole('list', { name: 'Otras monedas base' });
+    const items = within(list).getAllByRole('listitem');
+    expect(items).toHaveLength(1);
+    const usd = (v: string) => formatMoney(v, 'USD').replace(/\s/g, ' ');
+    expect(items[0]).toHaveTextContent('USD');
+    expect(items[0]).toHaveTextContent(`Ingresos ${usd('200')}`);
+    expect(items[0]).toHaveTextContent(`Gastos ${usd('50')}`);
+    expect(items[0]).toHaveTextContent(`Balance ${usd('150')}`);
+  });
+
+  it('con varias otras monedas base muestra una fila por moneda, en el orden recibido', async () => {
+    renderWith(
+      report({
+        excludedCount: 3,
+        otherCurrencies: [
+          { currency: 'ARS', income: '40.00', expense: '10.00', balance: '30.00', count: 2 },
+          { currency: 'USD', income: '0.00', expense: '7.00', balance: '-7.00', count: 1 },
+        ],
+      }),
+    );
+    const list = await screen.findByRole('list', { name: 'Otras monedas base' });
+    const items = within(list).getAllByRole('listitem');
+    expect(items).toHaveLength(2);
+    const usd = (v: string) => formatMoney(v, 'USD').replace(/\s/g, ' ');
+    expect(items[0]!.textContent!.startsWith('ARS')).toBe(true);
+    expect(items[1]!.textContent!.startsWith('USD')).toBe(true);
+    expect(items[0]).toHaveTextContent(`Balance ${ars('30')}`);
+    expect(items[1]).toHaveTextContent(`Balance −${usd('7')}`);
+  });
+
+  it('sin otras monedas base no muestra ese bloque', async () => {
+    renderWith(report());
+    await screen.findByRole('region', { name: 'Resumen del mes' });
+    expect(screen.queryByRole('list', { name: 'Otras monedas base' })).not.toBeInTheDocument();
+  });
+
   it('sin gastos no muestra el desglose', async () => {
     renderWith(report({ expense: '0.00', byCategory: [] }));
     await screen.findByRole('region', { name: 'Resumen del mes' });
     expect(screen.queryByRole('list', { name: 'Gastos por categoría' })).not.toBeInTheDocument();
+  });
+
+  it('si el resumen falla muestra el error y no muestra totales', async () => {
+    mockApi({
+      '/auth/refresh': () => [200, authOk],
+      '/users/me': () => [200, meOk()],
+      '/expenses/categories': () => [200, { data: [] }],
+      '/expenses/transactions': () => [200, { data: [], meta: { month } }],
+      '/expenses/reports/monthly': () => [500, serverError],
+    });
+    window.history.pushState({}, '', '/expenses');
+    render(<App />);
+    const summary = await screen.findByRole('region', { name: 'Resumen del mes' });
+    expect(
+      await within(summary).findByText('No se pudo cargar el resumen.', {}, { timeout: 5000 }),
+    ).toBeInTheDocument();
+    expect(within(summary).queryByText('Balance')).not.toBeInTheDocument();
+  });
+
+  it('"Mes anterior" pide el resumen del mes anterior y lo muestra', async () => {
+    const previous = shiftMonth(month, -1);
+    const api = mockApi({
+      '/auth/refresh': () => [200, authOk],
+      '/users/me': () => [200, meOk()],
+      '/expenses/categories': () => [200, { data: [] }],
+      '/expenses/transactions': (_b, _m, url) => [
+        200,
+        { data: [], meta: { month: url.searchParams.get('month') ?? month } },
+      ],
+      '/expenses/reports/monthly': (_b, _m, url) =>
+        url.searchParams.get('month') === previous
+          ? [
+              200,
+              {
+                data: report({
+                  month: previous,
+                  income: '0.00',
+                  expense: '70.00',
+                  balance: '-70.00',
+                  byCategory: [],
+                }),
+              },
+            ]
+          : [200, { data: report() }],
+    });
+    window.history.pushState({}, '', '/expenses');
+    render(<App />);
+    const summary = await screen.findByRole('region', { name: 'Resumen del mes' });
+    expect(await within(summary).findByText(ars('486399.50'))).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Mes anterior' }));
+    expect(await within(summary).findByText(`−${ars('70')}`)).toBeInTheDocument();
+    expect(
+      api.mock.calls.some(([url]) => String(url).includes(`/reports/monthly?month=${previous}`)),
+    ).toBe(true);
   });
 });

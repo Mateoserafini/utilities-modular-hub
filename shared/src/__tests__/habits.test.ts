@@ -33,6 +33,12 @@ describe('createHabitInputSchema', () => {
       createHabitInputSchema.parse({ ...base, frequencyType: 'weekdays', targetDays: [5, 1, 3] })
         .targetDays,
     ).toEqual([1, 3, 5]);
+    for (const ok of [[7], [1, 2, 3, 4, 5, 6, 7]]) {
+      expect(
+        createHabitInputSchema.parse({ ...base, frequencyType: 'weekdays', targetDays: ok })
+          .targetDays,
+      ).toEqual(ok);
+    }
     for (const targetDays of [[], [0], [8], [1, 1], undefined]) {
       expect(
         createHabitInputSchema.safeParse({ ...base, frequencyType: 'weekdays', targetDays })
@@ -41,10 +47,17 @@ describe('createHabitInputSchema', () => {
     }
   });
 
-  it('diario ignora targetDays', () => {
+  it('diario ignora targetDays y acepta null (lo que envía el client)', () => {
     expect(
       createHabitInputSchema.parse({ ...base, frequencyType: 'daily', targetDays: [1] }).targetDays,
     ).toBeNull();
+    expect(createHabitInputSchema.parse({ name: 'Leer', targetDays: null }).targetDays).toBeNull();
+  });
+
+  it('rechaza un color que no es #RRGGBB', () => {
+    for (const color of ['#abc', 'verde', '0f766e']) {
+      expect(createHabitInputSchema.safeParse({ ...base, color }).success).toBe(false);
+    }
   });
 
   it('rechaza ícono fuera del catálogo y nombre vacío', () => {
@@ -66,11 +79,5 @@ describe('habitToggleInputSchema', () => {
   it('la fecha es opcional y debe ser válida', () => {
     expect(habitToggleInputSchema.parse({})).toEqual({});
     expect(habitToggleInputSchema.safeParse({ date: '2026-02-30' }).success).toBe(false);
-  });
-});
-
-describe('createHabitInputSchema con targetDays null', () => {
-  it('acepta null en hábitos diarios (lo que envía el client)', () => {
-    expect(createHabitInputSchema.parse({ name: 'Leer', targetDays: null }).targetDays).toBeNull();
   });
 });

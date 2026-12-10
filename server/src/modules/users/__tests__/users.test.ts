@@ -34,23 +34,33 @@ const toggle = (token: string, key: string, enabled: unknown) =>
 
 describe('GET /api/v1/users/me', () => {
   it('devuelve perfil, preferencias y módulos activos', async () => {
-    const { token } = await session();
+    const { token, userId } = await session();
     const res = await getMe(token);
     expect(res.status).toBe(200);
-    const { data } = meResponseSchema.parse(res.body);
-    expect(data.user).toMatchObject({
+    // Se compara el body crudo: sin passwordHash, googleId ni ningún campo de más.
+    expect(res.body.data.user).toEqual({
+      id: userId,
       email: 'ana@example.com',
+      name: 'Ana Pérez',
+      avatarUrl: null,
       baseCurrency: 'ARS',
+      timezone: 'America/Argentina/Buenos_Aires',
       theme: 'light',
+      emailVerified: false,
+      cardPaymentMode: 'pesos',
+      iibbRate: '2.00',
     });
+    const { data } = meResponseSchema.parse(res.body);
     expect(data.modules).toEqual([
       { key: 'expenses', enabled: true },
       { key: 'habits', enabled: true },
     ]);
   });
 
-  it('sin token → 401', async () => {
-    expect((await request(app).get('/api/v1/users/me')).status).toBe(401);
+  it('sin token → 401 UNAUTHORIZED', async () => {
+    const res = await request(app).get('/api/v1/users/me');
+    expect(res.status).toBe(401);
+    expect(apiErrorSchema.parse(res.body).error.code).toBe('UNAUTHORIZED');
   });
 
   it('token de un usuario borrado → 401', async () => {
@@ -107,6 +117,24 @@ describe('PATCH /api/v1/users/me', () => {
     expect((await patchMe(token, {})).status).toBe(400);
   });
 
+  it('PATCH /users/me y PATCH de módulos sin token → 401 UNAUTHORIZED', async () => {
+    for (const res of [
+      await request(app).patch('/api/v1/users/me').send({ theme: 'dark' }),
+      await request(app).patch('/api/v1/users/me/modules/habits').send({ enabled: false }),
+    ]) {
+      expect(res.status).toBe(401);
+      expect(apiErrorSchema.parse(res.body).error.code).toBe('UNAUTHORIZED');
+    }
+  });
+
+  it('moneda base fuera del catálogo → 400 y el valor anterior se conserva', async () => {
+    const { token } = await session();
+    const res = await patchMe(token, { baseCurrency: 'XYZ' });
+    expect(res.status).toBe(400);
+    expect(apiErrorSchema.parse(res.body).error.message).toBe('Moneda no soportada.');
+    expect(meResponseSchema.parse((await getMe(token)).body).data.user.baseCurrency).toBe('ARS');
+  });
+
   it('solo modifica al usuario del token', async () => {
     const ana = await session('ana@example.com');
     const beto = await session('beto@example.com');
@@ -156,8 +184,16 @@ describe('PATCH /api/v1/users/me/modules/:moduleKey', () => {
 
 describe('preferencias de tarjeta', () => {
   it('por defecto: resumen en pesos e IIBB 2 %', async () => {
-    const { token } = await session();
-    expect(meResponseSchema.parse((await getMe(token)).body).data.user).toMatchObject({
+    const { token, userId } = await session();
+    expect((await getMe(token)).body.data.user).toEqual({
+      id: userId,
+      email: 'ana@example.com',
+      name: 'Ana Pérez',
+      avatarUrl: null,
+      baseCurrency: 'ARS',
+      timezone: 'America/Argentina/Buenos_Aires',
+      theme: 'light',
+      emailVerified: false,
       cardPaymentMode: 'pesos',
       iibbRate: '2.00',
     });
@@ -172,8 +208,20 @@ describe('preferencias de tarjeta', () => {
     });
   });
 
-  it('IIBB fuera de 0–10 % → 400', async () => {
+  it('IIBB entero se normaliza a 2 decimales: "10" → "10.00"', async () => {
     const { token } = await session();
-    expect((await patchMe(token, { iibbRate: '12' })).status).toBe(400);
+    const res = await patchMe(token, { iibbRate: '10' });
+    expect(res.status).toBe(200);
+    expect(meResponseSchema.parse(res.body).data.user.iibbRate).toBe('10.00');
+  });
+
+  it('IIBB fuera de 0–10 % → 400 y el valor anterior se conserva', async () => {
+    const { token } = await session();
+    for (const iibbRate of ['12', '10.01']) {
+      const res = await patchMe(token, { iibbRate });
+      expect(res.status).toBe(400);
+      expect(apiErrorSchema.parse(res.body).error.message).toBe('IIBB debe estar entre 0 y 10 %.');
+    }
+    expect(meResponseSchema.parse((await getMe(token)).body).data.user.iibbRate).toBe('2.00');
   });
 });

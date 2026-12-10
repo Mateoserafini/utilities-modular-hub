@@ -49,7 +49,7 @@ const okSchema = z.object({ data: z.object({ ok: z.boolean() }) });
 beforeEach(() => setAccessToken(null));
 
 describe('apiRequest', () => {
-  it('agrega el Bearer token y valida la respuesta con el esquema', async () => {
+  it('agrega el Bearer token', async () => {
     setAccessToken('A1');
     const fetchMock = mockFetch(() => json(200, { data: { ok: true } }));
     await expect(apiRequest('/api/v1/x', { schema: okSchema })).resolves.toEqual({
@@ -158,5 +158,66 @@ describe('apiRequest', () => {
     const init = fetchMock.mock.calls[0]![1]!;
     expect(init.body).toBe(form);
     expect(new Headers(init.headers).get('Content-Type')).toBeNull();
+  });
+
+  it('una respuesta que no cumple el esquema lanza INVALID_RESPONSE', async () => {
+    mockFetch(() => json(200, { data: { ok: 'no-es-booleano' } }));
+    const err = (await apiRequest('/api/v1/x', { schema: okSchema }).catch(
+      (e: unknown) => e,
+    )) as ApiRequestError;
+    expect(err).toBeInstanceOf(ApiRequestError);
+    expect(err).toMatchObject({
+      status: 200,
+      code: 'INVALID_RESPONSE',
+      message: 'Respuesta inesperada del servidor.',
+    });
+  });
+
+  it('un error que no es JSON estándar lanza UNKNOWN_ERROR con el status', async () => {
+    mockFetch(() => new Response('<html>Bad gateway</html>', { status: 502 }));
+    const err = (await apiRequest('/api/v1/x', { schema: okSchema }).catch(
+      (e: unknown) => e,
+    )) as ApiRequestError;
+    expect(err).toBeInstanceOf(ApiRequestError);
+    expect(err).toMatchObject({
+      status: 502,
+      code: 'UNKNOWN_ERROR',
+      message: 'Ocurrió un error inesperado.',
+    });
+  });
+
+  it('si el refresh responde 200 con un cuerpo inválido, la sesión se da por vencida', async () => {
+    setAccessToken('viejo');
+    const expired = vi.fn();
+    const off = onSessionExpired(expired);
+    mockFetch((url) =>
+      url.endsWith('/auth/refresh')
+        ? json(200, { data: { accessToken: 'sin-usuario' } })
+        : json(401, { error: { code: 'UNAUTHORIZED', message: 'Sesión vencida', details: [] } }),
+    );
+    const err = (await apiRequest('/api/v1/x', { schema: okSchema }).catch(
+      (e: unknown) => e,
+    )) as ApiRequestError;
+    expect(err).toMatchObject({ status: 401, message: 'Sesión vencida' });
+    expect(getAccessToken()).toBeNull();
+    expect(expired).toHaveBeenCalledOnce();
+    off();
+  });
+
+  it('si el refresh falla por red, la sesión se da por vencida', async () => {
+    setAccessToken('viejo');
+    const expired = vi.fn();
+    const off = onSessionExpired(expired);
+    mockFetch((url) => {
+      if (url.endsWith('/auth/refresh')) throw new TypeError('Failed to fetch');
+      return json(401, { error: { code: 'UNAUTHORIZED', message: 'Sesión vencida', details: [] } });
+    });
+    const err = (await apiRequest('/api/v1/x', { schema: okSchema }).catch(
+      (e: unknown) => e,
+    )) as ApiRequestError;
+    expect(err).toMatchObject({ status: 401, message: 'Sesión vencida' });
+    expect(getAccessToken()).toBeNull();
+    expect(expired).toHaveBeenCalledOnce();
+    off();
   });
 });

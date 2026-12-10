@@ -195,8 +195,8 @@ describe('hábitos', () => {
     expect(JSON.parse(String(call[1]!.body))).toMatchObject({ name: 'Leer 20 min' });
   });
 
-  it('archivar pide confirmación y avisa el resultado', async () => {
-    api({
+  it('eliminar (archiva) un hábito con historial: pide confirmación, llama al DELETE y avisa el resultado', async () => {
+    const fetchMock = api({
       [`/habits/${ID1}`]: () => {
         store = [];
         return [200, { data: { id: ID1, result: 'archived' } }];
@@ -204,12 +204,57 @@ describe('hábitos', () => {
     });
     const u = renderAt();
     await u.click(await screen.findByRole('button', { name: 'Eliminar Leer' }));
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
     await u.click(screen.getByRole('button', { name: 'Confirmar' }));
+    const del = fetchMock.mock.calls.filter(([, init]) => init?.method === 'DELETE');
+    expect(del).toHaveLength(1);
+    expect(String(del[0]![0])).toMatch(new RegExp(`/habits/${ID1}$`));
     expect(await screen.findByRole('status')).toHaveTextContent(
       'Leer quedó archivado: se conserva su historial.',
     );
     await waitFor(() =>
       expect(screen.queryByRole('article', { name: 'Leer' })).not.toBeInTheDocument(),
+    );
+  });
+
+  it('un nombre vacío muestra el error y no llama a la API', async () => {
+    const fetchMock = api();
+    const u = renderAt();
+    await screen.findByRole('article', { name: 'Leer' });
+    await u.click(screen.getByRole('button', { name: 'Nuevo hábito' }));
+    const form = screen.getByRole('form', { name: 'Nuevo hábito' });
+    await u.click(within(form).getByRole('button', { name: 'Guardar' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('El nombre es obligatorio.');
+    expect(
+      fetchMock.mock.calls.some(
+        ([url, init]) => init?.method === 'POST' && String(url).endsWith('/habits'),
+      ),
+    ).toBe(false);
+  });
+
+  it('cancelar la eliminación conserva el hábito y no llama a la API', async () => {
+    const fetchMock = api();
+    const u = renderAt();
+    await u.click(await screen.findByRole('button', { name: 'Eliminar Leer' }));
+    await u.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.getByRole('article', { name: 'Leer' })).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
+  });
+
+  it('si el servidor falla al marcar hoy, muestra el error y el hábito sigue sin marcar', async () => {
+    api({
+      [`/habits/${ID1}/toggle`]: () => [
+        500,
+        { error: { code: 'INTERNAL', message: 'Error interno.', details: [] } },
+      ],
+    });
+    const u = renderAt();
+    const card = await screen.findByRole('article', { name: 'Leer' });
+    await u.click(within(card).getByRole('button', { name: 'Marcar Leer como hecho hoy' }));
+    expect(await within(card).findByRole('alert')).toHaveTextContent('Error interno.');
+    expect(within(card).getByRole('button', { name: 'Marcar Leer como hecho hoy' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
     );
   });
 

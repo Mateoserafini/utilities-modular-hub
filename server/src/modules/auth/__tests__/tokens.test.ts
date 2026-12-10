@@ -1,4 +1,6 @@
+import { SignJWT } from 'jose';
 import { describe, expect, it } from 'vitest';
+import { getEnv } from '../../../config/env';
 import {
   hashToken,
   signAccessToken,
@@ -26,14 +28,46 @@ describe('tokens', () => {
     await expect(verifyAccessToken(token)).rejects.toThrow();
   });
 
-  it('dos refresh tokens del mismo usuario son distintos y vencen en 30 días', async () => {
+  it('dos refresh tokens del mismo usuario son distintos y ambos verifican', async () => {
     const a = await signRefreshToken(userId);
     const b = await signRefreshToken(userId);
     expect(a.token).not.toBe(b.token);
-    const days = (a.expiresAt.getTime() - Date.now()) / 86_400_000;
-    expect(days).toBeGreaterThan(29.9);
-    expect(days).toBeLessThanOrEqual(30);
     await expect(verifyRefreshToken(a.token)).resolves.toBe(userId);
+    await expect(verifyRefreshToken(b.token)).resolves.toBe(userId);
+  });
+
+  it('el refresh token vence a los 30 días desde su emisión', async () => {
+    const before = Date.now();
+    const { expiresAt } = await signRefreshToken(userId);
+    const after = Date.now();
+    const ttl = 30 * 86_400_000;
+    expect(expiresAt.getTime()).toBeGreaterThanOrEqual(before + ttl);
+    expect(expiresAt.getTime()).toBeLessThanOrEqual(after + ttl);
+  });
+
+  it('no acepta un access token como refresh token', async () => {
+    await expect(verifyRefreshToken(await signAccessToken(userId))).rejects.toThrow();
+  });
+
+  it('rechaza un access token vencido', async () => {
+    const expired = await new SignJWT({ typ: 'access' })
+      .setProtectedHeader({ alg: 'HS256' })
+      .setSubject(userId)
+      .setIssuedAt()
+      .setExpirationTime('-1m')
+      .sign(new TextEncoder().encode(getEnv().JWT_ACCESS_SECRET));
+    await expect(verifyAccessToken(expired)).rejects.toMatchObject({ code: 'ERR_JWT_EXPIRED' });
+  });
+
+  it('rechaza un access token firmado con otro secreto', async () => {
+    const forged = await new SignJWT({ typ: 'access' })
+      .setProtectedHeader({ alg: 'HS256' })
+      .setSubject(userId)
+      .setExpirationTime('5m')
+      .sign(new TextEncoder().encode('otro-secreto-de-al-menos-32-caracteres-xx'));
+    await expect(verifyAccessToken(forged)).rejects.toMatchObject({
+      code: 'ERR_JWS_SIGNATURE_VERIFICATION_FAILED',
+    });
   });
 
   it('hashToken es SHA-256 hex determinístico', () => {

@@ -59,6 +59,15 @@ describe('GET /exchange-rates', () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
+  it('en el límite exacto de 60 minutos ya está vencida y refresca', async () => {
+    const t = await token();
+    await get(t);
+    now = minutes(60);
+    fetcher.mockResolvedValue({ rate: '1510.0000', fetchedAt: now });
+    expect(exchangeRateResponseSchema.parse((await get(t)).body).data.rate).toBe('1510.0000');
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
   it('vencido el TTL refresca y actualiza la cache', async () => {
     const t = await token();
     await get(t);
@@ -90,15 +99,18 @@ describe('GET /exchange-rates', () => {
     expect(apiErrorSchema.parse(res.body).error.code).toBe('RATE_UNAVAILABLE');
   });
 
-  it('par no soportado → 400', async () => {
+  it('par no soportado → 400 VALIDATION_ERROR', async () => {
     const res = await request(app)
       .get('/api/v1/exchange-rates?from=EUR&to=ARS')
       .set('Authorization', `Bearer ${await token()}`);
     expect(res.status).toBe(400);
+    expect(apiErrorSchema.parse(res.body).error.code).toBe('VALIDATION_ERROR');
   });
 
-  it('sin sesión → 401', async () => {
-    expect((await request(app).get(URL_)).status).toBe(401);
+  it('sin sesión → 401 UNAUTHORIZED', async () => {
+    const res = await request(app).get(URL_);
+    expect(res.status).toBe(401);
+    expect(apiErrorSchema.parse(res.body).error.code).toBe('UNAUTHORIZED');
   });
 });
 
@@ -119,8 +131,9 @@ describe('createDolarApiFetcher', () => {
       type: 'oficial',
     });
     expect(result).toEqual({ rate: '1520.5000', fetchedAt: new Date('2026-12-09T14:00:00.000Z') });
-    expect(String((fetchImpl.mock.calls[0] as unknown[] | undefined)?.[0])).toBe(
+    expect(fetchImpl).toHaveBeenCalledWith(
       'https://dolarapi.com/v1/dolares/oficial',
+      expect.anything(),
     );
   });
 

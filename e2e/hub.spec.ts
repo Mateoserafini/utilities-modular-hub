@@ -12,6 +12,16 @@ test('Hub: resumen de gastos y hábitos de hoy con check en un toque', async ({ 
     .click();
   await expect(page.getByRole('article', { name: 'Meditar' })).toBeVisible();
 
+  // Un ingreso para que el resumen del Hub tenga un monto que verificar.
+  await page.goto('/expenses');
+  await page.getByRole('button', { name: 'Nuevo movimiento' }).click();
+  const movement = page.getByRole('form', { name: 'Nuevo movimiento' });
+  await movement.getByRole('radio', { name: 'Ingreso' }).click();
+  await movement.getByLabel('Monto').fill('12345');
+  await movement.getByLabel('Categoría').selectOption({ label: 'Sueldo' });
+  await movement.getByRole('button', { name: 'Guardar' }).click();
+  await expect(movement).toBeHidden();
+
   await page.goto('/');
   const habits = page.getByRole('region', { name: 'Hábitos de hoy' });
   await habits.getByRole('button', { name: 'Marcar Meditar como hecho hoy' }).click();
@@ -19,6 +29,9 @@ test('Hub: resumen de gastos y hábitos de hoy con check en un toque', async ({ 
 
   const expenses = page.getByRole('region', { name: 'Gastos del mes' });
   await expect(expenses.getByText('Balance')).toBeVisible();
+  // Balance e Ingresos muestran el ingreso cargado; Gastos queda en cero.
+  await expect(expenses.getByText('$ 12.345,00', { exact: true })).toHaveCount(2);
+  await expect(expenses.getByRole('definition')).toHaveText(['$ 12.345,00', '$ 0,00']);
   await expenses.getByRole('link', { name: 'Nuevo movimiento' }).click();
   await expect(page.getByRole('form', { name: 'Nuevo movimiento' })).toBeVisible();
 });

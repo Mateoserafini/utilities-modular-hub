@@ -28,8 +28,8 @@ test('cargar, editar y borrar movimientos persiste tras recargar', async ({ page
   await addMovement(page, { amount: '1500,50', category: 'Comida', description: 'Verdulería' });
 
   await expect(list.getByText('Verdulería')).toBeVisible();
-  await expect(list.getByText(/−\$\s?1\.500,50/)).toBeVisible();
-  await expect(list.getByText(/\+\$\s?850\.000,00/)).toBeVisible();
+  await expect(list.getByText('−$ 1.500,50', { exact: true })).toBeVisible();
+  await expect(list.getByText('+$ 850.000,00', { exact: true })).toBeVisible();
 
   await page.reload();
   await expect(list.getByText('Verdulería')).toBeVisible();
@@ -38,15 +38,16 @@ test('cargar, editar y borrar movimientos persiste tras recargar', async ({ page
   const edit = page.getByRole('form', { name: 'Editar movimiento' });
   await edit.getByLabel('Monto').fill('1600');
   await edit.getByRole('button', { name: 'Guardar' }).click();
-  await expect(list.getByText(/−\$\s?1\.600,00/)).toBeVisible();
+  await expect(list.getByText('−$ 1.600,00', { exact: true })).toBeVisible();
+  await expect(list.getByText('−$ 1.500,50', { exact: true })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Eliminar Sueldo' }).click();
   await page.getByRole('button', { name: 'Confirmar' }).click();
-  await expect(list.getByText(/850\.000/)).toHaveCount(0);
+  await expect(list.getByText('+$ 850.000,00', { exact: true })).toHaveCount(0);
 
   await page.reload();
-  await expect(list.getByText(/−\$\s?1\.600,00/)).toBeVisible();
-  await expect(list.getByText(/850\.000/)).toHaveCount(0);
+  await expect(list.getByText('−$ 1.600,00', { exact: true })).toBeVisible();
+  await expect(list.getByText('+$ 850.000,00', { exact: true })).toHaveCount(0);
 });
 
 test('un movimiento con fecha de otro mes aparece en ese mes', async ({ page }) => {
@@ -58,4 +59,23 @@ test('un movimiento con fecha de otro mes aparece en ese mes', async ({ page }) 
   await form.getByRole('button', { name: 'Guardar' }).click();
   await expect(page.getByText('Enero de 2026')).toBeVisible();
   await expect(page.getByRole('list', { name: 'Movimientos' }).getByText('Luz')).toBeVisible();
+
+  // El mes actual no se contaminó con ese movimiento.
+  await page.reload();
+  await expect(
+    page.getByRole('list', { name: 'Movimientos' }).getByText('No hay movimientos en este mes.'),
+  ).toBeVisible();
+});
+
+test('cancelar la eliminación conserva el movimiento, también tras recargar', async ({ page }) => {
+  await addMovement(page, { amount: '700', category: 'Comida', description: 'Panadería' });
+  const list = page.getByRole('list', { name: 'Movimientos' });
+  await page.getByRole('button', { name: 'Eliminar Panadería' }).click();
+  await page.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(list.getByText('Panadería')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Eliminar Panadería' })).toBeVisible();
+
+  await page.reload();
+  await expect(list.getByText('Panadería')).toBeVisible();
+  await expect(list.getByText('−$ 700,00', { exact: true })).toBeVisible();
 });

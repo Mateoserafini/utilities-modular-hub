@@ -32,7 +32,13 @@ test(
     await expect(menu).toBeHidden();
 
     await open.click();
-    await page.getByTestId('drawer-backdrop').click({ position: { x: 370, y: 400 } });
+    // Toca el fondo oscuro justo a la derecha del panel, calculado desde su caja.
+    const panel = await menu.boundingBox();
+    const backdrop = await page.getByTestId('drawer-backdrop').boundingBox();
+    expect(panel).not.toBeNull();
+    expect(backdrop).not.toBeNull();
+    const outsideX = panel!.width + (backdrop!.width - panel!.width) / 2;
+    await page.getByTestId('drawer-backdrop').click({ position: { x: outsideX, y: backdrop!.height / 2 } });
     await expect(menu).toBeHidden();
 
     for (const section of ['Gastos', 'Hábitos', 'Módulos', 'Resumen']) {

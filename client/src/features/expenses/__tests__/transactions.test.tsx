@@ -5,7 +5,7 @@ import { shiftMonth, todayInTimeZone, type Category, type Transaction } from '@h
 import { App } from '../../../app/App';
 import { setAccessToken } from '../../../shared/api/http';
 import { formatMoney } from '../../../shared/utils/money';
-import { authOk, meOk, mockApi } from '../../../test/api-mock';
+import { authOk, emptyReport, meOk, mockApi } from '../../../test/api-mock';
 
 const TZ = 'America/Argentina/Buenos_Aires';
 // Testing Library normaliza los espacios del DOM (incluido el NBSP de Intl).
@@ -72,6 +72,7 @@ function api(extra: Record<string, (b: unknown, m: string, u: URL) => [number, u
     '/auth/refresh': () => [200, authOk],
     '/users/me': () => [200, meOk()],
     '/expenses/categories': () => [200, { data: categories }],
+    '/expenses/reports/monthly': () => [200, emptyReport(month)],
     '/expenses/transactions': (body, method, url) => {
       if (method === 'POST') {
         const input = body as {
@@ -113,9 +114,14 @@ describe('movimientos', () => {
     renderAt('/expenses');
     const list = await screen.findByRole('list', { name: 'Movimientos' });
     expect(await within(list).findByText('Verdulería')).toBeInTheDocument();
-    expect(within(list).getByText(money('−', '1500.50'))).toBeInTheDocument();
-    expect(within(list).getByText('Sueldo', { selector: 'p.font-medium' })).toBeInTheDocument();
-    expect(within(list).getByText(money('+', '800000.00'))).toBeInTheDocument();
+    const [gasto, ingreso] = within(list).getAllByRole('listitem');
+    // Con descripción: título = descripción y debajo la categoría.
+    expect(gasto).toHaveTextContent('Verdulería');
+    expect(gasto).toHaveTextContent('Comida,');
+    expect(within(gasto!).getByText(money('−', '1500.50'))).toBeInTheDocument();
+    // Sin descripción: título = nombre de la categoría.
+    expect(within(ingreso!).getByRole('button', { name: 'Editar Sueldo' })).toBeInTheDocument();
+    expect(within(ingreso!).getByText(money('+', '800000.00'))).toBeInTheDocument();
   });
 
   it('carga un gasto con fecha de hoy, monto con coma y sin descripción', async () => {
@@ -192,9 +198,10 @@ describe('movimientos', () => {
     await u.clear(amount);
     await u.type(amount, '1600');
     await u.click(within(form).getByRole('button', { name: 'Guardar' }));
-    await waitFor(() =>
-      expect(fetchMock.mock.calls.some(([, i]) => i?.method === 'PATCH')).toBe(true),
-    );
+    const list = screen.getByRole('list', { name: 'Movimientos' });
+    expect(await within(list).findByText(money('−', '1600.00'))).toBeInTheDocument();
+    expect(screen.queryByRole('form', { name: 'Editar movimiento' })).not.toBeInTheDocument();
+    expect(within(list).queryByText(money('−', '1500.50'))).not.toBeInTheDocument();
     const call = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH')!;
     expect(JSON.parse(String(call[1]!.body))).toMatchObject({ amount: '1600.00' });
   });
@@ -213,6 +220,57 @@ describe('movimientos', () => {
     await u.click(screen.getByRole('button', { name: 'Confirmar' }));
     await waitFor(() => expect(screen.queryByText('Verdulería')).not.toBeInTheDocument());
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(true);
+  });
+
+  it('cancelar la eliminación conserva el movimiento y no llama a la API', async () => {
+    const fetchMock = api();
+    renderAt('/expenses');
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole('button', { name: 'Eliminar Verdulería' }));
+    await u.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.getByText('Verdulería')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Eliminar Verdulería' })).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
+  });
+
+  it('un monto con 3 decimales muestra el error y no llama a la API', async () => {
+    const fetchMock = api();
+    renderAt('/expenses');
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole('button', { name: 'Nuevo movimiento' }));
+    const form = screen.getByRole('form', { name: 'Nuevo movimiento' });
+    await u.type(within(form).getByLabelText('Monto'), '10,555');
+    await u.click(within(form).getByRole('button', { name: 'Guardar' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent(
+      'Ingresá un monto mayor a cero, con hasta 2 decimales.',
+    );
+    expect(
+      fetchMock.mock.calls.some(
+        ([url, init]) => init?.method === 'POST' && String(url).includes('/transactions'),
+      ),
+    ).toBe(false);
+  });
+
+  it('si el servidor falla al guardar muestra su mensaje y el formulario sigue abierto', async () => {
+    api({
+      '/expenses/transactions': (_b, method, url) =>
+        method === 'POST'
+          ? [500, { error: { code: 'INTERNAL', message: 'Error interno.', details: [] } }]
+          : [
+              200,
+              { data: store, meta: { month: url.searchParams.get('month') ?? month } },
+            ],
+    });
+    renderAt('/expenses');
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole('button', { name: 'Nuevo movimiento' }));
+    const form = screen.getByRole('form', { name: 'Nuevo movimiento' });
+    await u.type(within(form).getByLabelText('Monto'), '2500');
+    await u.click(within(form).getByRole('button', { name: 'Guardar' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('Error interno.');
+    expect(within(form).getByLabelText('Monto')).toHaveValue('2500');
+    const list = screen.getByRole('list', { name: 'Movimientos' });
+    expect(within(list).queryByText(money('−', '2500.00'))).not.toBeInTheDocument();
   });
 
   it('navega al mes anterior', async () => {

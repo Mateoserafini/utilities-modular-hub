@@ -2,7 +2,8 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { setAccessToken } from '../../shared/api/http';
-import { authOk, meOk, mockApi } from '../../test/api-mock';
+import { todayInTimeZone } from '@hub/shared';
+import { authOk, emptyReport, meOk, mockApi } from '../../test/api-mock';
 import { App } from '../App';
 
 function renderAt(path: string) {
@@ -11,6 +12,15 @@ function renderAt(path: string) {
 }
 
 const desktopNav = () => screen.getByRole('navigation', { name: 'Principal' });
+const findNav = () => screen.findByRole('navigation', { name: 'Principal' });
+const month = todayInTimeZone('America/Argentina/Buenos_Aires').slice(0, 7);
+const serverError = { error: { code: 'INTERNAL', message: 'Error interno.', details: [] } };
+
+/** Lo que pide el Hub al montarse, además de los módulos. */
+const hubData = {
+  '/expenses/reports/monthly': () => [200, emptyReport(month)] as [number, unknown],
+  '/habits': () => [200, { data: [], meta: { date: `${month}-01` } }] as [number, unknown],
+};
 
 beforeEach(() => {
   setAccessToken(null);
@@ -22,8 +32,11 @@ describe('módulos activos', () => {
     mockApi({
       '/auth/refresh': () => [200, authOk],
       '/users/me': () => [200, meOk({ habits: false })],
+      ...hubData,
     });
     renderAt('/');
+    // Primero espera a que el sidebar esté renderizado con los módulos activos.
+    expect(await within(await findNav()).findByRole('link', { name: 'Gastos' })).toBeInTheDocument();
     await waitFor(() =>
       expect(within(desktopNav()).queryByRole('link', { name: 'Hábitos' })).not.toBeInTheDocument(),
     );
@@ -35,6 +48,8 @@ describe('módulos activos', () => {
     mockApi({
       '/auth/refresh': () => [200, authOk],
       '/users/me': () => [200, meOk({ habits: false })],
+      // Mientras no se conocen los módulos, la página de hábitos alcanza a pedir su lista.
+      '/habits': hubData['/habits'],
     });
     renderAt('/habits');
     expect(await screen.findByRole('heading', { name: 'Módulos' })).toBeInTheDocument();
@@ -65,7 +80,11 @@ describe('módulos activos', () => {
 
 describe('perfil', () => {
   it('se abre desde el pie del sidebar', async () => {
-    mockApi({ '/auth/refresh': () => [200, authOk], '/users/me': () => [200, meOk()] });
+    mockApi({
+      '/auth/refresh': () => [200, authOk],
+      '/users/me': () => [200, meOk()],
+      ...hubData,
+    });
     renderAt('/');
     const u = userEvent.setup();
     const nav = await screen.findByRole('navigation', { name: 'Principal' });
@@ -103,7 +122,7 @@ describe('perfil', () => {
     expect(document.documentElement.dataset.theme).toBe('dark');
   });
 
-  it('muestra el error de validación del servidor', async () => {
+  it('muestra el mensaje que devuelve el servidor al rechazar el guardado', async () => {
     mockApi({
       '/auth/refresh': () => [200, authOk],
       '/users/me': (_b, method) =>
@@ -130,10 +149,28 @@ describe('perfil', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('El nombre es obligatorio.');
   });
 
+  it('si el servidor falla al guardar el perfil muestra su mensaje y no confirma', async () => {
+    mockApi({
+      '/auth/refresh': () => [200, authOk],
+      '/users/me': (_b, method) =>
+        method === 'PATCH' ? [500, serverError] : [200, meOk()],
+    });
+    renderAt('/profile');
+    const u = userEvent.setup();
+    const name = await screen.findByLabelText('Nombre');
+    await waitFor(() => expect(name).toHaveValue('Ana'));
+    await u.clear(name);
+    await u.type(name, 'Ana María');
+    await u.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Error interno.');
+    expect(screen.queryByText('Cambios guardados.')).not.toBeInTheDocument();
+  });
+
   it('el tema guardado se aplica al cargar', async () => {
     mockApi({
       '/auth/refresh': () => [200, authOk],
       '/users/me': () => [200, meOk({ user: { theme: 'dark' } })],
+      ...hubData,
     });
     renderAt('/');
     await waitFor(() => expect(document.documentElement.dataset.theme).toBe('dark'));
@@ -161,6 +198,21 @@ describe('preferencias de compras en dólares', () => {
       cardPaymentMode: 'dollars',
       iibbRate: '3.50',
     });
+  });
+
+  it('si el servidor falla al guardar las preferencias muestra su mensaje y no confirma', async () => {
+    mockApi({
+      '/auth/refresh': () => [200, authOk],
+      '/users/me': (_b, method) =>
+        method === 'PATCH' ? [500, serverError] : [200, meOk()],
+    });
+    renderAt('/profile');
+    const u = userEvent.setup();
+    const form = await screen.findByRole('form', { name: 'Compras en dólares' });
+    await u.click(within(form).getByRole('radio', { name: /Con dólares/ }));
+    await u.click(within(form).getByRole('button', { name: 'Guardar preferencias' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('Error interno.');
+    expect(within(form).queryByText('Preferencias guardadas.')).not.toBeInTheDocument();
   });
 
   it('no se muestra si la moneda base no es ARS', async () => {

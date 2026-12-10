@@ -11,7 +11,7 @@ import {
   register,
   validRegistration,
 } from '../../../test/auth-helpers';
-import { verifyAccessToken } from '../tokens';
+import { signAccessToken, signRefreshToken, verifyAccessToken } from '../tokens';
 
 const app = createApp();
 
@@ -47,6 +47,7 @@ describe('POST /api/v1/auth/login', () => {
     const res = await login(validRegistration.email, 'incorrecta1');
     expect(res.status).toBe(401);
     expect(apiErrorSchema.parse(res.body).error.code).toBe('UNAUTHORIZED');
+    expect(apiErrorSchema.parse(res.body).error.message).toBe('Email o contraseña incorrectos.');
   });
 
   it('email inexistente → mismo 401 y mismo mensaje que contraseña incorrecta', async () => {
@@ -54,7 +55,7 @@ describe('POST /api/v1/auth/login', () => {
     const wrongPass = await login(validRegistration.email, 'incorrecta1');
     const noUser = await login('nadie@example.com', 'incorrecta1');
     expect(noUser.status).toBe(401);
-    expect(noUser.body.error.message).toBe(wrongPass.body.error.message);
+    expect(noUser.body).toEqual(wrongPass.body);
   });
 
   it('body inválido → 400', async () => {
@@ -79,7 +80,7 @@ describe('POST /api/v1/auth/refresh', () => {
   it('reusar un refresh ya rotado revoca toda la familia de sesiones', async () => {
     const original = await registeredRefreshToken();
     const rotated = cookieValue(refreshCookieFrom(await refresh(original))!);
-    await refresh(original);
+    expect((await refresh(original)).status).toBe(401);
     const res = await refresh(rotated);
     expect(res.status).toBe(401);
   });
@@ -92,6 +93,21 @@ describe('POST /api/v1/auth/refresh', () => {
 
   it('cookie con basura → 401', async () => {
     expect((await refresh('basura')).status).toBe(401);
+  });
+
+  it('un refresh firmado pero nunca guardado → 401', async () => {
+    const userId = authResponseSchema.parse((await register(app)).body).data.user.id;
+    const { token } = await signRefreshToken(userId);
+    const res = await refresh(token);
+    expect(res.status).toBe(401);
+    expect(apiErrorSchema.parse(res.body).error.code).toBe('UNAUTHORIZED');
+  });
+
+  it('un access token usado como cookie de refresh → 401', async () => {
+    const userId = authResponseSchema.parse((await register(app)).body).data.user.id;
+    const res = await refresh(await signAccessToken(userId));
+    expect(res.status).toBe(401);
+    expect(apiErrorSchema.parse(res.body).error.code).toBe('UNAUTHORIZED');
   });
 
   it('refresh vencido en DB → 401', async () => {
@@ -112,6 +128,16 @@ describe('POST /api/v1/auth/logout', () => {
     expect(res.status).toBe(204);
     expect(refreshCookieFrom(res)).toMatch(/refresh_token=;/);
     expect((await refresh(token)).status).toBe(401);
+  });
+
+  it('cerrar una sesión no cierra la otra del mismo usuario', async () => {
+    const first = cookieValue(refreshCookieFrom(await register(app))!);
+    const second = cookieValue(
+      refreshCookieFrom(await login(validRegistration.email, validRegistration.password))!,
+    );
+    await request(app).post('/api/v1/auth/logout').set('Cookie', `refresh_token=${first}`);
+    expect((await refresh(second)).status).toBe(200);
+    expect((await refresh(first)).status).toBe(401);
   });
 
   it('sin cookie también responde 204', async () => {

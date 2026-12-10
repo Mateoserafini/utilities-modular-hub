@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { registerViaUi, uniqueEmail } from './helpers';
 
+// Cotización: el seed E2E (server/src/db/seed-e2e.ts) fija el dólar oficial en 1500 ARS, así que
+// todos los montos esperados salen de 1500 × (1 + IVA 21 % + IIBB 2 % [+ Ganancias 30 %]).
+
 test('ingreso en ARS y gasto en USD con impuestos de tarjeta en pesos', async ({ page }) => {
   await registerViaUi(page, 'Gabi', uniqueEmail('fx'));
   await page.goto('/expenses');

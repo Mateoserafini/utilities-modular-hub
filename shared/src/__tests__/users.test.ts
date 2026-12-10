@@ -18,6 +18,17 @@ describe('updateMeInputSchema', () => {
     expect(updateMeInputSchema.safeParse({ timezone: 'Nowhere/City' }).success).toBe(false);
   });
 
+  it('rechaza un nombre de más de 120 caracteres', () => {
+    expect(updateMeInputSchema.safeParse({ name: 'a'.repeat(121) }).success).toBe(false);
+    expect(updateMeInputSchema.safeParse({ name: 'a'.repeat(120) }).success).toBe(true);
+  });
+
+  it('rechaza IIBB fuera de 0–10 %, un modo de pago y un tema desconocidos', () => {
+    expect(updateMeInputSchema.safeParse({ iibbRate: '12' }).success).toBe(false);
+    expect(updateMeInputSchema.safeParse({ cardPaymentMode: 'bitcoin' }).success).toBe(false);
+    expect(updateMeInputSchema.safeParse({ theme: 'blue' }).success).toBe(false);
+  });
+
   it('rechaza un nombre vacío tras recortar espacios', () => {
     expect(updateMeInputSchema.safeParse({ name: '   ' }).success).toBe(false);
   });

@@ -40,6 +40,8 @@ const patch = (t: string, id: string, body: object) =>
   request(app).patch(`${BASE}/${id}`).set(auth(t)).send(body);
 const remove = (t: string, id: string) => request(app).delete(`${BASE}/${id}`).set(auth(t));
 const txOf = (res: request.Response) => transactionResponseSchema.parse(res.body).data;
+const listed = async (t: string) =>
+  transactionListResponseSchema.parse((await list(t)).body).data;
 
 describe('POST /expenses/transactions', () => {
   it('registra un gasto en moneda base con snapshot 1:1', async () => {
@@ -115,15 +117,21 @@ describe('POST /expenses/transactions', () => {
     expect(apiErrorSchema.parse(res.body).error.message).toBe(
       'La categoría no corresponde a un gasto.',
     );
+    expect(await listed(s.token)).toEqual([]);
   });
 
   it('categoría de otro usuario → 404', async () => {
     const ana = await session('ana@example.com');
     const beto = await session('beto@example.com');
-    expect(
-      (await create(beto.token, { type: 'expense', amount: '10', categoryId: ana.id('Comida') }))
-        .status,
-    ).toBe(404);
+    const res = await create(beto.token, {
+      type: 'expense',
+      amount: '10',
+      categoryId: ana.id('Comida'),
+    });
+    expect(res.status).toBe(404);
+    expect(apiErrorSchema.parse(res.body).error.code).toBe('NOT_FOUND');
+    expect(await listed(beto.token)).toEqual([]);
+    expect(await listed(ana.token)).toEqual([]);
   });
 
   it('moneda no soportada → 400', async () => {
@@ -135,6 +143,8 @@ describe('POST /expenses/transactions', () => {
       categoryId: s.id('Comida'),
     });
     expect(res.status).toBe(400);
+    expect(apiErrorSchema.parse(res.body).error.code).toBe('VALIDATION_ERROR');
+    expect(await listed(s.token)).toEqual([]);
   });
 
   it('monto cero o negativo → 400', async () => {
@@ -143,6 +153,34 @@ describe('POST /expenses/transactions', () => {
       expect(
         (await create(s.token, { type: 'expense', amount, categoryId: s.id('Comida') })).status,
       ).toBe(400);
+    }
+    expect(await listed(s.token)).toEqual([]);
+  });
+
+  it('monto de 13 dígitos enteros (excede NUMERIC) → 400 y no guarda nada', async () => {
+    const s = await session();
+    const res = await create(s.token, {
+      type: 'expense',
+      amount: '1000000000000',
+      categoryId: s.id('Comida'),
+    });
+    expect(res.status).toBe(400);
+    expect(apiErrorSchema.parse(res.body).error.code).toBe('VALIDATION_ERROR');
+    expect(await listed(s.token)).toEqual([]);
+  });
+});
+
+describe('transacciones sin sesión', () => {
+  it('GET, POST, PATCH y DELETE sin token → 401 UNAUTHORIZED', async () => {
+    const id = '7d1c8c2e-1f3a-4b1e-9a55-2b8f0c1d2e3f';
+    for (const res of [
+      await request(app).get(BASE),
+      await request(app).post(BASE).send({ type: 'expense', amount: '1', categoryId: id }),
+      await request(app).patch(`${BASE}/${id}`).send({ amount: '1' }),
+      await request(app).delete(`${BASE}/${id}`),
+    ]) {
+      expect(res.status).toBe(401);
+      expect(apiErrorSchema.parse(res.body).error.code).toBe('UNAUTHORIZED');
     }
   });
 });
@@ -250,23 +288,33 @@ describe('PATCH /expenses/transactions/:id', () => {
       await create(s.token, { type: 'expense', amount: '10', categoryId: s.id('Comida') }),
     );
     expect((await patch(s.token, tx.id, { type: 'income' })).status).toBe(400);
+    expect(await listed(s.token)).toMatchObject([{ id: tx.id, type: 'expense', amount: '10.00' }]);
     const ok = await patch(s.token, tx.id, { type: 'income', categoryId: s.id('Freelance') });
     expect(txOf(ok)).toMatchObject({ type: 'income', category: { name: 'Freelance' } });
   });
 
   it('no permite pasar a una categoría archivada', async () => {
     const s = await session();
-    const keep = txOf(
-      await create(s.token, { type: 'expense', amount: '1', categoryId: s.id('Comida') }),
-    );
+    await create(s.token, { type: 'expense', amount: '1', categoryId: s.id('Comida') });
     const other = txOf(
       await create(s.token, { type: 'expense', amount: '2', categoryId: s.id('Luz') }),
     );
     await request(app)
       .delete(`/api/v1/expenses/categories/${s.id('Comida')}`)
       .set(auth(s.token));
-    expect(keep.id).toBeTruthy();
     expect((await patch(s.token, other.id, { categoryId: s.id('Comida') })).status).toBe(404);
+  });
+
+  it('categoría de otro usuario → 404 y el movimiento no cambia', async () => {
+    const ana = await session('ana@example.com');
+    const beto = await session('beto@example.com');
+    const tx = txOf(
+      await create(ana.token, { type: 'expense', amount: '10', categoryId: ana.id('Comida') }),
+    );
+    const res = await patch(ana.token, tx.id, { categoryId: beto.id('Luz') });
+    expect(res.status).toBe(404);
+    expect(apiErrorSchema.parse(res.body).error.code).toBe('NOT_FOUND');
+    expect(await listed(ana.token)).toMatchObject([{ id: tx.id, category: { name: 'Comida' } }]);
   });
 
   it('movimiento de otro usuario → 404 y no cambia', async () => {
@@ -299,5 +347,6 @@ describe('DELETE /expenses/transactions/:id', () => {
       await create(ana.token, { type: 'expense', amount: '10', categoryId: ana.id('Comida') }),
     );
     expect((await remove(beto.token, tx.id)).status).toBe(404);
+    expect(await listed(ana.token)).toMatchObject([{ id: tx.id, amount: '10.00' }]);
   });
 });

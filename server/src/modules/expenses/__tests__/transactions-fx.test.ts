@@ -34,6 +34,8 @@ async function session(prefs: object = {}) {
   return { auth, subs: cats.find((c) => c.name === 'Suscripciones')!.id };
 }
 
+const listOf = async (auth: Record<string, string>) =>
+  (await request(app).get(`${BASE}?month=2026-12`).set(auth)).body.data as unknown[];
 const txOf = (res: request.Response) => transactionResponseSchema.parse(res.body).data;
 const usd = (s: { auth: Record<string, string>; subs: string }, extra: object = {}) =>
   request(app)
@@ -61,21 +63,45 @@ describe('USD con base ARS: oficial + impuestos de tarjeta', () => {
         paymentMode: 'dollars',
       },
     });
+    expect(txOf(res).exchangeRateDetails).toEqual({
+      officialRate: '1656.7000',
+      ivaPct: '21.00',
+      iibbPct: '2.00',
+      gananciasPct: '0.00',
+      paymentMode: 'dollars',
+    });
   });
 
   it('por defecto (resumen en pesos) suma Ganancias 30 % → +53 %', async () => {
     const s = await session();
     // 1656.70 × 1.53 = 2534.751 → × 10 = 25347.51
-    expect(txOf(await usd(s))).toMatchObject({
+    const tx = txOf(await usd(s));
+    expect(tx).toMatchObject({
       exchangeRate: '2534.7510',
       baseAmount: '25347.51',
       exchangeRateDetails: { gananciasPct: '30.00', paymentMode: 'pesos' },
+    });
+    expect(tx.exchangeRateDetails).toEqual({
+      officialRate: '1656.7000',
+      ivaPct: '21.00',
+      iibbPct: '2.00',
+      gananciasPct: '30.00',
+      paymentMode: 'pesos',
     });
   });
 
   it('el modo de pago se puede cambiar solo para un movimiento', async () => {
     const s = await session();
     expect(txOf(await usd(s, { paymentMode: 'dollars' })).exchangeRate).toBe('2037.7410');
+    // El siguiente, sin paymentMode, vuelve a la preferencia del usuario (pesos).
+    expect(txOf(await usd(s)).exchangeRate).toBe('2534.7510');
+  });
+
+  it('redondea el monto convertido a 2 decimales (half-up): 0,05 → 101,89 y 0,07 → 142,64', async () => {
+    const s = await session({ cardPaymentMode: 'dollars' });
+    // 0.05 × 2037.7410 = 101.88705 ; 0.07 × 2037.7410 = 142.64187
+    expect(txOf(await usd(s, { amount: '0.05' })).baseAmount).toBe('101.89');
+    expect(txOf(await usd(s, { amount: '0.07' })).baseAmount).toBe('142.64');
   });
 
   it('usa el IIBB del perfil', async () => {
@@ -107,6 +133,18 @@ describe('USD con base ARS: oficial + impuestos de tarjeta', () => {
     expect(apiErrorSchema.parse(res.body).error.code).toBe('RATE_UNAVAILABLE');
   });
 
+  it('API caída y sin cache, pero con tasa manual → 201 con fuente manual', async () => {
+    const s = await session();
+    fetcher.mockRejectedValue(new Error('caída'));
+    const res = await usd(s, { exchangeRate: '1600' });
+    expect(res.status).toBe(201);
+    expect(txOf(res)).toMatchObject({
+      exchangeRateSource: 'manual',
+      baseAmount: '16000.00',
+      exchangeRateDetails: null,
+    });
+  });
+
   it('API caída con cache vencida: usa el último oficial y lo marca en la fuente', async () => {
     const s = await session({ cardPaymentMode: 'dollars' });
     await request(app).get('/api/v1/exchange-rates?from=USD&to=ARS').set(s.auth);
@@ -135,6 +173,7 @@ describe('alcance de la multimoneda', () => {
     expect(apiErrorSchema.parse(res.body).error.message).toBe(
       'Solo podés cargar movimientos en ARS o USD.',
     );
+    expect(await listOf(s.auth)).toEqual([]);
   });
 
   it('con base USD solo se carga en USD (no hay ARS→USD)', async () => {
@@ -144,6 +183,7 @@ describe('alcance de la multimoneda', () => {
     expect(apiErrorSchema.parse(res.body).error.message).toBe(
       'Solo podés cargar movimientos en USD.',
     );
+    expect(await listOf(s.auth)).toEqual([]);
     const ok = await usd(s, { currency: 'USD' });
     expect(txOf(ok)).toMatchObject({
       currency: 'USD',
@@ -209,6 +249,19 @@ describe('editar el snapshot', () => {
     });
   });
 
+  it('tras cambiar la base del usuario a USD, editar un movimiento viejo conserva su base ARS', async () => {
+    const { auth, tx } = await usdTx();
+    await request(app).patch('/api/v1/users/me').set(auth).send({ baseCurrency: 'USD' });
+    const res = await request(app).patch(`${BASE}/${tx.id}`).set(auth).send({ amount: '20' });
+    expect(res.status).toBe(200);
+    expect(txOf(res)).toMatchObject({
+      currency: 'USD',
+      baseCurrency: 'ARS',
+      exchangeRate: '2037.7410',
+      baseAmount: '40754.82',
+    });
+  });
+
   it('pasar a moneda base vuelve la tasa a 1', async () => {
     const { auth, tx } = await usdTx();
     const res = await request(app)
@@ -222,5 +275,62 @@ describe('editar el snapshot', () => {
       baseAmount: '20000.00',
       exchangeRateDetails: null,
     });
+  });
+});
+
+describe('monto convertido fuera de rango (NUMERIC(14,2))', () => {
+  const OVERFLOW = 'El monto convertido a la moneda base es demasiado grande.';
+  const MAX = '999999999999.99';
+
+  it('crear con tasa automática: 400 VALIDATION_ERROR y no guarda nada', async () => {
+    const s = await session({ cardPaymentMode: 'dollars' });
+    const res = await usd(s, { amount: MAX });
+    expect(res.status).toBe(400);
+    const error = apiErrorSchema.parse(res.body).error;
+    expect(error.code).toBe('VALIDATION_ERROR');
+    expect(error.message).toBe(OVERFLOW);
+    expect(await listOf(s.auth)).toEqual([]);
+  });
+
+  it('crear con tasa manual: 400 VALIDATION_ERROR y no guarda nada', async () => {
+    const s = await session();
+    const res = await usd(s, { amount: MAX, exchangeRate: '1000' });
+    expect(res.status).toBe(400);
+    const error = apiErrorSchema.parse(res.body).error;
+    expect(error.code).toBe('VALIDATION_ERROR');
+    expect(error.message).toBe(OVERFLOW);
+    expect(await listOf(s.auth)).toEqual([]);
+  });
+
+  it('el máximo exacto sí se guarda (999999999999.99 × 1)', async () => {
+    const s = await session();
+    const res = await usd(s, { amount: MAX, exchangeRate: '1' });
+    expect(res.status).toBe(201);
+    expect(txOf(res).baseAmount).toBe(MAX);
+  });
+
+  it('editar la tasa a un valor que desborda: 400 y el movimiento queda igual', async () => {
+    const s = await session({ cardPaymentMode: 'dollars' });
+    const tx = txOf(await usd(s, { amount: '100000000' }));
+    const res = await request(app)
+      .patch(`${BASE}/${tx.id}`)
+      .set(s.auth)
+      .send({ exchangeRate: '99999' });
+    expect(res.status).toBe(400);
+    const error = apiErrorSchema.parse(res.body).error;
+    expect(error.code).toBe('VALIDATION_ERROR');
+    expect(error.message).toBe(OVERFLOW);
+    expect(await listOf(s.auth)).toEqual([JSON.parse(JSON.stringify(tx))]);
+  });
+
+  it('editar solo el monto a uno que desborda con la tasa guardada: 400 y queda igual', async () => {
+    const s = await session({ cardPaymentMode: 'dollars' });
+    const tx = txOf(await usd(s));
+    const res = await request(app).patch(`${BASE}/${tx.id}`).set(s.auth).send({ amount: MAX });
+    expect(res.status).toBe(400);
+    const error = apiErrorSchema.parse(res.body).error;
+    expect(error.code).toBe('VALIDATION_ERROR');
+    expect(error.message).toBe(OVERFLOW);
+    expect(await listOf(s.auth)).toEqual([JSON.parse(JSON.stringify(tx))]);
   });
 });

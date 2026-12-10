@@ -1,10 +1,10 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { Category } from '@hub/shared';
+import { todayInTimeZone, type Category } from '@hub/shared';
 import { App } from '../../../app/App';
 import { setAccessToken } from '../../../shared/api/http';
-import { authOk, meOk, mockApi } from '../../../test/api-mock';
+import { authOk, emptyReport, meOk, mockApi } from '../../../test/api-mock';
 
 let seq = 0;
 const cat = (
@@ -69,7 +69,11 @@ describe('categorías', () => {
   });
 
   it('se llega desde la pantalla de Gastos', async () => {
-    api();
+    const month = todayInTimeZone('America/Argentina/Buenos_Aires').slice(0, 7);
+    api({
+      '/expenses/transactions': () => [200, { data: [], meta: { month } }],
+      '/expenses/reports/monthly': () => [200, emptyReport(month)],
+    });
     renderAt('/expenses');
     const u = userEvent.setup();
     await u.click(await screen.findByRole('link', { name: 'Categorías' }));
@@ -144,10 +148,103 @@ describe('categorías', () => {
     await u.click(await screen.findByRole('button', { name: 'Eliminar Luz' }));
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
     await u.click(screen.getByRole('button', { name: 'Confirmar' }));
+    const del = fetchMock.mock.calls.filter(([, init]) => init?.method === 'DELETE');
+    expect(del).toHaveLength(1);
+    expect(String(del[0]![0])).toMatch(new RegExp(`/expenses/categories/${luz.id}$`));
     expect(await screen.findByRole('status')).toHaveTextContent(
       'Luz tiene movimientos: quedó archivada y se conserva en tus reportes.',
     );
     await waitFor(() => expect(screen.queryByText('Luz')).not.toBeInTheDocument());
+  });
+
+  it('eliminar una categoría sin movimientos avisa que se eliminó', async () => {
+    const gas = cat('Gas', 'expense', 'flame');
+    store.push(gas);
+    api({
+      [`/expenses/categories/${gas.id}`]: () => {
+        store = store.filter((c) => c.id !== gas.id);
+        return [200, { data: { id: gas.id, result: 'deleted' } }];
+      },
+    });
+    renderAt('/expenses/categories');
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole('button', { name: 'Eliminar Gas' }));
+    await u.click(screen.getByRole('button', { name: 'Confirmar' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Gas se eliminó.');
+    await waitFor(() => expect(screen.queryByText('Gas')).not.toBeInTheDocument());
+  });
+
+  it('cancelar la eliminación conserva la categoría y no llama a la API', async () => {
+    const fetchMock = api();
+    renderAt('/expenses/categories');
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole('button', { name: 'Eliminar Luz' }));
+    await u.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.getByText('Luz')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Eliminar Luz' })).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
+  });
+
+  it('crear desde la pestaña Ingresos envía type income', async () => {
+    const fetchMock = api();
+    renderAt('/expenses/categories');
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole('tab', { name: 'Ingresos' }));
+    await screen.findByText('Sueldo');
+    await u.click(screen.getByRole('button', { name: 'Nueva categoría' }));
+    const form = screen.getByRole('form', { name: 'Nueva categoría' });
+    await u.type(within(form).getByLabelText('Nombre'), 'Freelance');
+    await u.click(within(form).getByRole('button', { name: 'Guardar' }));
+    expect(await screen.findByText('Freelance')).toBeInTheDocument();
+    const call = fetchMock.mock.calls.find(
+      ([, init]) => init?.method === 'POST' && String(init.body).includes('Freelance'),
+    )!;
+    expect(JSON.parse(String(call[1]!.body))).toMatchObject({ name: 'Freelance', type: 'income' });
+  });
+
+  it('un nombre duplicado al editar muestra el error dentro del formulario de edición', async () => {
+    const comida = store[0]!;
+    api({
+      [`/expenses/categories/${comida.id}`]: () => [
+        409,
+        {
+          error: {
+            code: 'CONFLICT',
+            message: 'Ya tenés una categoría activa con ese nombre.',
+            details: [],
+          },
+        },
+      ],
+    });
+    renderAt('/expenses/categories');
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole('button', { name: 'Editar Comida' }));
+    const form = screen.getByRole('form', { name: 'Editar Comida' });
+    const name = within(form).getByLabelText('Nombre');
+    await u.clear(name);
+    await u.type(name, 'Luz');
+    await u.click(within(form).getByRole('button', { name: 'Guardar' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent(
+      'Ya tenés una categoría activa con ese nombre.',
+    );
+  });
+
+  it('si el servidor falla al crear muestra su mensaje y conserva el formulario', async () => {
+    api({
+      '/expenses/categories': (_b, method) =>
+        method === 'POST'
+          ? [500, { error: { code: 'INTERNAL', message: 'Error interno.', details: [] } }]
+          : [200, { data: store }],
+    });
+    renderAt('/expenses/categories');
+    const u = userEvent.setup();
+    await screen.findByText('Comida');
+    await u.click(screen.getByRole('button', { name: 'Nueva categoría' }));
+    const form = screen.getByRole('form', { name: 'Nueva categoría' });
+    await u.type(within(form).getByLabelText('Nombre'), 'Mascotas');
+    await u.click(within(form).getByRole('button', { name: 'Guardar' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('Error interno.');
+    expect(within(form).getByLabelText('Nombre')).toHaveValue('Mascotas');
   });
 
   it('muestra el error de nombre duplicado', async () => {

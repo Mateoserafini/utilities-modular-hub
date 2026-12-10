@@ -69,9 +69,26 @@ describe('POST /habits', () => {
 
   it('semanal sin días → 400', async () => {
     const auth = await session();
-    expect(
-      (await create(auth, { name: 'X', frequencyType: 'weekdays', targetDays: [] })).status,
-    ).toBe(400);
+    const res = await create(auth, { name: 'X', frequencyType: 'weekdays', targetDays: [] });
+    expect(res.status).toBe(400);
+    expect(apiErrorSchema.parse(res.body).error.code).toBe('VALIDATION_ERROR');
+    expect((await list(auth)).data).toEqual([]);
+  });
+});
+
+describe('hábitos sin sesión', () => {
+  it('todos los endpoints sin token → 401 UNAUTHORIZED', async () => {
+    const id = '7d1c8c2e-1f3a-4b1e-9a55-2b8f0c1d2e3f';
+    for (const res of [
+      await request(app).get(BASE),
+      await request(app).post(BASE).send({ name: 'Leer' }),
+      await request(app).patch(`${BASE}/${id}`).send({ name: 'X' }),
+      await request(app).post(`${BASE}/${id}/toggle`).send({}),
+      await request(app).delete(`${BASE}/${id}`),
+    ]) {
+      expect(res.status).toBe(401);
+      expect(apiErrorSchema.parse(res.body).error.code).toBe('UNAUTHORIZED');
+    }
   });
 });
 
@@ -111,9 +128,19 @@ describe('POST /habits/:id/toggle', () => {
     const habit = habitOf(await create(auth, { name: 'Leer' }));
     const res = await toggle(auth, habit.id, { date: '2026-12-10' });
     expect(res.status).toBe(400);
-    expect(apiErrorSchema.parse(res.body).error.message).toBe(
-      'No podés marcar un día que todavía no llegó.',
-    );
+    const error = apiErrorSchema.parse(res.body).error;
+    expect(error.code).toBe('VALIDATION_ERROR');
+    expect(error.message).toBe('No podés marcar un día que todavía no llegó.');
+    expect((await list(auth)).data[0]).toMatchObject({ doneToday: false, currentStreak: 0 });
+  });
+
+  it('una fecha que no existe (2026-02-30) → 400 y no marca nada', async () => {
+    const auth = await session();
+    const habit = habitOf(await create(auth, { name: 'Leer' }));
+    const res = await toggle(auth, habit.id, { date: '2026-02-30' });
+    expect(res.status).toBe(400);
+    expect(apiErrorSchema.parse(res.body).error.code).toBe('VALIDATION_ERROR');
+    expect((await list(auth)).data[0]!.week.every((d) => !d.done)).toBe(true);
   });
 
   it('hábito de otro usuario → 404', async () => {
@@ -121,6 +148,7 @@ describe('POST /habits/:id/toggle', () => {
     const beto = await session('beto@example.com');
     const habit = habitOf(await create(ana, { name: 'Leer' }));
     expect((await toggle(beto, habit.id)).status).toBe(404);
+    expect((await list(ana)).data[0]).toMatchObject({ doneToday: false, currentStreak: 0 });
   });
 });
 
@@ -163,6 +191,34 @@ describe('GET /habits', () => {
   });
 });
 
+describe('zona horaria y ventana semanal', () => {
+  it('al cambiar la zona horaria del usuario, "hoy" sigue la nueva zona', async () => {
+    const auth = await session();
+    expect((await list(auth)).meta.date).toBe('2026-12-09');
+    const res = await request(app).patch('/api/v1/users/me').set(auth).send({ timezone: 'UTC' });
+    expect(res.status).toBe(200);
+    expect((await list(auth)).meta.date).toBe('2026-12-10');
+  });
+
+  it('la semana abarca 7 días: el de hace 6 días entra y el de hace 7 queda fuera', async () => {
+    const auth = await session();
+    const habit = habitOf(await create(auth, { name: 'Leer' }));
+    await toggle(auth, habit.id, { date: '2026-12-03' });
+    await toggle(auth, habit.id, { date: '2026-12-02' });
+    const { week } = (await list(auth)).data[0]!;
+    expect(week.map((d) => d.date)).toEqual([
+      '2026-12-03',
+      '2026-12-04',
+      '2026-12-05',
+      '2026-12-06',
+      '2026-12-07',
+      '2026-12-08',
+      '2026-12-09',
+    ]);
+    expect(week.filter((d) => d.done).map((d) => d.date)).toEqual(['2026-12-03']);
+  });
+});
+
 describe('PATCH /habits/:id', () => {
   it('edita nombre, color y frecuencia', async () => {
     const auth = await session();
@@ -196,13 +252,34 @@ describe('PATCH /habits/:id', () => {
     expect(habitOf(res).targetDays).toBeNull();
   });
 
-  it('hábito de otro usuario → 404', async () => {
+  it('pasar a semanal sin días objetivo → 400 y el hábito sigue diario', async () => {
+    const auth = await session();
+    const habit = habitOf(await create(auth, { name: 'Leer' }));
+    const res = await request(app)
+      .patch(`${BASE}/${habit.id}`)
+      .set(auth)
+      .send({ frequencyType: 'weekdays' });
+    expect(res.status).toBe(400);
+    expect(apiErrorSchema.parse(res.body).error.code).toBe('VALIDATION_ERROR');
+    expect((await list(auth)).data[0]).toMatchObject({ frequencyType: 'daily', targetDays: null });
+  });
+
+  it('body vacío → 400', async () => {
+    const auth = await session();
+    const habit = habitOf(await create(auth, { name: 'Leer' }));
+    const res = await request(app).patch(`${BASE}/${habit.id}`).set(auth).send({});
+    expect(res.status).toBe(400);
+    expect(apiErrorSchema.parse(res.body).error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('hábito de otro usuario → 404 y no cambia', async () => {
     const ana = await session('ana@example.com');
     const beto = await session('beto@example.com');
     const habit = habitOf(await create(ana, { name: 'Leer' }));
     expect(
       (await request(app).patch(`${BASE}/${habit.id}`).set(beto).send({ name: 'X' })).status,
     ).toBe(404);
+    expect((await list(ana)).data[0]!.name).toBe('Leer');
   });
 });
 

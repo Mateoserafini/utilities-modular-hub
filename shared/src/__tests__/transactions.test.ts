@@ -28,9 +28,17 @@ describe('normalizeAmount', () => {
     }
   });
 
-  it('rechaza montos que no entran en NUMERIC(14,2)', () => {
+  it('acepta el máximo que entra en NUMERIC(14,2)', () => {
     expect(normalizeAmount('999999999999.99')).toBe('999999999999.99');
+  });
+
+  it('rechaza un monto de 13 dígitos enteros', () => {
     expect(normalizeAmount('1000000000000')).toBeNull();
+  });
+
+  it('acepta el centavo mínimo y rechaza fracciones menores', () => {
+    expect(normalizeAmount('0,01')).toBe('0.01');
+    expect(normalizeAmount('0.001')).toBeNull();
   });
 });
 
@@ -62,9 +70,18 @@ describe('createTransactionInputSchema', () => {
   });
 
   it('descarta user_id del body', () => {
-    expect(createTransactionInputSchema.parse({ ...valid, userId: 'x' })).not.toHaveProperty(
-      'userId',
-    );
+    const parsed = createTransactionInputSchema.parse({ ...valid, userId: 'x', user_id: 'y' });
+    expect(parsed).not.toHaveProperty('userId');
+    expect(parsed).not.toHaveProperty('user_id');
+  });
+
+  it('acepta el 29/02 de un año bisiesto y rechaza el de uno común', () => {
+    expect(
+      createTransactionInputSchema.safeParse({ ...valid, occurredAt: '2028-02-29' }).success,
+    ).toBe(true);
+    expect(
+      createTransactionInputSchema.safeParse({ ...valid, occurredAt: '2027-02-29' }).success,
+    ).toBe(false);
   });
 });
 

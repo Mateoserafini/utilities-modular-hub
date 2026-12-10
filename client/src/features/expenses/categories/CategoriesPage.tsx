@@ -121,7 +121,10 @@ export function CategoriesPage() {
         {isPending && <p className="text-sm text-ink-muted">Cargando…</p>}
         {isError && <FormError message="No se pudieron cargar las categorías." />}
 
-        <ul className="flex flex-col divide-y divide-line card">
+        <ul
+          aria-label={tab === 'expense' ? 'Categorías de gastos' : 'Categorías de ingresos'}
+          className="flex flex-col divide-y divide-line card"
+        >
           {visible.map((category) =>
             mode.kind === 'edit' && mode.id === category.id ? (
               <li key={category.id} className="p-2">

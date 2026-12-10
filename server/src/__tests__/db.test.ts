@@ -6,10 +6,14 @@ afterAll(closeDb);
 describe('pingDb', () => {
   it('devuelve false rápido si Postgres no es alcanzable', async () => {
     const unreachable = createDb('postgres://hub:hub@localhost:1/nope');
-    const started = Date.now();
-    await expect(pingDb(unreachable)).resolves.toBe(false);
-    expect(Date.now() - started).toBeLessThan(4000);
-    await unreachable.$client.end();
+    try {
+      const started = Date.now();
+      await expect(pingDb(unreachable)).resolves.toBe(false);
+      // Cota holgada: solo detecta que no queda colgado esperando al timeout de query.
+      expect(Date.now() - started).toBeLessThan(4000);
+    } finally {
+      await unreachable.$client.end();
+    }
   });
 
   it('devuelve true con la base de tests', async () => {

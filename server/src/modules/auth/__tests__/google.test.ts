@@ -85,6 +85,9 @@ describe('POST /api/v1/auth/google', () => {
     const res = await google('token-otro-sub');
     expect(res.status).toBe(401);
     expect(apiErrorSchema.parse(res.body).error.code).toBe('UNAUTHORIZED');
+    const rows = await getDb().select().from(users);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.googleId).toBe('g-ana');
   });
 
   it('idToken inválido → 401', async () => {

@@ -1,5 +1,6 @@
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from 'jose';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { ZodError } from 'zod';
 import { createGoogleVerifier, type GoogleVerifier } from '../google-verifier';
 
 const CLIENT_ID = 'mi-app.apps.googleusercontent.com';
@@ -15,7 +16,7 @@ beforeAll(async () => {
 
 function token(
   claims: Record<string, unknown>,
-  opts: { aud?: string; iss?: string; exp?: string } = {},
+  opts: { aud?: string; iss?: string; exp?: string; key?: CryptoKey } = {},
 ) {
   return new SignJWT({ email: 'ana@gmail.com', email_verified: true, name: 'Ana', ...claims })
     .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
@@ -24,7 +25,7 @@ function token(
     .setAudience(opts.aud ?? CLIENT_ID)
     .setIssuedAt()
     .setExpirationTime(opts.exp ?? '5m')
-    .sign(privateKey);
+    .sign(opts.key ?? privateKey);
 }
 
 describe('createGoogleVerifier', () => {
@@ -41,22 +42,43 @@ describe('createGoogleVerifier', () => {
   });
 
   it('rechaza otra audiencia', async () => {
-    await expect(verify(await token({}, { aud: 'otra-app' }))).rejects.toThrow();
+    await expect(verify(await token({}, { aud: 'otra-app' }))).rejects.toMatchObject({
+      code: 'ERR_JWT_CLAIM_VALIDATION_FAILED',
+      claim: 'aud',
+    });
   });
 
   it('rechaza otro issuer', async () => {
-    await expect(verify(await token({}, { iss: 'https://evil.example' }))).rejects.toThrow();
+    await expect(verify(await token({}, { iss: 'https://evil.example' }))).rejects.toMatchObject({
+      code: 'ERR_JWT_CLAIM_VALIDATION_FAILED',
+      claim: 'iss',
+    });
   });
 
   it('rechaza un token vencido', async () => {
-    await expect(verify(await token({}, { exp: '-1m' }))).rejects.toThrow();
+    await expect(verify(await token({}, { exp: '-1m' }))).rejects.toMatchObject({
+      code: 'ERR_JWT_EXPIRED',
+    });
   });
 
   it('rechaza un email no verificado por Google', async () => {
-    await expect(verify(await token({ email_verified: false }))).rejects.toThrow();
+    await expect(verify(await token({ email_verified: false }))).rejects.toBeInstanceOf(
+      ZodError,
+    );
   });
 
   it('sin nombre usa la parte local del email', async () => {
-    await expect(verify(await token({ name: undefined }))).resolves.toMatchObject({ name: 'ana' });
+    await expect(verify(await token({ name: undefined }))).resolves.toEqual({
+      googleId: 'google-sub-123',
+      email: 'ana@gmail.com',
+      name: 'ana',
+    });
+  });
+
+  it('rechaza un token firmado con otra clave aunque use el mismo kid', async () => {
+    const other = await generateKeyPair('RS256');
+    await expect(verify(await token({}, { key: other.privateKey }))).rejects.toMatchObject({
+      code: 'ERR_JWS_SIGNATURE_VERIFICATION_FAILED',
+    });
   });
 });
