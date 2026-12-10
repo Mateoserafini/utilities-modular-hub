@@ -3,7 +3,8 @@ import { THEMES, publicUserSchema, timeZoneSchema } from './auth';
 import { CARD_PAYMENT_MODES, normalizePercent } from './card-rate';
 import { MODULE_KEYS } from './modules';
 
-// v1: la cotización automática solo cubre USD↔ARS; EUR queda disponible con tasa manual.
+// Monedas base admitidas (CU-03). v1: la multimoneda (tasa automática o manual) solo existe
+// con base ARS y USD como moneda extranjera; con otra base todo se carga en la moneda base (CU-08).
 export const SUPPORTED_CURRENCIES = ['ARS', 'USD', 'EUR'] as const;
 export type Currency = (typeof SUPPORTED_CURRENCIES)[number];
 
