@@ -14,6 +14,7 @@ import { createHabitsRouter } from './modules/habits/habits.routes';
 import { createDolarApiFetcher, type RateFetcher } from './modules/exchange-rates/dolar-api';
 import { createExchangeRatesRouter } from './modules/exchange-rates/exchange-rates.routes';
 import { errorHandler } from './shared/middleware/error-handler';
+import { rejectForeignOrigins } from './shared/middleware/origin-guard';
 import { notFound } from './shared/middleware/not-found';
 
 export interface AppDeps {
@@ -34,6 +35,7 @@ export function createApp(deps: AppDeps = {}): Express {
   // Vercel antepone un proxy: la IP real del cliente llega en X-Forwarded-For.
   app.set('trust proxy', 1);
   app.use(helmet());
+  app.use(rejectForeignOrigins(env.CORS_ALLOWED_ORIGINS));
   app.use(cors({ origin: env.CORS_ALLOWED_ORIGINS, credentials: true }));
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
