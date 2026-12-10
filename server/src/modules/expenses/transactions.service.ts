@@ -74,6 +74,24 @@ async function requireCategory(
   }
 }
 
+/** Máximo de base_amount (NUMERIC(14,2)) en centésimos: 999999999999.99. */
+const MAX_BASE_AMOUNT_CENTS = 10n ** 14n - 1n;
+
+/** Convierte un decimal en texto ("10.00", "2037.7410") a entero escalado, sin pasar por float. */
+function scaled(value: string, decimals: number): bigint {
+  const [integer = '0', fraction = ''] = value.split('.');
+  return BigInt(integer + fraction.padEnd(decimals, '0').slice(0, decimals));
+}
+
+/** Rechaza si round(amount × rate, 2) no entra en NUMERIC(14,2); aritmética exacta con BigInt. */
+function assertBaseAmountFits(amount: string, rate: string): void {
+  const product = scaled(amount, 2) * scaled(rate, 4); // 6 decimales
+  const cents = (product + 5000n) / 10000n; // redondeo half-up a 2 decimales
+  if (cents > MAX_BASE_AMOUNT_CENTS) {
+    throw new ValidationError([], 'El monto convertido a la moneda base es demasiado grande.');
+  }
+}
+
 interface Snapshot {
   exchangeRate: string;
   exchangeRateSource: string;
@@ -152,6 +170,7 @@ export async function createTransaction(
     now,
     fetcher,
   );
+  assertBaseAmountFits(input.amount, snapshot.exchangeRate);
 
   const id = await repo.insert(db, userId, {
     type: input.type,
@@ -223,12 +242,14 @@ export async function updateTransaction(
         exchangeRateSource: tx.exchangeRateSource ?? 'same_currency',
         exchangeRateDetails: tx.exchangeRateDetails ?? null,
       };
+  const amount = input.amount ?? tx.amount;
+  assertBaseAmountFits(amount, snapshot.exchangeRate);
 
   await repo.update(db, userId, id, {
     type,
     categoryId,
     description: input.description !== undefined ? input.description : tx.description,
-    amount: input.amount ?? tx.amount,
+    amount,
     currency,
     baseCurrency: tx.baseCurrency,
     ...snapshot,
