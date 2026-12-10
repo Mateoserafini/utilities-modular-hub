@@ -359,6 +359,7 @@ Reglas transversales del esquema:
   1. El usuario selecciona un mes (default mes actual en su `timezone`).
   2. El backend calcula en SQL (`SUM(base_amount)`) ingresos totales, gastos totales, balance neto (`ingresos - gastos`) y agrupación por categoría con porcentajes.
   3. La interfaz muestra los montos en `tabular-nums`, diferenciando ingresos/gastos y mostrando el monto original junto al equivalente ARS en movimientos multimoneda.
+  4. Los totales principales suman solo movimientos cuyo `base_currency` es la moneda base actual del usuario. Si el mes tiene movimientos guardados con otra moneda base (porque el usuario la cambió), se informa su cantidad (`excludedCount`) y se totalizan aparte, sin convertir, en `otherCurrencies`: un bloque por moneda con ingresos, gastos, balance y cantidad.
 
 #### CU-10 — Crear y Gestionar Hábitos
 - **Actor:** Usuario autenticado.

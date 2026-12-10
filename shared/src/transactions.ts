@@ -123,6 +123,16 @@ export const categoryTotalSchema = z.object({
 });
 export type CategoryTotal = z.infer<typeof categoryTotalSchema>;
 
+/** Totales del mes de los movimientos guardados con otra moneda base, sin convertir. */
+export const otherCurrencyTotalSchema = z.object({
+  currency: z.string(),
+  income: z.string(),
+  expense: z.string(),
+  balance: z.string(),
+  count: z.number().int(),
+});
+export type OtherCurrencyTotal = z.infer<typeof otherCurrencyTotalSchema>;
+
 export const monthlyReportSchema = z.object({
   month: z.string(),
   currency: z.string(),
@@ -130,8 +140,13 @@ export const monthlyReportSchema = z.object({
   expense: z.string(),
   balance: z.string(),
   byCategory: z.array(categoryTotalSchema),
-  /** Movimientos del mes registrados con otra moneda base (quedan fuera de los totales). */
+  /**
+   * Movimientos del mes registrados con otra moneda base: quedan fuera de los totales
+   * principales y se totalizan aparte en `otherCurrencies`.
+   */
   excludedCount: z.number().int(),
+  /** Un total por cada otra moneda base del mes, ordenado por código de moneda. */
+  otherCurrencies: z.array(otherCurrencyTotalSchema),
 });
 export type MonthlyReport = z.infer<typeof monthlyReportSchema>;
 

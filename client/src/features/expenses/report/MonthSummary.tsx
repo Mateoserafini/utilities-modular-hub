@@ -1,4 +1,9 @@
-import type { CategoryIcon as CategoryIconKey, CategoryTotal, MonthlyReport } from '@hub/shared';
+import type {
+  CategoryIcon as CategoryIconKey,
+  CategoryTotal,
+  MonthlyReport,
+  OtherCurrencyTotal,
+} from '@hub/shared';
 import { CategoryIcon } from '../../../shared/components/CategoryIcon';
 import { formatMoney } from '../../../shared/utils/money';
 import { useMonthlyReport } from './useMonthlyReport';
@@ -73,6 +78,26 @@ function CategoryBars({ items, currency }: { items: CategoryTotal[]; currency: s
   );
 }
 
+function OtherCurrencies({ items }: { items: OtherCurrencyTotal[] }) {
+  return (
+    <ul aria-label="Otras monedas base" className="flex flex-col gap-2">
+      {items.map((o) => (
+        <li
+          key={o.currency}
+          className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm tabular-nums"
+        >
+          <span className="font-semibold">{o.currency}</span>
+          <span className="text-positive">{`Ingresos ${formatMoney(o.income, o.currency)}`}</span>
+          <span>{`Gastos ${formatMoney(o.expense, o.currency)}`}</span>
+          <span className={o.balance.startsWith('-') ? 'text-danger' : undefined}>
+            {`Balance ${signed(o.balance, o.currency)}`}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Summary({ report }: { report: MonthlyReport }) {
   const expenses = report.byCategory.filter((c) => c.type === 'expense');
   const negative = report.balance.startsWith('-');
@@ -105,6 +130,7 @@ function Summary({ report }: { report: MonthlyReport }) {
           {`${report.excludedCount} ${report.excludedCount === 1 ? 'movimiento de este mes se cargó' : 'movimientos de este mes se cargaron'} con otra moneda base y no se ${report.excludedCount === 1 ? 'suma' : 'suman'} acá.`}
         </p>
       )}
+      {report.otherCurrencies.length > 0 && <OtherCurrencies items={report.otherCurrencies} />}
     </div>
   );
 }

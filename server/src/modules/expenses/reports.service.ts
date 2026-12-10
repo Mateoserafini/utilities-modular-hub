@@ -69,6 +69,28 @@ export async function monthlyReport(
     order by t.type asc, sum(t.base_amount) desc, c.name asc
   `);
 
+  // Movimientos guardados con otra moneda base: se totalizan aparte y sin convertir,
+  // porque cada base_amount quedó congelado en la moneda base de su momento.
+  const others = await db.execute<{
+    currency: string;
+    income: string;
+    expense: string;
+    balance: string;
+    count: string;
+  }>(sql`
+    select
+      t.base_currency as currency,
+      coalesce(sum(t.base_amount) filter (where t.type = 'income'), 0)::numeric(14, 2)::text as income,
+      coalesce(sum(t.base_amount) filter (where t.type = 'expense'), 0)::numeric(14, 2)::text as expense,
+      (coalesce(sum(t.base_amount) filter (where t.type = 'income'), 0)
+        - coalesce(sum(t.base_amount) filter (where t.type = 'expense'), 0))::numeric(14, 2)::text as balance,
+      count(*)::text as count
+    from transactions t
+    where ${inMonth} and not ${sameBase}
+    group by t.base_currency
+    order by t.base_currency asc
+  `);
+
   const row = totals.rows[0]!;
   return {
     month,
@@ -77,6 +99,13 @@ export async function monthlyReport(
     expense: row.expense,
     balance: row.balance,
     excludedCount: Number(row.excluded),
+    otherCurrencies: others.rows.map((o) => ({
+      currency: o.currency,
+      income: o.income,
+      expense: o.expense,
+      balance: o.balance,
+      count: Number(o.count),
+    })),
     byCategory: categories.rows.map((c) => ({
       categoryId: c.category_id,
       name: c.name,
