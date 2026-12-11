@@ -1,6 +1,6 @@
 # Intent — Hub Modular de Utilidades (Nombre por definir)
 
-> **Estado:** Borrador v1.0  
+> **Estado:** v1 implementada y publicada (al cierre de la Sesión 4, 2026-12-11)  
 > **Propósito de este documento:** Definir la visión, el alcance, el stack tecnológico, los principios de UX y la hoja de ruta del proyecto antes de bajar al detalle técnico (`spec.md`, casos de uso e implementación).
 
 ---
@@ -9,7 +9,7 @@
 
 Construir una aplicación web (con proyección a app mobile nativa) que funcione como un **hub modular de utilidades personales**. Cada usuario podrá activar y usar solo los módulos que le resulten útiles desde un mismo lugar, con una experiencia rápida, coherente y cómoda tanto en computadora como en celular.
 
-- **Etapa inicial:** Uso personal y de un círculo cercano (amigos) para validar la experiencia real día a día.
+- **Etapa inicial:** Uso personal y de un círculo cercano (amigos) para validar la experiencia real día a día. La app ya está publicada y en uso diario.
 - **Proyección a futuro:** Diseñada desde la base con mentalidad **SaaS / Freemium** (multi-usuario, datos estrictamente aislados por usuario, módulos activables por cuenta y arquitectura preparada para planes o módulos premium).
 
 ---
@@ -31,11 +31,11 @@ Construir una aplicación web (con proyección a app mobile nativa) que funcione
 | :--- | :--- | :--- |
 | **Frontend** | React + TypeScript + Tailwind CSS | Responsive (mobile-first) con soporte **PWA** (instalable en iOS y Android). |
 | **Backend** | Node.js + TypeScript + Express | API REST modular, ejecutada en modo **stateless** en Vercel Serverless (sin estado en memoria ni cron jobs internos). |
-| **Base de Datos** | PostgreSQL en **Neon** | Relacional, aislamiento estricto por `user_id`, conexión mediante **pooler / driver serverless de Neon** y precisión exacta (`NUMERIC` / centavos) para montos de dinero. |
+| **Base de Datos** | PostgreSQL en **Neon** | Relacional, aislamiento estricto por `user_id`, conexión con el driver `pg` y la URL **pooled** de Neon, y precisión exacta (`NUMERIC` / centavos) para montos de dinero. |
 | **Media / Archivos** | **Cloudinary** | Fotos de perfil y futuras imágenes. |
-| **Hosting (inicial)** | **Vercel** | Despliegue de frontend y backend. |
+| **Hosting (inicial)** | **Vercel** | Despliegue de frontend y backend (la API como una única función serverless), en https://modular-hub.matuserafini.com. Cada push a la rama `production` publica solo. |
 | **Autenticación** | Email/contraseña + Google OAuth (**JWT**) | Access + Refresh tokens. |
-| **Email transaccional** | **Resend** *(diferido a post-v1)* | Se deja preparado el campo `email_verified`, pero sin exigir verificación hasta contar con dominio propio. |
+| **Email transaccional** | **Resend** | Mail de verificación de cuentas con contraseña (dominio propio `matuserafini.com`). La recuperación de contraseña queda para después. |
 
 ---
 
@@ -43,7 +43,7 @@ Construir una aplicación web (con proyección a app mobile nativa) que funcione
 
 ### 4.1. Núcleo (Core / Shell Modular)
 - **Autenticación y cuenta:**
-  - Registro e inicio de sesión con email y contraseña (sin verificación obligatoria de correo en v1).
+  - Registro e inicio de sesión con email y contraseña, con **verificación de correo obligatoria** (link por Resend): hasta verificar, la app solo muestra "Revisá tu correo".
   - Inicio de sesión con **Google OAuth**.
   - Emisión y renovación de sesiones con **JWT**.
 - **Perfil y preferencias:**
@@ -61,7 +61,7 @@ Construir una aplicación web (con proyección a app mobile nativa) que funcione
   - Cada usuario es dueño de sus categorías (tanto las iniciales como las nuevas): puede crear, renombrar, cambiar **ícono** y **color**, o archivar/eliminar libremente tanto en gastos como en ingresos.
 - **Multimoneda con referencia automática y snapshot histórico:**
   - Permite registrar movimientos en la moneda base o en otra moneda (ej. pagar un servicio en **USD** teniendo **ARS** como moneda base).
-  - Consulta una API externa de cotizaciones (ej. dólar tarjeta en Argentina), **cacheada en base de datos con TTL** para evitar latencia innecesaria y rate limits, y muestra junto al monto original el equivalente aproximado en la moneda base del usuario (ej. `USD 20` → `~$XX.XXX ARS`).
+  - Alcance de v1: la multimoneda existe solo para usuarios con moneda base **ARS**, y la única moneda extranjera es **USD**. Consulta una API externa de cotizaciones (dólar oficial) y le suma los impuestos de la tarjeta argentina (IVA, Ingresos Brutos y, si el resumen se paga en pesos, la percepción de Ganancias), **cacheada en base de datos con TTL** para evitar latencia innecesaria y rate limits, y muestra junto al monto original el equivalente aproximado en la moneda base del usuario (ej. `USD 20` → `~$XX.XXX ARS`).
   - Al guardar el movimiento, se persiste un **snapshot del tipo de cambio** aplicado para que los balances y reportes mensuales históricos no se alteren ante futuras fluctuaciones (permitiendo editarlo manualmente si luego se desea ajustar al valor real cobrado en el resumen).
 - **Visualización y reportes:**
   - Balance rápido (ingresos, gastos y saldo del período).
@@ -80,7 +80,7 @@ Construir una aplicación web (con proyección a app mobile nativa) que funcione
 
 Estos elementos **no** forman parte de la v1, pero la arquitectura debe tenerlos presentes para no cerrarse puertas:
 
-1. **Verificación de email y recuperación de cuenta (Resend):** Activarlo cuando el proyecto cuente con dominio y correo propios.
+1. **Recuperación de contraseña:** reutilizar Resend (la verificación de email ya forma parte de v1).
 2. **Nuevos módulos:**
    - *Anotador relámpago* (captura inmediata de notas/ideas).
    - *Contador de rachas* ("días desde que dejé X" o "días consecutivos haciendo Y").
@@ -110,4 +110,6 @@ Estos elementos **no** forman parte de la v1, pero la arquitectura debe tenerlos
 | **Fase 2: Gestor de Gastos** | Primer módulo completo y usable en el día a día. | CRUD de categorías (ícono + color), CRUD de ingresos y gastos, multimoneda + API de cotización, dashboard y reporte mensual. |
 | **Fase 3: Habit Tracker** | Segundo módulo integrado al Hub modular. | CRUD de hábitos, check-in diario, cálculo de rachas, vista semanal/mensual e integración al dashboard del Hub. |
 | **Fase 4: Pulido v1 y Deploy** | Dejar la v1 estable para uso diario y compartir con amigos. | Testing de flujos críticos, optimización mobile/PWA en iOS y Android, despliegue estable en Vercel. |
-| **Fase 5+: Evolución** | Crecimiento del producto. | Verificación de email (Resend), nuevos módulos, captura por texto/audio con IA, monetización SaaS, app mobile nativa. |
+| **Fase 5+: Evolución** | Crecimiento del producto. | Recuperación de contraseña, nuevos módulos, captura por texto/audio con IA, monetización SaaS, app mobile nativa. |
+
+**Estado:** las Fases 0 a 4 están completas y la v1 está publicada, con verificación de email (Resend) incluida. Lo que sigue abierto vive en [`pendientes.md`](./pendientes.md).

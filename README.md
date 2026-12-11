@@ -138,9 +138,9 @@ utilities-modular-hub/
 ```text
 config/        env.ts (variables validadas con Zod), db.ts (conexión a Postgres)
 db/schema/     tablas (Drizzle)        db/migrations/  SQL generado y versionado
-core/          errores, middlewares (auth JWT, validación, rate limit, orígenes, errores)
+core/          errores, middlewares (auth JWT, email verificado, validación, rate limit, orígenes, errores)
 modules/       un módulo por dominio, cada uno con routes, service, repository y __tests__
-  auth/            registro, login, Google, refresh y logout
+  auth/            registro, login, Google, refresh, logout y verificación de email (Resend)
   users/           perfil, preferencias, módulos activos, avatar
   expenses/        categorías, movimientos, reporte mensual
   exchange-rates/  cache de cotización y cliente de DolarApi

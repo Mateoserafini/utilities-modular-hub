@@ -83,6 +83,10 @@ Avisos del verificador (`gentle-ai-verify`), también sin resolver:
 ## Baja
 
 - **Hábitos:** `GET /habits?date=` acepta fechas futuras; en un hábito semanal se puede marcar un día que no le toca (se guarda y después se ignora en la racha). Dónde: módulo `habits` del server. _Propuesta:_ rechazar ambos con 400.
+- **Contradicciones spec vs código sin decisión** (detectadas al sincronizar la documentación en la Sesión 4; no se tocaron ni spec ni código):
+  - `spec.md` §1.1 y §1.2 prometen un `seed.ts` reproducible de desarrollo; en `server/src/db/` solo existe `seed-e2e.ts` (cotización fija de los E2E). _Propuesta:_ decidir si se escribe el seed o se saca del spec.
+  - `spec.md` §2 y §3 nombran los campos de la API en snake_case (`base_currency`, `card_payment_mode`, `iibb_rate`, `group_name`, `frequency_type`, `target_days`, `log_date`), pero el JSON real es camelCase (`baseCurrency`, `cardPaymentMode`, `iibbRate`, `groupName`, `frequencyType`, `targetDays`, `date`; ver `shared/src/users.ts`, `habits.ts`). _Propuesta:_ aclarar en el spec que las columnas son snake_case y el JSON camelCase.
+  - `Documents/README.md` dice que ante una diferencia gana `spec.md`; `CLAUDE.md` dice que se pregunta. _Propuesta:_ unificar la regla.
 - **Respuestas de borrado distintas:** categorías y hábitos devuelven 200 con cuerpo y movimientos devuelve 204; el spec no define cuál corresponde. _Propuesta:_ definir en `spec.md` y unificar.
 - **Repositorios sin filtro de dueño:** `hardDelete`, `archive` y `count…` de categorías y hábitos filtran solo por `id`; hoy son seguros porque quien los llama verifica antes. _Propuesta:_ exigir `userId` en el repositorio.
 - **Base de datos sin `CHECK`** en las columnas tipo enum (`type`, `theme`, `frequency_type`, `card_payment_mode`); solo las valida Zod. _Propuesta:_ migración con `CHECK`.

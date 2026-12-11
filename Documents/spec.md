@@ -1,6 +1,6 @@
 # Especificación Técnica y Casos de Uso (`spec.md`) — Utilities Modular Hub v1
 
-> **Estado:** Aprobado para implementación (Fase 0)  
+> **Estado:** v1 implementada y publicada en https://modular-hub.matuserafini.com (al cierre de la Sesión 4, 2026-12-11)  
 > **Documentos relacionados:** [intent.md](./intent.md) · [CLAUDE.md](../CLAUDE.md)
 
 ---
@@ -8,48 +8,64 @@
 ## 1. Arquitectura General y Decisiones Técnicas
 
 ### 1.1. Stack v1 (PERN + TypeScript)
-- **Frontend (`client/`):** React + TypeScript (`strict: true`) + **Tailwind CSS** + Vite + soporte **PWA** (`manifest.webmanifest`, íconos iOS/Android, `apple-mobile-web-app-capable`).
-- **Backend (`server/`):** Node.js + TypeScript (`strict: true`) + Express, desplegado como función stateless en **Vercel Serverless**.
-- **Base de datos:** PostgreSQL en **Neon**, conectado mediante **Neon Serverless / Pooler** y administrado con **Drizzle ORM** + migraciones SQL versionadas (`drizzle-kit`) + script `seed.ts` reproducible.
+- **Frontend (`client/`):** React + TypeScript (`strict: true`) + **Tailwind CSS** + Vite + soporte **PWA** (`manifest.webmanifest`, íconos iOS/Android, `apple-mobile-web-app-capable` y un service worker de `vite-plugin-pwa` que cachea solo la app, nunca la API, y existe solo en el build de producción).
+- **Backend (`server/`):** Node.js 26 + TypeScript (`strict: true`) + Express 5, desplegado en **Vercel** como una única función stateless (región `gru1`, São Paulo). `scripts/build-vercel.mjs` empaqueta la API con **esbuild** en un solo archivo ESM (entrada `server/src/vercel.ts`) y la publica con la *Build Output API* (`.vercel/output/`), junto al client compilado; no hay `api/index.ts`.
+- **Base de datos:** PostgreSQL 17 en **Neon** (región `aws-sa-east-1`; rama `production` para la app, rama `preview` para previews), conectado con el driver **`pg`** (node-postgres) en todos los entornos (en producción, con la URL *pooled* de Neon; el registro necesita transacciones de varios pasos, que el driver HTTP de Neon no soporta) y administrado con **Drizzle ORM** + migraciones SQL versionadas (`drizzle-kit`) + script `seed.ts` reproducible.
 - **Validación:** **Zod** en todos los bordes (`body`, `query`, `params`, variables de entorno y respuestas de APIs externas).
 - **Media:** **Cloudinary** para fotos de perfil (y futuras imágenes).
 - **Email:** **Resend** (API HTTP vía `fetch`, sin SDK) para el mail de verificación de cuentas con contraseña.
 - **Testing:** **Vitest** (+ Supertest) para tests unitarios e integración modulares, y **Playwright** para tests End-to-End en navegador real (Desktop y Mobile).
+- **Despliegue:** cada push a la rama `production` publica solo (Vercel ignora `develop` y `main`). Las migraciones no corren en el deploy: se aplican a Neon a mano, con la URL directa, antes de publicar. Vercel instala con `NODE_ENV=development` (con `production`, pnpm omite las devDependencies) y la app exige `NODE_ENV=production` en sus variables.
 
 ### 1.2. Estructura Modular de Carpetas
 
 ```text
 server/
   src/
-    config/                 # env (validado con Zod; opcionales: GOOGLE_CLIENT_ID, CLOUDINARY_URL, RESEND_API_KEY, MAIL_FROM, APP_URL), db (Neon), cloudinary
+    app.ts                  # createApp() con dependencias inyectables (DB, reloj, Google, Cloudinary, DolarApi, mailer); no abre puertos
+    main.ts                 # la levanta en el puerto 3000 (local)
+    vercel.ts               # entrada de la función de Vercel (exporta la app)
+    config/                 # env.ts (validado con Zod; opcionales: GOOGLE_CLIENT_ID, CLOUDINARY_URL, RESEND_API_KEY, MAIL_FROM, APP_URL; solo E2E: E2E_HOOKS), db.ts (pool `pg`)
     core/                   # base técnica del server (no confundir con el paquete shared/)
-      errors/               # AppError, NotFoundError, UnauthorizedError, ConflictError
-      middleware/           # authJwt, validateZod, errorHandler
-      utils/                # fechas/timezone, formato monetario
+      errors/               # AppError y subclases (NotFound, Unauthorized, Forbidden, EmailNotVerified, Conflict, ServiceUnavailable, Upstream, Validation)
+      middleware/           # auth-jwt (requireAuth), require-verified, validate (Zod), rate-limit (Postgres), origin-guard, not-found, error-handler
+      utils/                # image-sniff (tipo real de la foto por sus bytes)
     modules/
-      auth/                 # routes, controller, service, repository, schemas, __tests__
-      users/                # perfil, moneda base, timezone, módulos activos, __tests__
+      health/               # GET /health
+      auth/                 # routes, controller, service, repository, cookies del refresh, tokens, mailer (Resend), verificación de email, hooks E2E, __tests__
+      users/                # perfil, moneda base, timezone, módulos activos, avatar (Cloudinary), __tests__
       expenses/             # categories, transactions, reports, __tests__
       exchange-rates/       # cache en DB + cliente DolarApi, __tests__
       habits/               # habits CRUD, logs, cálculo de rachas, __tests__
     db/
       schema/               # definiciones Drizzle por dominio
-      migrations/           # migraciones SQL versionadas
+      migrations/           # migraciones SQL versionadas (0000 a 0005)
+      migrate.ts, migrate-test.ts
+      seed-e2e.ts           # siembra la cotización fija que usan los E2E
       seed.ts               # seed reproducible de desarrollo
+    test/                   # helpers de tests (DB de test, usuarios ya verificados)
 
 client/
   src/
-    app/                    # router, providers (Auth, Theme), layout Shell (Sidebar Desktop/Mobile)
+    app/                    # router, AuthProvider y guards (RequireAuth, RequireModule), ThemeSync, layout Shell (Sidebar Desktop/Mobile, acción rápida)
     core/                   # base técnica del client (no confundir con el paquete shared/)
       api/                  # cliente HTTP con refresh token automático
       components/           # botones, inputs, switches, íconos SVG (catálogo consistente)
-      utils/                # formatters (ARS/USD, fechas), hooks
+      utils/                # formato de dinero, color (contraste de tinta)
     features/
-      auth/                 # login, registro, botón Google OAuth
+      auth/                 # login, registro, botón Google OAuth, pantalla "Revisá tu correo", /verify-email
       hub/                  # vista Resumen combinada de módulos activos
       expenses/             # composer inline, listado, gestión de categorías, reporte mensual
       habits/               # listado, check-in táctil, matriz semanal, rachas
-      modules/              # pantalla de activar/desactivar módulos y preferencias
+      modules/              # pantalla de activar/desactivar módulos
+      profile/              # perfil, foto, preferencias de tarjeta (modo de pago e IIBB)
+    styles/                 # tokens y base del diseño
+    test/                   # mock estricto de la API y setup de tests
+
+shared/                     # paquete @hub/shared (TypeScript puro): esquemas Zod y tipos de la API, cálculo de dinero y de la tasa con impuestos (BigInt), catálogos de íconos, módulos, fechas por zona horaria
+e2e/                        # tests Playwright (Desktop y Mobile) contra client + server + DB de test
+scripts/                    # build-vercel.mjs (build para Vercel) y render-icons.mjs (íconos de la PWA)
+docker/                     # init-test-db.sql (crea hub_test); el Postgres local vive en docker-compose.yml
 ```
 
 ---
@@ -61,6 +77,7 @@ Reglas transversales del esquema:
 - Todas las tablas de recursos de usuario incluyen `user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE` e índice por `user_id`.
 - **Dinero:** siempre `NUMERIC(14, 2)` (nunca `FLOAT` / `DOUBLE`).
 - **Tasas de cambio:** `NUMERIC(14, 4)`.
+- Las tablas técnicas que no son recursos de usuario (`rate_limits`, `exchange_rates_cache`) no llevan `user_id`.
 
 ### 2.1. Tablas del Core
 
@@ -89,8 +106,17 @@ Reglas transversales del esquema:
 | `user_id` | `UUID` | FK → `users.id` (`ON DELETE CASCADE`) |
 | `token_hash` | `TEXT` | `UNIQUE NOT NULL` (SHA-256 del token) |
 | `expires_at` | `TIMESTAMPTZ` | `NOT NULL` |
-| `revoked_at` | `TIMESTAMPTZ` | Nullable |
+| `revoked_at` | `TIMESTAMPTZ` | Nullable. Se completa al rotar el token (habilita la ventana de gracia de 30 s, ver `POST /auth/refresh`); el logout y la detección de robo **borran** las filas en vez de marcarlas. |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
+
+#### `rate_limits`
+| Columna | Tipo | Restricciones / Notas |
+| :--- | :--- | :--- |
+| `key` | `VARCHAR(255)` | PK (`auth:<ruta>:<IP>`) |
+| `hits` | `INTEGER` | `NOT NULL` |
+| `reset_at` | `TIMESTAMPTZ` | `NOT NULL` (fin de la ventana de 15 min) |
+
+Contadores del rate limiting de `/auth/*`, guardados en Postgres porque el backend es stateless y no puede compartir memoria entre instancias.
 
 #### `email_verification_tokens`
 | Columna | Tipo | Restricciones / Notas |
@@ -168,7 +194,7 @@ Un usuario tiene a lo sumo un token vigente: emitir uno nuevo borra los anterior
 | `rate` | `NUMERIC(14, 4)` | `NOT NULL` |
 | `source` | `VARCHAR(60)` | `NOT NULL` (ej. `dolarapi`) |
 | `fetched_at` | `TIMESTAMPTZ` | `NOT NULL` |
-| `expires_at` | `TIMESTAMPTZ` | `NOT NULL` (TTL recomendado: 30–60 min) |
+| `expires_at` | `TIMESTAMPTZ` | `NOT NULL` (TTL: 60 min) |
 | *Constraint* | `UNIQUE(from_currency, to_currency, rate_type)` | Un registro vigente por par/tipo |
 
 ---
@@ -217,44 +243,48 @@ Un usuario tiene a lo sumo un token vigente: emitir uno nuevo borra los anterior
     }
   }
   ```
-- Autenticación: Header `Authorization: Bearer <access_token>`. Todos los endpoints privados extraen `userId` únicamente del JWT verificado (nunca del body/query).
+- Autenticación: Header `Authorization: Bearer <access_token>`. Todos los endpoints privados extraen `userId` únicamente del JWT verificado (nunca del body/query). El access token dura 15 min y el client lo guarda solo en memoria.
+- **Refresh token:** JWT con `jti` de 30 días que viaja en la cookie `refresh_token` (`httpOnly`, `SameSite=Lax`, `Secure` en producción, `path=/api/v1/auth`); el JS de la página nunca lo ve y no aparece en el body. Register, login, Google y refresh lo setean; logout y un refresh fallido lo borran. Client y API viven bajo el mismo dominio.
+- **Códigos de error** (`error.code`): `VALIDATION_ERROR` 400, `INVALID_JSON` 400, `INVALID_TOKEN` 400, `UNAUTHORIZED` 401, `EMAIL_NOT_VERIFIED` 403, `FORBIDDEN_ORIGIN` 403, `NOT_FOUND` 404 (también rutas inexistentes), `CONFLICT` 409, `PAYLOAD_TOO_LARGE` 413, `RATE_LIMITED` 429, `INTERNAL_ERROR` 500, `UPSTREAM_ERROR` 502, `SERVICE_UNAVAILABLE` 503 (integración no configurada), `RATE_UNAVAILABLE` 503 (sin cotización disponible).
 - **Email sin verificar:** los routers privados (`/users`, `/expenses`, `/habits`, `/exchange-rates`) consultan `users.email_verified` en cada request (middleware `requireVerified`, después de `requireAuth`; no es un claim del JWT, así nunca queda desactualizado). Si es `false` responden `403` con `{ "error": { "code": "EMAIL_NOT_VERIFIED", "message": "Verificá tu email para continuar." } }`. Las rutas `/auth/*` no se ven afectadas: el usuario sin verificar inicia sesión y refresca normalmente.
 - **Hardening y seguridad HTTP (obligatorio en `server/`):**
   - **Contraseñas:** hasheadas con **`bcryptjs`** (implementación JS pura, sin binarios nativos, apta para Vercel Serverless) con cost >= 12; `password_hash` nunca se serializa en respuestas ni logs.
-  - **CORS estricto:** allowlist explícita mediante `CORS_ALLOWED_ORIGINS` (en desarrollo solo el origen/puerto específico del cliente, ej. `http://localhost:5173`; en producción solo el dominio exacto de producción, `https://modular-hub.matuserafini.com`). Se rechazan orígenes fuera de la lista.
+  - **CORS estricto:** allowlist explícita mediante `CORS_ALLOWED_ORIGINS` (en desarrollo solo el origen/puerto específico del cliente, ej. `http://localhost:5173`; en producción solo el dominio exacto de producción, `https://modular-hub.matuserafini.com`). Además, un middleware (`origin-guard`) responde `403 FORBIDDEN_ORIGIN` a todo pedido con `Origin` fuera de la lista que tampoco sea el propio origen de la API (protocolo + `Host`, que depende de `trust proxy`); los pedidos sin `Origin` pasan. Sin esto `cors` solo omitiría los headers y la request se ejecutaría igual.
   - **Validación estricta de payloads:** todos los `body`, `query` y `params` pasan por esquemas **Zod** que descartan propiedades desconocidas, junto con límite de tamaño en `express.json({ limit: '100kb' })`.
-  - **Protección adicional:** `helmet` para headers de seguridad HTTP y rate limiting en rutas de autenticación (`/auth/login`, `/auth/register`, `/auth/google`, `/auth/refresh`, `/auth/verify-email`, `/auth/resend-verification`).
+  - **Protección adicional:** `helmet` para headers de seguridad HTTP y rate limiting en rutas de autenticación (`/auth/login`, `/auth/register`, `/auth/google`, `/auth/refresh`, `/auth/verify-email`, `/auth/resend-verification`): `AUTH_RATE_LIMIT_MAX` (default 20) pedidos cada 15 min por IP y por ruta (`/auth/refresh` tolera 10 veces más, porque el client lo llama en cada carga de página), con contadores en la tabla `rate_limits`. Si la base del limitador falla, el pedido sigue (`passOnStoreError`). Excedido: `429 RATE_LIMITED`.
+  - **Proxy:** `trust proxy` activado (en Vercel la IP real llega por `X-Forwarded-For`).
 
 ### Endpoints
 
 | Módulo | Método y Ruta | Propósito |
 | :--- | :--- | :--- |
-| **Auth** | `POST /api/v1/auth/register` | Registro email + contraseña + seeding atómico de categorías y módulos. |
-| **Auth** | `POST /api/v1/auth/login` | Login email + contraseña → devuelve Access + Refresh JWT. |
-| **Auth** | `POST /api/v1/auth/google` | Verifica `idToken` de Google OAuth, crea usuario (con seeding si es nuevo) o inicia sesión. |
-| **Auth** | `POST /api/v1/auth/refresh` | Rota Refresh Token y emite nuevo Access Token. Un token rotado hace menos de 30 s se acepta otra vez y emite otra sesión (respuesta abortada por navegación, dos pestañas); reusarlo después se trata como robo y borra todos los refresh tokens del usuario. Si la fila desaparece mientras se rota (un logout simultáneo la borró), responde 401 sin cerrar las demás sesiones. El uso de la ventana de gracia y la detección de robo dejan un aviso en los logs (JSON con `event` y `userId`, nunca el token). |
-| **Auth** | `POST /api/v1/auth/logout` | Borra el Refresh Token actual (un token cerrado nunca entra en la ventana de gracia). |
+| **Sistema** | `GET /api/v1/health` | Público. `200 { data: { status: 'ok', db: 'up' } }`; con la base caída, `503 { status: 'degraded', db: 'down' }`. |
+| **Auth** | `POST /api/v1/auth/register` | Registro email + contraseña + seeding atómico de categorías y módulos. `201` con `{ user, accessToken }` y el refresh en cookie. |
+| **Auth** | `POST /api/v1/auth/login` | Login email + contraseña → `{ user, accessToken }` en el body y el Refresh JWT en la cookie. |
+| **Auth** | `POST /api/v1/auth/google` | Verifica `idToken` de Google OAuth, crea usuario (con seeding si es nuevo, `201`) o inicia sesión (`200`). Sin `GOOGLE_CLIENT_ID` responde `503`; si Google rechaza el token, `401`. |
+| **Auth** | `POST /api/v1/auth/refresh` | Lee el Refresh Token de la cookie, lo rota y emite nuevo Access Token. Un token rotado hace menos de 30 s se acepta otra vez y emite otra sesión (respuesta abortada por navegación, dos pestañas); reusarlo después se trata como robo y borra todos los refresh tokens del usuario. Si la fila desaparece mientras se rota (un logout simultáneo la borró), responde 401 sin cerrar las demás sesiones. El uso de la ventana de gracia y la detección de robo dejan un aviso en los logs (JSON con `event` y `userId`, nunca el token). |
+| **Auth** | `POST /api/v1/auth/logout` | Borra el Refresh Token actual y la cookie; responde `204` (un token cerrado nunca entra en la ventana de gracia). |
 | **Auth** | `POST /api/v1/auth/verify-email` | Público (sin access token), con rate limit. Body `{ token }`. Token válido → marca `email_verified = true`, borra el token y responde `200 { data: { emailVerified: true } }`. Desconocido, usado o vencido → `400 INVALID_TOKEN` ("El link de verificación no es válido o venció. Pedí uno nuevo.") sin cambiar nada. |
 | **Auth** | `POST /api/v1/auth/resend-verification` | Requiere access token, con rate limit. Sin verificar → emite un token nuevo (invalida el anterior), envía el mail y responde `204`. Ya verificado → `204` sin enviar. Sin mailer configurado (sin `RESEND_API_KEY` fuera de desarrollo) → `503 SERVICE_UNAVAILABLE` ("El envío de emails no está configurado."). |
 | **Users** | `GET /api/v1/users/me` | Obtiene perfil, preferencias (`base_currency`, `timezone`, `theme`, `card_payment_mode`, `iibb_rate`) y módulos activos. |
 | **Users** | `PATCH /api/v1/users/me` | Actualiza nombre, `base_currency`, `timezone`, `theme`, `card_payment_mode`, `iibb_rate`. |
-| **Users** | `POST /api/v1/users/me/avatar` | Sube foto de perfil a Cloudinary y guarda `avatar_url`. Sin `CLOUDINARY_URL`, o con un valor inválido (se ignora con un aviso que no muestra el valor), responde 503; el resto de la API funciona igual. |
+| **Users** | `POST /api/v1/users/me/avatar` | Sube foto de perfil a Cloudinary (máx. 2 MB, `413` si la supera; PNG, JPEG o WebP, el tipo se detecta por los primeros bytes y no por el `Content-Type`) y guarda `avatar_url`. Sin `CLOUDINARY_URL`, o con un valor inválido (se ignora con un aviso que no muestra el valor), responde 503; el resto de la API funciona igual. |
 | **Users** | `PATCH /api/v1/users/me/modules/:moduleKey` | Activa o desactiva un módulo (`expenses`, `habits`). |
 | **Gastos** | `GET /api/v1/expenses/categories` | Lista categorías activas del usuario (filtrable por `type=expense\|income`). |
 | **Gastos** | `POST /api/v1/expenses/categories` | Crea categoría personalizada (`name`, `type`, `icon`, `color`, `description?`). |
 | **Gastos** | `PATCH /api/v1/expenses/categories/:id` | Edita **cualquier** categoría del usuario (`name`, `icon`, `color`, `description?`). |
 | **Gastos** | `DELETE /api/v1/expenses/categories/:id` | Elimina si no tiene movimientos; archiva (`archived_at`) si ya tiene historial. |
 | **Gastos** | `GET /api/v1/expenses/transactions` | Lista movimientos filtrables por `month=YYYY-MM`, `type`, `categoryId`. |
-| **Gastos** | `POST /api/v1/expenses/transactions` | Registra gasto o ingreso; si `currency !== base_currency` (solo USD con base ARS), aplica cotización oficial + impuestos de tarjeta (o tasa manual) y guarda snapshot con desglose. |
+| **Gastos** | `POST /api/v1/expenses/transactions` | Registra gasto o ingreso; si `currency !== base_currency` (solo USD con base ARS), aplica cotización oficial + impuestos de tarjeta (o tasa manual) y guarda snapshot con desglose. Un monto convertido que no entra en `NUMERIC(14, 2)` responde `400 VALIDATION_ERROR` (al crear y al editar). |
 | **Gastos** | `PATCH /api/v1/expenses/transactions/:id` | Edita monto, moneda, cotización manual, categoría, descripción o fecha. |
 | **Gastos** | `DELETE /api/v1/expenses/transactions/:id` | Elimina un movimiento validando `user_id`. |
-| **Gastos** | `GET /api/v1/expenses/reports/monthly?month=YYYY-MM` | Balance neto, total ingresos, total gastos y desglose por categoría en moneda base. |
-| **Divisas** | `GET /api/v1/exchange-rates?from=USD&to=ARS&type=oficial` | Devuelve la cotización oficial desde cache DB (o refresca desde DolarApi si venció el TTL). Los impuestos se aplican según las preferencias del usuario. |
-| **Hábitos** | `GET /api/v1/habits?date=YYYY-MM-DD` | Lista hábitos activos con estado del día, matriz de últimos 7 días, racha actual y mejor racha. |
+| **Gastos** | `GET /api/v1/expenses/reports/monthly?month=YYYY-MM` | Balance neto, total ingresos, total gastos y desglose por categoría en moneda base, más `excludedCount` y `otherCurrencies` para los movimientos guardados con otra moneda base (CU-09). |
+| **Divisas** | `GET /api/v1/exchange-rates?from=USD&to=ARS&type=oficial` | Devuelve la cotización oficial desde cache DB (TTL 60 min; si venció la refresca desde DolarApi con un timeout de 3 s). Si la API falla y hay un valor previo, lo devuelve con `stale: true`; si no hay ninguno, `503 RATE_UNAVAILABLE`. Solo existe el par `USD`→`ARS` tipo `oficial`. Los impuestos se aplican según las preferencias del usuario. |
+| **Hábitos** | `GET /api/v1/habits?date=YYYY-MM-DD` | Lista hábitos activos con estado del día (`doneToday`), matriz de últimos 7 días (`week`), racha actual y mejor racha. `meta.date` informa la fecha de referencia. |
 | **Hábitos** | `POST /api/v1/habits` | Crea hábito (`name`, `group_name`, `icon`, `color`, `frequency_type`, `target_days`). |
 | **Hábitos** | `PATCH /api/v1/habits/:id` | Edita hábito del usuario. |
 | **Hábitos** | `DELETE /api/v1/habits/:id` | Archiva o elimina hábito del usuario. |
-| **Hábitos** | `POST /api/v1/habits/:id/toggle` | Marca o desmarca cumplimiento para una fecha local (`log_date`, default "hoy" en `users.timezone`). |
+| **Hábitos** | `POST /api/v1/habits/:id/toggle` | Marca o desmarca cumplimiento para una fecha local (`date`, default "hoy" en `users.timezone`); desmarcar borra el registro del día. Una fecha futura responde `400 VALIDATION_ERROR`. |
 
 ---
 
@@ -277,7 +307,7 @@ Un usuario tiene a lo sumo un token vigente: emitir uno nuevo borra los anterior
 - **Actor:** Visitante no autenticado.
 - **Precondiciones:** Email no registrado previamente.
 - **Flujo principal:**
-  1. El usuario ingresa nombre, email y contraseña (mínimo 8 caracteres). El cliente envía también la `timezone` detectada por el navegador (`Intl.DateTimeFormat().resolvedOptions().timeZone`).
+  1. El usuario ingresa nombre, email y contraseña (entre 8 y 72 caracteres: bcrypt ignora lo que pasa de 72 bytes). El cliente envía también la `timezone` detectada por el navegador (`Intl.DateTimeFormat().resolvedOptions().timeZone`).
   2. El backend valida los datos con Zod y verifica que el email no exista.
   3. Hashea la contraseña con `bcryptjs` e inicia una **transacción DB**:
      - Crea el registro en `users` (`email_verified = false`, `base_currency = 'ARS'`).
@@ -300,14 +330,14 @@ Un usuario tiene a lo sumo un token vigente: emitir uno nuevo borra los anterior
   1. El cliente completa el flujo OAuth con Google y envía el `idToken` a `POST /api/v1/auth/google`.
   2. El backend verifica la firma y audiencia del token con Google.
   3. Si existe un usuario con ese `google_id` o `email`, lo vincula e inicia sesión; si no existe, crea el usuario y ejecuta el mismo **seeding atómico** de CU-01. Las cuentas de Google quedan con `email_verified = true` (Google ya verificó el email) y no reciben mail de verificación. Si la cuenta que se vincula por email tenía contraseña y **no** estaba verificada, se borra esa contraseña y se cierran sus sesiones: pudo crearla otra persona con ese email, y Google prueba quién es el dueño.
-- **Excepciones:** Credenciales inválidas → `401 Unauthorized` (mensaje genérico sin revelar si existe el email).
+- **Excepciones:** Credenciales inválidas → `401 Unauthorized` (mensaje y tiempo de respuesta iguales exista o no el email, para no revelar qué emails están registrados). Un email ya vinculado a **otra** cuenta de Google se rechaza con `401` (no se re-vincula en silencio). Sin `GOOGLE_CLIENT_ID`, el endpoint de Google responde `503` y el resto de la app funciona igual.
 
 #### CU-03 — Configurar Perfil y Preferencias
 - **Actor:** Usuario autenticado.
 - **Precondiciones:** Sesión activa.
 - **Flujo principal:**
   1. El usuario abre Perfil/Configuración desde el pie del sidebar.
-  2. Puede actualizar nombre, moneda base (`ARS`, `USD`, `EUR`, etc.), zona horaria, tema (`light`/`dark`) y foto de perfil (subida a Cloudinary).
+  2. Puede actualizar nombre, moneda base (`ARS`, `USD` o `EUR`; la multimoneda de CU-08 solo aplica con `ARS`), zona horaria, preferencias de tarjeta (modo de pago del resumen e IIBB), tema (`light`/`dark`) y foto de perfil (subida a Cloudinary).
   3. El sistema persiste los cambios y actualiza la interfaz inmediatamente.
 - **Postcondiciones:** Nuevos gastos usan la nueva moneda base y el Habit Tracker usa la nueva zona horaria para calcular "hoy".
 
@@ -367,7 +397,9 @@ Un usuario tiene a lo sumo un token vigente: emitir uno nuevo borra los anterior
      - El usuario puede sobrescribir con una **tasa manual** (ej. el valor real del resumen); en ese caso `exchange_rate_source = 'manual'` y `exchange_rate_details = NULL`.
   4. Si `currency === base_currency`, persiste `exchange_rate = 1.0000` y `base_amount = amount`.
 - **Flujos alternativos:**
-  - *API externa caída y cache expirado:* si existe un valor previo en `exchange_rates_cache`, se usa como fallback marcando la fuente y avisando; si no existe ninguno, el sistema permite ingresar una cotización manual sin bloquear al usuario.
+  - *API externa caída y cache expirado:* si existe un valor previo en `exchange_rates_cache`, se usa como fallback (`exchange_rate_source = 'dolarapi:oficial:stale'`, y la UI avisa); si no existe ninguno, el endpoint responde `503 RATE_UNAVAILABLE` y el sistema permite ingresar una cotización manual sin bloquear al usuario.
+  - *Cambio de moneda base posterior:* los movimientos viejos conservan su `base_currency`; el reporte los deja afuera de los totales principales y los informa aparte (CU-09).
+  - *Editar solo el monto:* conserva la tasa del snapshot (el histórico no cambia con la cotización).
 - **Postcondiciones:** El movimiento aparece en el listado y actualiza inmediatamente balance y totales del mes.
 
 #### CU-09 — Consultar Balance Rápido, Dashboard y Reporte Mensual
@@ -392,8 +424,8 @@ Un usuario tiene a lo sumo un token vigente: emitir uno nuevo borra los anterior
 - **Flujo principal:**
   1. El usuario toca el checkbox del hábito para el día actual (o un día de la semana visible).
   2. El cliente envía `POST /api/v1/habits/:id/toggle` con la fecha local (`YYYY-MM-DD`).
-  3. El backend verifica que la fecha no sea futura respecto a `users.timezone`, inserta o alterna `habit_logs(habit_id, log_date)` y recalcula:
-     - **Racha actual (`currentStreak`):** días consecutivos cumplidos hacia atrás desde hoy (o desde ayer si hoy todavía no se marcó, para no mostrar 0 mientras el día sigue en curso), respetando `target_days` si es un hábito semanal.
+  3. El backend verifica que la fecha no sea futura respecto a `users.timezone`, inserta o alterna `habit_logs(habit_id, log_date)` (desmarcar borra el registro del día; se pueden marcar días pasados sin límite) y recalcula:
+     - **Racha actual (`currentStreak`):** días consecutivos cumplidos hacia atrás desde hoy (o desde ayer si hoy todavía no se marcó, para no mostrar 0 mientras el día sigue en curso), respetando `target_days` si es un hábito semanal (los días que no tocan no cortan la racha).
      - **Mejor racha (`bestStreak`):** máxima secuencia histórica del hábito.
   4. La UI actualiza el estado y la racha al instante.
 
@@ -422,36 +454,49 @@ Un usuario tiene a lo sumo un token vigente: emitir uno nuevo borra los anterior
 - **Navegación unificada Desktop + Mobile:** sidebar fijo en Desktop y sidebar off-canvas en Mobile (cierre por toque afuera o tecla `Escape`).
 - **Tema:** soporte Claro/Oscuro (`users.theme`).
 - **Carga rápida:** registrar movimientos y hábitos en 1–2 toques, inline en lugar de modales innecesarios.
-- **PWA:** Manifest + meta tags iOS/Android para instalación en pantalla de inicio.
+- **PWA:** Manifest + meta tags iOS/Android para instalación en pantalla de inicio, y service worker que cachea solo la app (nunca la API; sin conexión la app abre pero no carga ni guarda datos). Probada en iPhone (Safari y app instalada); Android sin probar aún.
+- **Diseño:** tema "Hum" (papel crema, tinta azul-negra, tipografía Chillax cargada desde Fontshare, controles de cartulina; el modo oscuro es una hoja de tinta), con tokens en `client/src/styles/`. El color de tinta sobre cada color de categoría o hábito se calcula según su contraste real.
 
 ---
 
 ## 6. Estrategia de Testing Modular, E2E y Gate Obligatorio
 
 ### 6.1. Tests Modulares (Unitarios e Integración)
-Cada módulo de dominio mantiene sus propios tests aislados (`__tests__/`):
+Cada módulo de dominio mantiene sus propios tests aislados (`__tests__/`). Se corren con `pnpm test` (Vitest por paquete: `shared`, `server` contra Postgres en Docker y `client` con jsdom).
+
+Reglas transversales de la suite:
+- **Mock de API estricto en el client:** un pedido sin mock hace fallar el test (nunca devuelve 404 en silencio).
+- Cada endpoint privado se prueba sin token (`401`); el `403 EMAIL_NOT_VERIFIED` de las rutas privadas se prueba en `auth/__tests__/email-verification.test.ts`.
+- Un pedido rechazado no cambia lo guardado, y los errores se aseveran por código (no con `toThrow()` genérico).
+- Sin selectores por clase CSS ni inserts directos a la base: los tests usan la interfaz pública.
+- Seguridad HTTP: `origin-guard` (`403 FORBIDDEN_ORIGIN`), rate limit en Postgres y ventana de gracia del refresh.
+
 - **`auth`:** hash de contraseñas, generación/verificación/rotación de JWT, registro con seeding atómico de categorías, rechazo de emails duplicados, aislamiento ante credenciales inválidas. Verificación de email: el registro envía un mail con el link (mailer falso inyectado) y sigue respondiendo `201` si el envío falla; un usuario sin verificar recibe `403 EMAIL_NOT_VERIFIED` en los endpoints privados pero refresca su sesión; token válido verifica, token inválido/usado/vencido → `400 INVALID_TOKEN` sin cambios; reenviar invalida el token anterior, no envía si ya está verificado y responde `503` sin mailer; el mailer de Resend se prueba con `fetch` simulado. Los helpers de los demás módulos registran usuarios ya verificados; por ese cambio de requerimiento, los tests de `users` que leen `GET /users/me` esperan `emailVerified: true` (un usuario sin verificar recibe 403 ahí), y `emailVerified: false` se sigue comprobando en la respuesta del registro y en login/refresh de un usuario sin verificar.
-- **`users`:** actualización de moneda base/`timezone`, activación/desactivación de módulos.
+- **`users`:** actualización de moneda base/`timezone`/preferencias de tarjeta, activación/desactivación de módulos, avatar (tipo por bytes, límite de 2 MB, `503` sin Cloudinary).
 - **`expenses`:**
   - CRUD de categorías (incluyendo **edición de categorías prearmadas con cambio de nombre, ícono y color** y bloqueo IDOR entre usuarios).
   - Soft-archive de categoría con movimientos vs borrado físico sin movimientos.
   - Precisión monetaria exacta (sin errores de punto flotante).
-  - Cálculo de balance y reporte mensual con mezcla de ARS + USD.
+  - Cálculo de balance y reporte mensual con mezcla de ARS + USD, y con movimientos de otra moneda base (`excludedCount`, `otherCurrencies`).
+  - Overflow de `base_amount` → `400` (aritmética exacta con BigInt).
 - **`exchange-rates`:** lectura desde cache dentro del TTL, refresco al expirar TTL, fallback ante fallo de API externa, cálculo exacto de la tasa efectiva con impuestos según modo de pago e IIBB, guardado del desglose y edición de snapshot; rechazo de multimoneda cuando la moneda base no es ARS.
-- **`habits`:** cálculo de `currentStreak` y `bestStreak` para hábitos diarios y semanales, borde de medianoche con `timezone` (ej. `America/Argentina/Buenos_Aires` a las 22:30 hs local vs UTC).
+- **`habits`:** cálculo de `currentStreak` y `bestStreak` para hábitos diarios y semanales, borde de medianoche con `timezone` (ej. `America/Argentina/Buenos_Aires` a las 22:30 hs local vs UTC), rechazo de días futuros.
+- **`shared`:** esquemas Zod, cálculo exacto de la tasa efectiva y del desglose (reproduce USD 10 → $ 20.377,41), normalización de montos y fechas por zona horaria.
 
 ### 6.2. Tests End-to-End en Navegador Real (Playwright)
-Suite E2E ejecutable en Chromium real (`Desktop 1440×900` y `Mobile 390×844`) cubriendo los flujos críticos:
+Suite E2E (`pnpm e2e`, en `e2e/`) ejecutable en Chromium real (`Desktop 1440×900` y `Mobile 390×844`; los tests de un solo viewport se separan con tags `@desktop`/`@mobile`, no con `skip`). Levanta server y client solos contra la base `hub_test` con una cotización fija sembrada (`seed-e2e.ts`), sin depender de internet ni de DolarApi; el `webServer` fija `RESEND_API_KEY=''` para no mandar mails reales. Flujos críticos:
 1. **Registro / Login y Seeding:** crear cuenta nueva, ver la pantalla "Revisá tu correo", verificar el email (hook de E2E `POST /api/v1/__e2e/verify-email`, montado solo con `E2E_HOOKS=1` y fuera de producción) y comprobar que aparecen las categorías prearmadas y el Hub.
-2. **Gestión de Categorías:** crear una categoría personalizada con ícono y color, **editar una categoría prearmada** cambiándole nombre, ícono y color, y verificar persistencia tras recargar la página.
-3. **Flujo Gasto Multimoneda + Balance:** cargar un ingreso en ARS y un gasto en USD, verificar visualización del equivalente aproximado en ARS, guardar y validar actualización del balance y reporte mensual.
+2. **Gestión de Categorías:** crear una categoría personalizada con ícono y color, **editar una categoría prearmada** cambiándole nombre, ícono y color, y verificar persistencia tras recargar la página; eliminar una categoría con movimientos la archiva y sin movimientos la quita (CU-07).
+3. **Flujo Gasto Multimoneda + Balance:** cargar un ingreso en ARS y un gasto en USD, verificar visualización del equivalente aproximado en ARS, guardar y validar actualización del balance y reporte mensual; pagar con dólares no suma Ganancias; cambiar la moneda base separa los movimientos viejos en "Otras monedas base" (CU-09).
 4. **Flujo Habit Tracker:** crear hábito, marcar check-in del día, verificar incremento de racha y persistencia tras recargar.
 5. **Responsive + Sidebar Mobile:** verificar en viewport `390×844` que no hay overflow horizontal, abrir y cerrar el sidebar mobile, y navegar entre Resumen, Gastos, Hábitos y Módulos.
+6. **Perfil y módulos:** guardar preferencias (tema, modo de pago e IIBB) y que persistan; desactivar un módulo lo saca del sidebar y conserva sus datos (CU-04).
+7. **Hub y PWA:** el Resumen muestra el balance y los hábitos de hoy con check de un toque (acción rápida en Mobile); el manifest es válido, los íconos accesibles y están los meta tags de iOS.
 
 ### 6.3. Reglas Innegociables de Calidad y Entrega
 1. **Inmutabilidad de tests:** Una vez escrito y validado un test, **no puede modificarse, relajarse ni saltearse** para hacerlo pasar. Si un test falla tras un cambio, debe corregirse el código de producción. Solo se puede modificar un test si el requerimiento cambió explícitamente y se documentó/justificó previamente.
 2. **Gate obligatorio antes de entregar:** Antes de presentar cualquier fase o versión al usuario, deben ejecutarse y pasar al 100%:
-   - Typecheck (`tsc --noEmit` con `strict: true` en `client/` y `server/`).
+   - Typecheck (`tsc --noEmit` con `strict: true` en `shared/`, `client/`, `server/` y `e2e/`).
    - Lint (`eslint`).
    - Todos los tests modulares (unitarios e integración).
    - Toda la suite End-to-End de Playwright en navegador real (Desktop y Mobile).
