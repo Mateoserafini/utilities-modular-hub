@@ -294,13 +294,34 @@ describe('DELETE /expenses/categories/:id', () => {
     expect((await create(token, { ...mascotas, name: 'Comida' })).status).toBe(201);
   });
 
-  it('una categoría archivada ya no se puede editar ni borrar → 404', async () => {
+  it('una categoría archivada se puede editar (sigue archivada) pero no borrar → 404', async () => {
     const { token } = await session();
     const id = await categoryId(token, 'Comida');
     await addExpense(token, id);
     await remove(token, id);
-    expect((await patch(token, id, { name: 'X' })).status).toBe(404);
+    const res = await patch(token, id, { name: 'X' });
+    expect(res.status).toBe(200);
+    expect(categoryResponseSchema.parse(res.body).data).toMatchObject({ id, name: 'X' });
+    const [row] = await getDb()
+      .select()
+      .from(expenseCategories)
+      .where(eq(expenseCategories.id, id));
+    expect(row!.archivedAt).not.toBeNull();
     expect((await remove(token, id)).status).toBe(404);
+  });
+
+  it('editar una categoría archivada de otro usuario → 404 y no cambia', async () => {
+    const ana = await session('ana@example.com');
+    const beto = await session('beto@example.com');
+    const id = await categoryId(ana.token, 'Comida');
+    await addExpense(ana.token, id);
+    await remove(ana.token, id);
+    expect((await patch(beto.token, id, { name: 'X' })).status).toBe(404);
+    const [row] = await getDb()
+      .select()
+      .from(expenseCategories)
+      .where(eq(expenseCategories.id, id));
+    expect(row!.name).toBe('Comida');
   });
 
   it('categoría de otro usuario → 404 y no se borra', async () => {

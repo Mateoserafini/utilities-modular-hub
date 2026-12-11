@@ -3,6 +3,7 @@ import {
   autoRatePair,
   cardBreakdown,
   cardRate,
+  convertAmount,
   normalizeAmount,
   normalizeRate,
   type CardPaymentMode,
@@ -132,11 +133,7 @@ export function TransactionForm(props: Props) {
   const breakdown = calc && normalizedAmount ? cardBreakdown(normalizedAmount, calc.details) : null;
   const manualTotal =
     manualRate && normalizedAmount
-      ? formatMoney(
-          // Solo para mostrar: el server calcula el monto exacto con NUMERIC.
-          String(Math.round(Number(normalizedAmount) * Number(manualRate) * 100) / 100),
-          baseCurrency,
-        )
+      ? formatMoney(convertAmount(normalizedAmount, manualRate), baseCurrency)
       : null;
   const autoError =
     auto.error instanceof ApiRequestError

@@ -1,0 +1,14 @@
+import { describe, expect, it } from 'vitest';
+import { convertAmount } from '../index';
+
+describe('convertAmount', () => {
+  it('redondea half-up a 2 decimales donde el float se equivoca', () => {
+    expect(convertAmount('1.00', '1.0050')).toBe('1.01'); // 1,005 (float: 1.00)
+    expect(convertAmount('0.35', '10.1000')).toBe('3.54'); // 3,535 (float: 3.53)
+  });
+
+  it('multiplica monto por cotización con 4 decimales', () => {
+    expect(convertAmount('10.00', '2100.0000')).toBe('21000.00');
+    expect(convertAmount('0.01', '0.4999')).toBe('0.00');
+  });
+});

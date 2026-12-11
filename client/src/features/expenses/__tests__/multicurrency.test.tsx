@@ -159,6 +159,18 @@ describe('compositor en USD (base ARS)', () => {
     expect(postBody(fetchMock)).toMatchObject({ currency: 'USD', exchangeRate: '2100.0000' });
   });
 
+  it('la vista previa con cotización manual redondea exacto (sin float)', async () => {
+    api();
+    const { u, form } = await openComposer();
+    await u.selectOptions(within(form).getByLabelText('Moneda'), 'USD');
+    await u.type(within(form).getByLabelText('Monto'), '1');
+    await u.type(within(form).getByLabelText('Cotización manual (opcional)'), '1.005');
+    // 1 × 1,005 = 1,005 → 1,01 (con float daría 1,00).
+    expect(
+      await within(form).findByText(text(`Total a pagar: ${formatMoney('1.01', 'ARS')}`)),
+    ).toBeInTheDocument();
+  });
+
   it('si no hay cotización disponible pide cargarla a mano', async () => {
     const fetchMock = api({
       rate: () => [

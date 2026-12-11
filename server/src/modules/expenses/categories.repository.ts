@@ -45,7 +45,8 @@ export async function update(db: Executor, userId: string, id: string, changes: 
   const [row] = await db
     .update(expenseCategories)
     .set({ ...changes, updatedAt: new Date() })
-    .where(and(active(userId), eq(expenseCategories.id, id)))
+    // CU-06: también las archivadas se pueden editar; solo se exige que sean del usuario.
+    .where(and(eq(expenseCategories.userId, userId), eq(expenseCategories.id, id)))
     .returning();
   return row;
 }
