@@ -128,6 +128,19 @@ A pedido tuyo, se actualizaron los tres documentos contra el código y estas dec
 - **`README.md`:** solo dos líneas de la estructura del server (middleware `require-verified` y verificación de email en `auth/`); el resto ya era coherente.
 - Sin commit; no se resolvió ningún pendiente.
 
+### Plan y decisiones para la sesión 5
+
+Pediste un plan general para lo de prioridad Alta y Media, separado entre lo que hace el asistente y lo que tenés que hacer vos, y documentar la deuda técnica de lo que queda como "tapón". El plan completo vive en [`pendientes.md`](./pendientes.md) ("Plan para la sesión 5") y los tapones en "Deuda técnica asumida". Decisiones que tomaste vos (2026-12-11):
+
+- **D1, botón "Ya verifiqué":** sí.
+- **D2, link de recuperación de contraseña:** vence a los 30 minutos y sirve una sola vez.
+- **D3, cambio de contraseña:** se cierran todas las sesiones en todos lados y se entra con la contraseña nueva.
+- **D4, pedir recuperación:** responde siempre el mismo mensaje ("Si existe una cuenta con ese email, te mandamos un link"), exista o no la cuenta.
+- **D5, cuentas de Google sin contraseña:** pueden usar la recuperación para crear una (el link prueba que el mail es suyo).
+- **D6, categorías archivadas:** se pueden editar; se corrige el código para cumplir CU-06.
+- **D7, rate limit con la tabla caída ("Mixto"):** en los endpoints que mandan mails (reenviar verificación y pedir recuperación) responde 503 sin mandar nada; login, registro y refresh siguen dejando pasar como hoy; cada falla del limitador se loguea (JSON con `event`, sin datos personales).
+- **D8, `NODE_ENV`:** el server no arranca si falta en un entorno desplegado (más seguro que adivinar).
+
 ---
 
 ## Sesión 3 — 2026-12-11

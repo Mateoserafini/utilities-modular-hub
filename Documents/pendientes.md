@@ -15,22 +15,85 @@
 5. Neon y Vercel: las CLIs por `npx` (`neonctl`, `vercel`) ya tienen la sesión iniciada en esta máquina.
 6. Para publicar, en este orden: (1) migraciones nuevas a Neon con la URL **directa**; (2) variables nuevas en Vercel; (3) `develop` → `production` por fast-forward y push; (4) igualar `main`.
 
+## Plan para la sesión 5
+
+Cubre todo lo de prioridad Alta y Media. Las decisiones D1 a D8 están en la Sesión 4 de [`decisiones.md`](./decisiones.md) ("Plan y decisiones para la sesión 5"). El detalle de cada ítem sigue en las secciones Alta y Media de abajo, marcado con el bloque que lo resuelve. Lo que queda como tapón se anota en "Deuda técnica asumida".
+
+### Lo que tenés que hacer vos (manual)
+
+| #   | Tarea                                                                                                                                       | Dónde                               | Cuándo                                                         |
+| :-- | :------------------------------------------------------------------------------------------------------------------------------------------ | :---------------------------------- | :------------------------------------------------------------- |
+| M1  | Rotar la contraseña del rol `hub_owner` en Neon y actualizar `DATABASE_URL` en Vercel (avisá para probar la API)                            | Neon → Roles; Vercel → Env          | Antes de publicar el Bloque A, junto con M2 (un solo redeploy) |
+| M2  | Rotar `JWT_ACCESS_SECRET` y `JWT_REFRESH_SECRET` (32+ caracteres al azar; cierra todas las sesiones)                                        | Vercel → Env                        | Junto con M1                                                   |
+| M3  | Sacar el origen viejo `utilities-modular-hub.vercel.app` y dejar `http://localhost:5173`                                                    | Google Cloud (orígenes autorizados) | Cuando quieras; no bloquea nada                                |
+| M4  | Borrar la foto de prueba de la Media Library                                                                                                | Cloudinary                          | Cuando quieras; no bloquea nada                                |
+| M5  | Confirmar que producción anda bien; después el asistente borra la rama `backup-pre-0005`                                                    | Producción; Neon                    | Antes de arrancar el Bloque B                                  |
+| M6  | Commitear `.env.example` (las 3 variables de verificación) y sincronizar `production`/`main` (el asistente no puede tocar archivos `.env*`) | Repo local                          | Primero de todo                                                |
+| M7  | Probar en producción con un mail real (recuperación de contraseña)                                                                          | Producción                          | Después de cada publicación que toque mails (Bloques A y B)    |
+
+Los valores de M1 y M2 recién los toma la API en el próximo deploy: hasta entonces producción sigue con los viejos.
+
+### Lo que hace el asistente
+
+**Bloque A — robustez de la verificación** (sin dependencias, va primero)
+
+1. Un reenvío fallido no borra el link anterior ni gasta cupo: el token nuevo se emite solo si el mail salió.
+2. Test del 502 del reenvío.
+3. Timeout de Resend en el registro: de 10 s a 5 s.
+4. Log de error de envío unificado entre registro y reenvío.
+5. Quitar el `FormData` vacío de `CheckEmailPage`.
+6. D8: `NODE_ENV` obligatorio en entornos desplegados.
+7. D1: botón "Ya verifiqué".
+8. D7: limitador mixto + log de cada falla.
+9. Gate + verificador + review; publicar (sin migración).
+
+**Bloque B — recuperación de contraseña** (D2 a D5)
+
+1. `spec.md` primero: CU-13, endpoints y errores.
+2. Server con TDD: tabla de tokens de reseteo (migración `0006`); pedir reseteo con respuesta siempre igual + rate limit; resetear con token de un solo uso que cierra todas las sesiones.
+3. Client: "¿Olvidaste tu contraseña?" en el login, pedir link, nueva contraseña.
+4. E2E.
+5. Gate + verificador + review.
+6. Publicar: respaldo en Neon, migración `0006`, merge, prueba manual (M7).
+
+**Bloque C — auditoría de la sesión 2** (en paralelo a B)
+
+1. Preview de movimientos sin float (aritmética exacta de `shared`).
+2. Categorías archivadas editables (D6).
+3. Limpieza oportunista de tablas que crecen: tokens vencidos del usuario al rotar o loguear; filas vencidas de `rate_limits`.
+4. Gate + review + publicar.
+
+**Bloque D — recomendaciones**
+
+1. CI en GitHub Actions que corra `pnpm gate` con Postgres en cada push a `develop` (si GitHub pide habilitar Actions, lo hacés vos).
+2. Script `pnpm db:migrate:prod` que crea el respaldo en Neon y aplica las migraciones con la URL directa sin mostrarla.
+3. Cierre de docs y ramas iguales.
+
+### Orden sugerido
+
+```text
+Vos:       M6 → M5 → (M1 + M2) → M3 → M4 ........ M7 al publicar B y C
+Asistente: Bloque A → Bloque B (spec → server → client → E2E) → publicar
+                      Bloque C en paralelo a B
+                      Bloque D al final
+```
+
 ## Próximos pasos recomendados
 
-1. **Confirmar las tareas de servicios y limpiar Neon:** rotar secretos, orígenes de Google y Cloudinary (primer ítem de Alta); borrar la rama `backup-pre-0005` cuando producción esté confirmada como estable. _Motivo:_ riesgo de seguridad y cabos sueltos.
-2. **Arreglar el manejo de fallas del reenvío:** hoy un envío fallido borra el token anterior y gasta el tope por hora (Media, hallazgo 1). _Motivo:_ cambio chico que mejora la resiliencia con Resend caído.
-3. **Decidir el botón "Ya verifiqué".** _Motivo:_ es una decisión tuya y destraba el trabajo en `CheckEmailPage`.
-4. **Recuperación de contraseña** con el mismo mailer. _Motivo:_ es la próxima funcionalidad; reutilizar el patrón de la tabla de tokens y escribir `spec.md` primero.
-5. **Después, las deudas de prioridad Media y Baja.** _Motivo:_ conviene bajarlas antes de sumar módulos.
+El orden y el detalle están en ["Plan para la sesión 5"](#plan-para-la-sesión-5). Resumen:
+
+1. **Vos:** M6 y M5, después M1 + M2 (y M3, M4 cuando quieras).
+2. **Asistente:** Bloque A (robustez de la verificación), Bloque B (recuperación de contraseña) con Bloque C en paralelo, y Bloque D al final.
+3. **Después, las deudas de prioridad Baja.** _Motivo:_ conviene bajarlas antes de sumar módulos.
 
 ## Recomendaciones
 
 - Mantener el orden `spec.md` primero y después TDD.
 - Publicar solo con el checklist de arriba.
 - Después de cada deploy, quien tenga la app abierta ve "Hay una versión nueva": avisarle que toque **Recargar**.
-- Considerar automatizar las migraciones antes del deploy (ver "Migraciones en producción" en Baja).
+- Automatizar las migraciones antes del deploy (ver "Migraciones en producción" en Baja) → Plan sesión 5, Bloque D (script con respaldo primero).
 - Mantener las reviews nativas para los cambios de auth y de datos.
-- Considerar un workflow de CI que corra `pnpm gate` en cada push: hoy no existe `.github/workflows`. Es una recomendación, no está decidido.
+- Workflow de CI que corra `pnpm gate` en cada push: hoy no existe `.github/workflows` → Plan sesión 5, Bloque D.
 
 ## Alta
 
@@ -38,6 +101,7 @@
 
 - **Qué pasa:** las ibas a hacer vos (sesión 4) y no hay constancia de que estén terminadas.
 - **Dónde:** Neon, Vercel, Google Cloud, Cloudinary.
+- **Resuelve:** tareas manuales M1 a M4 del [plan de la sesión 5](#plan-para-la-sesión-5).
 - **Propuesta:** confirmar y, al confirmar, borrar este ítem:
   - **Rotar secretos** que aparecieron en la conversación (opcional pero recomendado): contraseña del rol `hub_owner` en Neon (actualizar `DATABASE_URL` en Vercel) y `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` (cierra todas las sesiones abiertas).
   - **Google Cloud:** sacar de los orígenes autorizados el dominio viejo `utilities-modular-hub.vercel.app`; dejar `http://localhost:5173` para desarrollo.
@@ -48,12 +112,14 @@
 - **Qué pasa:** quedó la rama creada antes de aplicar la migración `0005` a producción.
 - **Dónde:** Neon.
 - **Propuesta:** borrarla cuando se confirme que producción es estable (por ejemplo `npx neonctl branches delete backup-pre-0005`).
+- **Resuelve:** M5 (confirmás vos) y el asistente la borra → Plan sesión 5, antes del Bloque B.
 
-### Decidir si hace falta un botón "Ya verifiqué"
+### Botón "Ya verifiqué" (decidido: sí)
 
+- **Resuelve:** D1 → Plan sesión 5, Bloque A.
 - **Qué pasa:** el usuario que verifica desde el mail en otra pestaña o dispositivo, vuelve a la pantalla "Revisá tu correo" y no se entera hasta recargar.
 - **Dónde:** `client/` (pantalla `CheckEmailPage`).
-- **Propuesta:** botón que vuelva a consultar `/users/me` (o refresque la sesión) y entre si ya está verificado. Decisión tuya: ¿vale la pena o alcanza con recargar?
+- **Propuesta:** botón que vuelva a consultar `/users/me` (o refresque la sesión) y entre si ya está verificado. Decidiste que sí (D1).
 
 ## Media
 
@@ -61,11 +127,13 @@
 
 - **Qué pasa:** hoy no hay forma de recuperar una contraseña olvidada. Se dejó para un trabajo aparte (decisión de la Sesión 4).
 - **Dónde:** `server/src/modules/auth/`, `client/`, `spec.md` (caso de uso nuevo).
-- **Propuesta:** reutilizar el mailer de Resend y el patrón de token de un solo uso hasheado. Actualizar `spec.md` primero; TDD, gate y review, porque toca auth. Cuidar que un reseteo cierre las sesiones abiertas.
+- **Resuelve:** D2 a D5 → Plan sesión 5, Bloque B.
+- **Decisiones:** el link vence a los 30 min y sirve una sola vez (D2); al cambiar la contraseña se cierran todas las sesiones y se entra con la nueva (D3); pedir recuperación responde siempre "Si existe una cuenta con ese email, te mandamos un link" (D4); las cuentas de Google sin contraseña pueden crear una por esta vía (D5).
+- **Propuesta:** reutilizar el mailer de Resend y el patrón de token de un solo uso hasheado. Actualizar `spec.md` primero; TDD, gate y review, porque toca auth.
 
 ### Hallazgos de la review nativa y avisos del verificador (verificación de email)
 
-Review `review-1b3c0e70cf985771` (commits `b8145c6` + `3e2070a`):
+Review `review-1b3c0e70cf985771` (commits `b8145c6` + `3e2070a`). Resuelven: 1 a 5 y 7(a) → Plan sesión 5, Bloque A; 6 y 7(b) quedan como tapón (ver "Deuda técnica asumida").
 
 1. **Un reenvío fallido borra el token anterior.**
    - Qué pasa: si falla el envío, el usuario pierde el link que todavía servía.
@@ -94,14 +162,35 @@ Avisos del verificador (`gentle-ai-verify`), también sin resolver:
 
 7. **Dos avisos:** (a) el default de `NODE_ENV` es `development`; la app depende de que Vercel tenga `NODE_ENV=production` (el README lo exige), y con `development` y sin `RESEND_API_KEY` se loguearía el link del mail; (b) dos reenvíos en paralelo pueden dejar dos tokens válidos (está limitado por rate limit y es el mismo usuario).
    - Propuesta (a): cambiar el default a `production` o fallar si falta en un entorno desplegado. (b): aceptarlo o hacer el reemplazo atómico.
+   - _Decidido (D8):_ el server no arranca si falta `NODE_ENV` en un entorno desplegado. → Plan sesión 5, Bloque A.
 
 ### Auditoría de la sesión 2 (severidad baja, sin tocar)
 
-- **Rate limit con la base caída:** `server/src/core/middleware/rate-limit.ts` usa `passOnStoreError: true`, así que si su base falla, el auth queda sin límite. _Propuesta:_ decidir si en producción conviene fallar cerrado.
-- **Tablas que crecen:** `rate_limits` nunca se limpia, y en `refresh_tokens` los tokens rotados quedan para siempre (logout y robos sí borran sus filas). _Propuesta:_ limpieza oportunista dentro de las requests (no hay cron).
-- **Login con Google vincula cuentas con contraseña** del mismo email. El spec lo permite y exige `email_verified`; con la verificación de email y el borrado de contraseña ajena (Sesión 4) el riesgo de _pre-hijacking_ quedó cubierto. _Propuesta:_ solo revisar si hay algo más para documentar en el spec.
-- **Preview del formulario de movimientos usa float:** `client/src/features/expenses/transactions/TransactionForm.tsx` calcula la vista previa con tasa manual con `Number()`. Es solo visual (el server recalcula) pero rompe la regla "nunca float". _Propuesta:_ usar el cálculo exacto de `shared`.
-- **Categorías archivadas no se pueden editar** (PATCH devuelve 404) y CU-06 dice "cualquier categoría". _Propuesta:_ decidir la regla y alinear spec y código.
+- **Rate limit con la base caída:** `server/src/core/middleware/rate-limit.ts` usa `passOnStoreError: true`, así que si su base falla, el auth queda sin límite. _Decidido (D7, "Mixto"):_ los endpoints que mandan mails (reenviar verificación y pedir recuperación) responden 503 sin mandar nada; login, registro y refresh siguen dejando pasar como hoy; cada falla se loguea (JSON con `event`, sin datos personales). → Plan sesión 5, Bloque A.
+- **Tablas que crecen:** `rate_limits` nunca se limpia, y en `refresh_tokens` los tokens rotados quedan para siempre (logout y robos sí borran sus filas). _Propuesta:_ limpieza oportunista dentro de las requests (no hay cron). → Plan sesión 5, Bloque C.
+- **Login con Google vincula cuentas con contraseña** del mismo email. El spec lo permite y exige `email_verified`; con la verificación de email y el borrado de contraseña ajena (Sesión 4) el riesgo de _pre-hijacking_ quedó cubierto. _Propuesta:_ solo revisar si hay algo más para documentar en el spec (queda como tapón; ver "Deuda técnica asumida").
+- **Preview del formulario de movimientos usa float:** `client/src/features/expenses/transactions/TransactionForm.tsx` calcula la vista previa con tasa manual con `Number()`. Es solo visual (el server recalcula) pero rompe la regla "nunca float". _Propuesta:_ usar el cálculo exacto de `shared`. → Plan sesión 5, Bloque C.
+- **Categorías archivadas no se pueden editar** (PATCH devuelve 404) y CU-06 dice "cualquier categoría". _Decidido (D6):_ se pueden editar; se corrige el código para cumplir CU-06. → Plan sesión 5, Bloque C.
+
+## Deuda técnica asumida (tapones a revisar)
+
+Cosas que se dejaron a propósito de una forma "suficiente por ahora". No son errores abiertos: cada una tiene una señal que avisa cuándo conviene volver y el arreglo de fondo.
+
+| Tapón                                                                                        | Por qué se aceptó                                                    | Señal para revisarlo                                          | Arreglo de fondo                                                 |
+| :------------------------------------------------------------------------------------------- | :------------------------------------------------------------------- | :------------------------------------------------------------ | :--------------------------------------------------------------- |
+| Rate limit en la misma base que la app y con falla mixta (D7)                                | Sin dependencias nuevas; con la base caída el login falla igual      | Logs `auth.rate_limit.store_error` frecuentes o tráfico alto  | Store dedicado (Redis/Upstash) o rate limit en el edge de Vercel |
+| Envío de mails dentro de la request, sin cola ni reintentos                                  | Backend stateless sin cron                                           | Resend lento o caído, quejas de mails que no llegan           | Cola/worker (Vercel Queues, QStash) o reintentos con backoff     |
+| Reenvíos simultáneos sin candado (ventana de 60 s no atómica)                                | No se reprodujo; acotado por 5/hora y botón deshabilitado            | Dos mails seguidos en los logs del mismo usuario              | `pg_advisory_xact_lock` por usuario                              |
+| `requireVerified` consulta la base en cada pedido privado                                    | El estado nunca queda desactualizado                                 | Latencia o costo de Neon en aumento                           | Claim en el JWT con refresh al verificar, o caché corta          |
+| Cuenta regresiva de 60 s que reinicia en cada carga                                          | El server es la autoridad                                            | Quejas de espera innecesaria                                  | Que el server informe los segundos restantes                     |
+| Ventana de gracia de 30 s para refresh tokens rotados (R1-001 aceptado) y sin tope de reusos | Evita deslogueos por pestañas o navegación                           | Logs `auth.refresh.grace_reuse` o `reuse_detected` frecuentes | Ajustar la ventana con datos reales o tope por token (migración) |
+| Vinculación automática de Google por email                                                   | El spec lo permite; el _pre-hijacking_ quedó cubierto en la Sesión 4 | —                                                             | Revisar si se suman más proveedores                              |
+| Migraciones manuales antes de publicar                                                       | Evitar migraciones automáticas sobre producción                      | Un deploy publicado sin su migración                          | Script con respaldo (Bloque D) y luego paso previo automático    |
+| Sin CI (el gate corre solo local)                                                            | Proyecto personal                                                    | Un push que rompe el gate                                     | GitHub Actions (Bloque D)                                        |
+| E2E no prueba el mail real (usa la ruta de test `/__e2e`)                                    | El token solo vive en el mail                                        | Bug en el link real no detectado                              | Bandeja de prueba (Resend test, Mailpit) en E2E                  |
+| Aviso de versión nueva sin test en navegador real                                            | jsdom no tiene service worker                                        | Aviso que no aparece tras un deploy                           | Prueba manual en el próximo deploy o Playwright contra el build  |
+| Observabilidad solo con logs JSON en la consola de Vercel                                    | Sin servicio extra                                                   | Necesitar alertas                                             | Log drain o alertas en Vercel                                    |
+| CLIs de Neon/Vercel logueadas en esta máquina                                                | Permite al asistente operar producción                               | Cambio de máquina o de cuenta                                 | Documentado en "Cómo retomar"; volver a loguearse                |
 
 ## Baja
 
