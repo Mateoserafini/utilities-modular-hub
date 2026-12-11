@@ -1,16 +1,15 @@
 # Documentación
 
-Leela en este orden: es el mismo orden en que se escribió.
+| Documento                          | Qué responde                                                                                                      | Cuándo cambia                                           |
+| :--------------------------------- | :---------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------ |
+| [`intent.md`](./intent.md)         | **Por qué** existe la app, para quién y qué entra en v1                                                           | Casi nunca: solo si cambia la visión                    |
+| [`spec.md`](./spec.md)             | **Qué** hace: modelo de datos, API, casos de uso y testing                                                        | Cada vez que cambia una regla. Es la fuente de verdad   |
+| [`decisiones.md`](./decisiones.md) | **Qué pasó y por qué**: una sección por sesión de trabajo (commits, decisiones tuyas y del asistente, incidentes) | Al cerrar cada sesión                                   |
+| [`pendientes.md`](./pendientes.md) | **Qué falta**: lo abierto, por prioridad                                                                          | En cada sesión, a medida que se resuelve o aparece algo |
 
-| # | Documento | Qué responde | Cuándo cambia |
-| :--- | :--- | :--- | :--- |
-| 1 | [`intent.md`](./intent.md) | **Por qué** existe la app, para quién y qué entra en v1 | Casi nunca: solo si cambia la visión |
-| 2 | [`spec.md`](./spec.md) | **Qué** hace: modelo de datos, API, casos de uso y testing | Cada vez que cambia una regla. Es la fuente de verdad |
-| 3 | [`design/`](./design/) | **Cómo** se divide el trabajo: diseño de los módulos de implementación | Al planificar una etapa grande |
-| 4 | [`plans/`](./plans/) | Plan paso a paso de un módulo concreto | Uno por módulo planificado en detalle |
-| 5 | [`sesiones/`](./sesiones/) | **Qué pasó**: registro de cada sesión de trabajo y lo que quedó pendiente | Al cerrar cada sesión |
-| 6 | [`tareas/`](./tareas/) | Seguimiento de trabajos puntuales (pedido, decisiones, evidencia y commits) | Mientras dura el trabajo |
+## Reglas
 
-Regla práctica: si el código y `spec.md` no coinciden, gana `spec.md` (o se lo actualiza a propósito). Los planes, las sesiones y las tareas son históricos: no se reescriben, se agregan nuevos.
-
-Los archivos fechados usan el prefijo `AAAA-MM-DD-` para que se ordenen solos.
+- Si el código y `spec.md` no coinciden, gana `spec.md` (o se lo actualiza a propósito).
+- `decisiones.md` es un historial que solo crece: las sesiones van de la **más nueva a la más vieja** y lo escrito no se reescribe.
+- `pendientes.md` es una lista viva: cuando un ítem se resuelve **sale de ahí** y su resolución (fecha + commit) se anota en la sesión de `decisiones.md`.
+- El seguimiento temporal de un trabajo en curso (pedido, tareas, log) vive en `odd/`, una carpeta ignorada por git. Al cerrar el trabajo, lo que importa pasa a `decisiones.md` o `pendientes.md` y el archivo se borra.

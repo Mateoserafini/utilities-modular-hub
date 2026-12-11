@@ -1,0 +1,442 @@
+# Decisiones y registro de sesiones
+
+> Historial de todo lo que se fue decidiendo y haciendo, una sección por sesión de trabajo. **La más nueva va arriba.** Es un registro que solo crece: no se reescribe lo viejo, se agrega una sesión nueva. Lo que quedó sin resolver vive en [`pendientes.md`](./pendientes.md); cuando un pendiente se resuelve, sale de ahí y su resolución (fecha + commit) se anota acá, en la sesión en que se resolvió.
+
+---
+
+## Sesión 4 — 2026-12-11
+
+### Resumen
+
+Se cerraron los pendientes de auth que venían de las sesiones 2 y 3 y se sumó la **verificación de email con Resend**: una cuenta con contraseña no puede usar la app hasta confirmar su correo. Al final se **reorganizó la documentación** (este archivo y `pendientes.md` reemplazan a `sesiones/`, `design/`, `plans/` y `tareas/`).
+
+Gate final: typecheck y lint pasan; tests unitarios shared 77, client 132, server 304; E2E 56/56 (Desktop + Mobile).
+
+### Qué se hizo
+
+| Commit                                                            | Qué cambió                                                                                                                                                                                                                                                             |
+| :---------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `d36100c` fix(users)                                              | Una `CLOUDINARY_URL` inválida ya no tira abajo toda la API: `parseEnv` la cuenta como "no configurada" (con aviso, sin imprimir el valor; además tiene que parsear con `new URL`) y el SDK se carga recién en la primera subida de avatar.                             |
+| `a9c0f27` fix(auth)                                               | Un logout y un refresh simultáneos del mismo token ya no borran todas las sesiones (el refresh responde 401 sin tocar la familia). Se loguean (sin tokens ni datos personales) el uso de la ventana de gracia y el borrado de la familia por reuso.                    |
+| `b8145c6` feat(auth)                                              | Verificación de email para cuentas con contraseña: tabla `email_verification_tokens`, migración `0005`, endpoints `verify-email` y `resend-verification`, mailer con Resend, middleware `requireVerified` y arreglo del _pre-hijacking_ con Google. Incluye `spec.md`. |
+| `3e2070a` feat(client)                                            | Pantalla "Revisá tu correo" para usuarios sin verificar, ruta pública `/verify-email`, E2E del flujo y README.                                                                                                                                                         |
+| `60f5401` docs                                                    | Registro del resultado de la review nativa.                                                                                                                                                                                                                            |
+| `docs: reorganize documentation into decisions and pending files` | Reorganización de la documentación (ver abajo).                                                                                                                                                                                                                        |
+
+### Pendientes resueltos en esta sesión
+
+| Pendiente                                                           | Resolución                                                                       |
+| :------------------------------------------------------------------ | :------------------------------------------------------------------------------- |
+| `CLOUDINARY_URL` inválida tiraba toda la API                        | 2026-12-11, `d36100c`                                                            |
+| R3-001: logout y refresh simultáneos borraban todas las sesiones    | 2026-12-11, `a9c0f27`                                                            |
+| R4-001: sin log de ventana de gracia ni de robo; sin tope de reusos | 2026-12-11, `a9c0f27` (logs agregados; el tope se decidió no hacerlo, ver abajo) |
+| R1-002: token vencido ya revocado no borra la familia               | 2026-12-11, `a9c0f27` (se decidió mantener el comportamiento)                    |
+| R3-002: falta test de token vencido reusado en la ventana de gracia | 2026-12-11, `a9c0f27`                                                            |
+| Mailer con Resend (verificación de email)                           | 2026-12-11, `b8145c6` + `3e2070a`                                                |
+| Push de `develop` y deploy (pendientes desde la sesión 2/1)         | Ya hechos en la sesión 3 (ver ahí)                                               |
+
+### Decisiones que tomaste vos
+
+1. **Delegar el punto de la `CLOUDINARY_URL` y el grupo de auth (R3-001, R4-001, R1-002, R3-002)** al asistente; los otros dos puntos (rotar secretos, orígenes de Google, limpieza de Cloudinary) los ibas a hacer vos.
+2. **Commitear los cambios de auth y luego arrancar con Resend.**
+3. **Verificación de email, respuestas del formulario:**
+   - Acceso sin verificar: **nada**; inicia sesión pero solo ve la pantalla "Revisá tu correo" (con reenviar y cerrar sesión).
+   - Cuentas existentes: **marcarlas como verificadas en la migración**.
+   - Remitente: `Modular Hub <no-reply@matuserafini.com>`.
+   - Vencimiento del link: **1 hora**.
+   - Recuperación de contraseña: **más adelante, como trabajo aparte**.
+   - La cuenta de Resend con el dominio verificado y la API key ya estaba lista.
+4. **Cambio de requerimiento en los tests (S10):** "Es un cambio de requerimiento por la implementación de verificación de email con Resend. Actualizá los helpers para que los tests existentes (que prueban otras features) trabajen con usuarios ya verificados, y modificá o agregá los tests de registro/auth que hagan falta para validar el nuevo flujo (que el usuario quede bloqueado hasta verificar)." Por eso dos tests de `users.test.ts` pasaron a esperar `emailVerified: true` (con ese helper, un usuario que llega a `/users/me` está verificado por fuerza) y los fixtures del client usan `emailVerified: true` por defecto. Ninguna otra aserción se relajó.
+5. **Review nativa:** primero se rechazó el consentimiento para los dos trabajos de auth; después pediste crear el `models.json` global como copia del perfil Claude-Pro para poder correrla.
+6. **Reorganización de la documentación:**
+   1. `tareas/` pasa a ser **temporal y fuera del repo**: el seguimiento de un trabajo en curso vive en una carpeta `odd/` ignorada por git. Al cerrar el trabajo, lo que importa va a `decisiones.md` / `pendientes.md` y el archivo se borra.
+   2. Cuando un ítem de `pendientes.md` se resuelve, **se borra de ahí** y su resolución (fecha + commit) se anota en la sesión de `decisiones.md`.
+   3. `decisiones.md` lista las sesiones **de la más nueva a la más vieja**.
+   4. Se borran `design/` y `plans/`; las decisiones que seguían vigentes se rescataron en la Sesión 1.
+   - Motivo: querías un solo archivo con todas las decisiones, otro con las cosas pendientes, y no usabas `design/` (solo sirvió para planificar la primera implementación) ni entendías `tareas/`.
+
+### Decisiones que tomó el asistente
+
+- **Sin tope de reusos por token (R4-001):** requeriría una columna nueva (migración). Los reusos ya están acotados por el rate limit del refresh (`AUTH_RATE_LIMIT_MAX` × 10 cada 15 min por IP) y por la ventana de 30 s; los logs nuevos dan datos para revisarlo.
+- **R1-002, mantener el comportamiento:** un token vencido revocado responde 401 sin borrar la familia. El `exp` del JWT es igual al `expires_at` guardado, así que `verifyRefreshToken` lo rechaza antes de ir a la base; esa rama solo cubre desvíos de reloj o de datos, y la señal de un token de 30 días no justifica desloguear todos los dispositivos. Se fijó con el test de R3-002 (que ya pasaba en la base).
+- **Contrato técnico de la verificación de email:**
+  - Un usuario con contraseña sin verificar igual obtiene sesión (register, login y refresh devuelven `user.emailVerified: false`). Todos los routers privados (`/users`, `/expenses`, `/habits`, `/exchange-rates`) responden **403 `EMAIL_NOT_VERIFIED`** ("Verificá tu email para continuar.") mediante un middleware `requireVerified` después de `requireAuth`. Cuesta una consulta por request, pero no hay claim en el JWT que quede viejo. `/auth/*` no se ve afectado.
+  - Tabla `email_verification_tokens` (`id`, `user_id` con borrado en cascada, `token_hash` único, `expires_at`, `created_at`). El token son 32 bytes aleatorios en base64url y solo se guarda su SHA-256. Emitir uno nuevo borra los anteriores del usuario; usarlo lo borra (un solo uso).
+  - Migración `0005`: crea la tabla y marca como verificadas todas las cuentas existentes.
+  - `POST /auth/verify-email` (público, con rate limit `verify`): válido → 200 `{ emailVerified: true }`; desconocido, usado o vencido → 400 `INVALID_TOKEN` sin cambiar nada. `POST /auth/resend-verification` (requiere access token, rate limit `resend`): 204; ya verificado → 204 sin enviar; sin mailer → 503.
+  - Registro: el mail se envía dentro de la request, después del commit. Si falla el envío, el registro igual responde 201 y se loguea el error sin el token; si falla un reenvío se responde 502 `UPSTREAM_ERROR` (mismo patrón que la subida de avatar).
+  - Mailer inyectable (`AppDeps.mailer`) con implementación real por `fetch` a la API de Resend, sin dependencia nueva. Sin `RESEND_API_KEY`: en desarrollo se loguea el link, en producción se loguea un aviso sin el link.
+  - Variables: `RESEND_API_KEY`, `MAIL_FROM`, `APP_URL` (por defecto, el primer origen de `CORS_ALLOWED_ORIGINS`). El link es `${APP_URL}/verify-email?token=…` y el mail está en español.
+  - Hook de E2E: con `E2E_HOOKS=1` y `NODE_ENV !== 'production'` se monta `POST /api/v1/__e2e/verify-email`; nunca existe en producción. El `webServer` de Playwright fija `RESEND_API_KEY=''` para no mandar mails reales.
+  - Los esquemas de verificación se movieron a `@hub/shared`.
+- **Arreglo del _pre-hijacking_ (encontrado por el verificador):** si alguien registra primero el email de la víctima con contraseña, y la víctima después entra con Google, la cuenta se vinculaba y el atacante conservaba su contraseña. Ahora vincular Google a una cuenta con contraseña sin verificar **borra esa contraseña y sus refresh tokens**. Se vio el RED ("expected 200 to be 401") y después el GREEN.
+
+### Review y verificación
+
+- `gentle-ai-verify`: S1 a S11 de la verificación de email pasan; se agregó el test de verificación concurrente (pasa: el consumo es atómico). `db:generate` no detecta diferencias de esquema.
+- **Review nativa aprobada** (`review-1b3c0e70cf985771`, base `a9c0f27`, commits `b8145c6` + `3e2070a`, lentes risk/resilience/readability/reliability), después de crear el `models.json` global.
+- Sus hallazgos no bloqueantes y los dos avisos del verificador (default de `NODE_ENV`, dos reenvíos en paralelo) pasaron a [`pendientes.md`](./pendientes.md).
+
+### Incidentes
+
+- La review nativa no tenía modelos configurados: se creó el `models.json` global copiando el perfil Claude-Pro, a pedido tuyo.
+
+---
+
+## Sesión 3 — 2026-12-11
+
+### Resumen
+
+**La app quedó publicada y en uso diario** en **https://modular-hub.matuserafini.com**: Vercel para el frontend y la API, y Neon para la base de datos. Se resolvió el bloqueante de la función de Vercel, que venía desde la sesión 1. También se actualizaron todas las dependencias, Node incluido, y se probó la PWA en un iPhone real.
+
+Las tres ramas (`develop`, `production`, `main`) quedaron iguales y pusheadas. Cada push a `production` se despliega solo.
+
+Gate en local: typecheck y lint pasan. Tests unitarios: shared 75, client 116, server 259. E2E: 54/54 (Desktop + Mobile). `pnpm build:vercel` también pasa.
+
+### Qué se hizo
+
+| Commit          | Qué cambió                                                                                                                                                                                                                                                                                  |
+| :-------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `8186e77` build | La API se empaqueta con **esbuild** en un solo archivo ESM y se publica con la _Build Output API_ de Vercel. Se agregaron `scripts/build-vercel.mjs` y `server/src/vercel.ts`, y se borró `api/index.ts`. Se resolvió así el problema de imports sin extensión y de `@hub/shared` en `.ts`. |
+| `36ed49c` build | Vercel instala con `NODE_ENV=development`. Con `NODE_ENV=production`, pnpm salteaba las devDependencies y el build fallaba.                                                                                                                                                                 |
+| `e17c079` build | **Node 26 LTS** (`engines` 26.x, runtime `nodejs26.x`), pnpm 12.29 y dependencias al día: helmet 9, express-rate-limit 8.7, react-router 8.5, jsdom 31, @types/node 26, entre otras. TypeScript queda en 6.0 a propósito, porque typescript-eslint todavía no soporta TS 7.                 |
+| `6203c5c` docs  | README con "Probala online" y "Cómo se publica", spec con el dominio de producción, regla de despliegue en `CLAUDE.md` y el registro de esta sesión.                                                                                                                                        |
+
+#### Infraestructura
+
+- **Neon:** proyecto `utilities-modular-hub` (Postgres 17, `aws-sa-east-1`, base `hub`).
+  - Rama `production`, usada por la app con la URL _pooled_.
+  - Rama `preview`, para los deploys de preview.
+  - Las 5 migraciones se aplicaron con la URL directa.
+  - Al final de la sesión se **vació** la base de las dos ramas, a pedido, para empezar el uso real. Se conservaron las tablas y el registro de migraciones.
+- **Vercel:** proyecto `utilities-modular-hub`, conectado a GitHub.
+  - Región de la función: `gru1` (São Paulo).
+  - _Production branch_: `production`.
+  - _Ignored Build Step_: solo construye `production`.
+  - _Deployment Protection_ estándar: las URLs de cada deploy piden login de Vercel, pero el dominio público no.
+- **Dominio:** compraste `matuserafini.com` y apuntaste el subdominio `modular-hub.matuserafini.com` al proyecto. El dominio `utilities-modular-hub.vercel.app` ya no está asignado. `CORS_ALLOWED_ORIGINS` se actualizó al subdominio nuevo.
+- **Variables cargadas por vos:** `GOOGLE_CLIENT_ID`, `VITE_GOOGLE_CLIENT_ID` y `CLOUDINARY_URL`.
+- **Variables cargadas por el asistente:** las demás (base de datos, secretos JWT generados al azar, CORS, `NODE_ENV`, rate limit).
+
+#### Pruebas en producción
+
+- Health de la API con la base arriba.
+- Registro y login con email.
+- Subida de avatar a Cloudinary.
+- Runtime Node 26.
+- **Probado por vos en iPhone:**
+  - login desde Safari;
+  - instalada como app, la sesión se conserva al cerrarla y abrirla;
+  - cerrar sesión y volver a entrar funciona;
+  - **login con Google desde el teléfono funciona**.
+
+### Decisiones que tomaste vos
+
+1. Desplegar en **Vercel + Neon**, con todo lo publicado basado en la rama `production`.
+2. Por ahora las tres ramas son **clones de `develop`**.
+3. Actualizar **todas** las dependencias, Node 26 incluido.
+4. Vaciar la base de producción para empezar el uso diario.
+5. **Dominio propio:** `modular-hub.matuserafini.com`.
+
+### Decisiones que tomó el asistente
+
+- **Empaquetar con esbuild + Build Output API** en lugar de pasar todo el server a `NodeNext` con extensiones `.js`. Es un cambio mucho más chico y no toca el código de la app.
+- **Ignored Build Step:** `develop` y `main` no despliegan, para no gastar builds ni crear previews con la base de preview sin querer.
+- **TypeScript 6.0 en vez de 7:** el lint dejaría de funcionar con TS 7.
+- **Rollback de emergencia:** se hizo cuando la variable pública del cliente de Google tenía cargado el _client secret_ (ver "Incidentes").
+
+### Incidentes
+
+- **`CLOUDINARY_URL` mal cargada:** tenía el prefijo `CLOUDINARY_URL=` o comillas. El SDK de Cloudinary lee la variable al importarse y, si es inválida, **tira abajo toda la API** (500 en todo), no solo la subida de fotos. Se corrigió el valor. _Resuelto en el código en la Sesión 4 (`d36100c`)._
+- **Client secret de Google en `VITE_GOOGLE_CLIENT_ID`:** las variables `VITE_*` terminan en el JS público, así que el secreto quedó expuesto. Se hizo rollback, reseteaste el secreto en Google Cloud y se cargó el Client ID correcto. Se verificó el bundle final: no contiene `GOCSPX`.
+- **"OAuth client was not found" (401 invalid_client):** el Client ID era el correcto. Se resolvió del lado de Google Cloud: tiempo de propagación y configuración de la pantalla de consentimiento. El flujo de Google (popup con ID token) **no usa redirect URIs**; solo hacen falta los orígenes JavaScript autorizados.
+- **Secretos visibles en la conversación:** la contraseña de Neon y los secretos JWT aparecieron en el transcript de la sesión (ver la rotación en `pendientes.md`).
+
+---
+
+## Sesión 2 — 2026-12-10
+
+### Resumen
+
+La sesión arrancó con una **auditoría completa** del proyecto en `develop` (código contra `spec.md`, seguridad, calidad y gate). Siguió con los arreglos que salieron de ahí, un **rediseño de toda la suite de tests**, dos **bugs de sesión** que encontraron esos tests nuevos y una **reorganización de carpetas**. Cerró con dos opiniones de arquitectura: la estructura del repo y si un monorepo sirve para web más una app nativa.
+
+Todo quedó commiteado en `develop` (10 commits; el push se hizo en la sesión 3). El gate completo pasa:
+
+| Suite                             | Sesión 1 | Sesión 2 |
+| :-------------------------------- | -------: | -------: |
+| shared (Vitest)                   |       58 |       75 |
+| server (Vitest)                   |      202 |      259 |
+| client (Vitest)                   |       79 |      116 |
+| E2E Playwright (Desktop + Mobile) |       39 |       54 |
+
+Además pasan el typecheck de los 4 proyectos, el lint y el build del client.
+
+### Cómo se trabajó
+
+- **Auditoría solo de lectura**, con un subagente de exploración y archivo y línea de cada hallazgo. Resultado: ningún problema crítico ni alto, 3 medios y unos 15 bajos.
+- **Test primero:** en cada arreglo se vio primero el test fallando (RED) y después pasando (GREEN).
+- **Cambios de seguridad:** el filtro de orígenes y la ventana de gracia del refresh llevaron un verificador independiente y una **review nativa** (RDD), las dos aprobadas.
+- **Rediseño de tests:** dos auditorías en paralelo (server + shared y client + E2E) y después dos subagentes escritores en paralelo, cada uno con sus archivos permitidos y su propia base de datos (`hub_e2e` para los E2E).
+- **Entorno:** el gate se corrió en una copia temporal porque Node no podía leer los enlaces de pnpm desde la sesión del asistente.
+
+### Qué se hizo
+
+| Commit                   | Qué cambió                                                                                                                                                                                         |
+| :----------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `d8f9b03` feat(expenses) | El reporte mensual devuelve `otherCurrencies`: un total por cada otra moneda base, sin convertir, y la pantalla los lista en "Otras monedas base". Se agregó la regla a CU-09.                     |
+| `684dd26` fix(server)    | Nuevo `origin-guard`: responde 403 a orígenes fuera de `CORS_ALLOWED_ORIGINS` que tampoco son el propio dominio de la API. Antes `cors()` solo omitía los headers y la request se ejecutaba igual. |
+| `15a1d32` fix(expenses)  | Un movimiento cuyo monto convertido no entra en `NUMERIC(14,2)` devolvía 500. Ahora es 400 con un mensaje claro, calculado con aritmética exacta (BigInt).                                         |
+| `4b87f55` docs           | Corregido el comentario de `SUPPORTED_CURRENCIES`: EUR no admite tasa manual, porque la multimoneda es solo ARS + USD.                                                                             |
+| `2a69e9c` test           | Rediseño de la suite (detalle abajo).                                                                                                                                                              |
+| `f05b5dc` chore          | Tu cambio en `.gitignore` (`.claude`).                                                                                                                                                             |
+| `696b4e0` fix(auth)      | Logout con un 500 del servidor: la sesión local se cierra igual y no queda un error sin manejar.                                                                                                   |
+| `83424f1` fix(auth)      | Ventana de gracia de 30 s para un refresh token recién rotado, y `keepalive` en el refresh del client. El logout y la detección de robo ahora borran los tokens.                                   |
+| `5f3c4a0` refactor       | `server/src/shared` y `client/src/shared` se renombraron a `core/`, para no confundirlos con el paquete `@hub/shared`.                                                                             |
+| `9a4e221` docs           | Índice `Documents/README.md`, seguimiento de tareas movido a `Documents/tareas/` y `.hallmark/` ignorado.                                                                                          |
+
+#### Hallazgos de la review nativa del reporte y el filtro de orígenes
+
+Cinco observaciones no bloqueantes, todas atendidas en esta sesión:
+
+- **Filtro de orígenes:** el origen propio se arma con `req.protocol` y el header `Host`, y ambos dependen de `trust proxy`. Es defensa en profundidad, sin exploit alcanzable; la dependencia quedó documentada en el middleware y se agregó el test del origen sin `X-Forwarded-Proto`.
+- **Comentario de `excludedCount`:** estaba incompleto, porque los movimientos de otra moneda base también se totalizan aparte en `otherCurrencies`.
+- **Test con dos monedas base distintas:** se agregaron tests de server y de client que cubren el agrupado por moneda y el orden.
+
+#### Rediseño de tests (`2a69e9c`)
+
+- **Mock de API estricto en el client:** un pedido sin mock ahora hace fallar el test. Antes devolvía 404 en silencio y había tests que pasaban por accidente.
+- **Asserts corregidos:**
+  - `toThrow()` genéricos reemplazados por el código de error esperado.
+  - `toMatchObject` reemplazado por `toEqual` donde un campo filtrado tiene que hacer fallar el test.
+  - Fuera los selectores por clase CSS o por posición y los inserts directos a la base.
+  - Corregidos nombres que no coincidían con lo que probaba cada test.
+- **Casos nuevos:**
+  - 401 sin token en todos los endpoints privados.
+  - Que un pedido rechazado no cambie lo guardado.
+  - Límites de validación.
+  - Mensajes de error en la UI.
+  - Sesión que expira mientras el usuario usa la app.
+  - Flujos E2E de CU-04, CU-07, CU-09 y CU-11, y la persistencia de las preferencias de tarjeta.
+- **Tests quitados (2), los dos cubiertos por otro:**
+  - el de cambio de moneda base en `reports.test.ts`;
+  - "origen no permitido no recibe ACAO", que quedó dentro del test del 403.
+- **Producción:** solo se agregó un `aria-label` en la lista de categorías, para que los E2E la encuentren.
+- **Regla aplicada:** los tests nunca se relajan ni se saltean para hacerlos pasar; un test quitado tenía que ser redundante o no funcional, con su regla cubierta en otro lado.
+
+### Decisiones que tomaste vos
+
+1. **Auditoría completa en solo lectura** (código contra spec, seguridad, calidad y gate).
+2. **Movimientos de otra moneda base:** opción A, totales por moneda sin convertir. Se descartó convertir a la moneda actual, por las cotizaciones mezcladas, y recalcular, por ser destructivo.
+3. **Overflow de `base_amount`:** rechazar con 400 (`VALIDATION_ERROR` con mensaje claro, al crear y al editar, con tasa manual o automática), sin migración.
+4. **Bug de logout:** cerrar la sesión local aunque el servidor falle.
+5. **Bug del refresh abortado:** opción C, ventana de gracia en el server más `keepalive` en el client. **Esto cambia la regla de reuso de `spec.md`:** un token rotado hace menos de 30 s se acepta otra vez. Fuera de la ventana, el reuso sigue revocando toda la familia.
+6. **Ordenamiento del repo:** ignorar `.hallmark/`, índice de `Documents/` y renombrar los `shared` internos a `core/`. Se descartó ocultar carpetas en VS Code.
+7. **Commits por unidad de trabajo en `develop`**, sin push.
+8. **Revisar y mejorar los tests:** rediseñar los ambiguos, agregar los que falten y quitar los no funcionales.
+
+### Decisiones que tomó el asistente
+
+- **Filtro de orígenes:** acepta también el propio origen de la API (protocolo + `Host`), para que producción en Vercel no dependa solo de la lista. Esa dependencia de `trust proxy` quedó documentada en el código.
+- **Ventana de gracia:** el logout y el robo **borran** los tokens en vez de marcarlos revocados. Así ninguno de los dos entra nunca en la ventana.
+- **Tests que cambiaron porque cambió la regla:**
+  - "rota: … revoca la anterior" ahora verifica el 401 después de los 31 s;
+  - "reusar un refresh ya rotado…" pasó a usar más de 30 s.
+
+  En los dos casos cambió la regla aprobada, no se relajó el test.
+
+- **`odd/tasks` → `Documents/tareas/`.** Esa movida quedó dentro del commit de `refactor` (`5f3c4a0`) en vez del de `docs`. El contenido es correcto. (En la Sesión 4 esta carpeta se eliminó: ver allí.)
+
+### Incidentes
+
+- **pnpm desde la sesión del asistente:** el ejecutable de pnpm estaba roto y Node no podía leer los enlaces de pnpm (Windows los marca como "punto de montaje no confiable"). Se resolvió con una copia temporal instalada con `--config.node-linker=hoisted --config.inject-workspace-packages=true`, sin tocar el repo. En tu terminal, `pnpm gate` funciona normal.
+- **Bloqueos por tu `pnpm dev`:** con el servidor de desarrollo corriendo, Windows no dejó renombrar las carpetas (se movieron archivo por archivo) y los E2E se conectaron a ese servidor (rate limit de `hub_dev`). Al pararlo pasaron 54/54. Quedaron cuentas `@example.com` en `hub_dev`.
+- **Reviews nativas:** la primera no arrancó porque faltaba asignar el modelo de `review-risk`; lo configuraste vos. Las tres reviews salieron aprobadas: `review-e8a2a9224d743cae` (reporte y filtro de orígenes), `review-c4dcc295be300134` (ventana de gracia) y `review-15424b0ad2d179fd` (reordenamiento). La de la ventana de gracia dejó cinco observaciones (R1-001 aceptada como tradeoff; R1-002, R3-002 y R4-001 sobre vencimiento y observabilidad; R3-001 sobre logout simultáneo), todas resueltas o decididas en la Sesión 4.
+
+### Opiniones de arquitectura (resumen)
+
+- **Estructura del repo:** no estaba desordenada, es un monorepo. Lo que confundía eran las carpetas locales de herramientas, las tres carpetas llamadas `shared` (ya corregido) y la falta de un índice de documentación (ya agregado). pnpm solo suma `pnpm-lock.yaml` y `pnpm-workspace.yaml`.
+- **Monorepo para web más app nativa:** recomendado. Monorepo no es "todo en el cliente": la API REST ya existe y concentra la lógica. Una app nativa sería un paquete `mobile/` que consume la misma API y reusa `@hub/shared`. Los requisitos para ese momento están en `pendientes.md` (sección Futuro).
+
+---
+
+## Sesión 1 — 2026-12-09
+
+### Resumen
+
+Se pasó de un repo solo con documentación a la **aplicación base terminada**: M0 a M10 completos y, de M11, el Hub, la PWA y la auditoría de diseño. Todo quedó pusheado en `develop`, `production` y `main`. El gate completo pasa: typecheck + lint + **339 tests de Vitest** (58 shared, 79 client, 202 server) + **39 tests E2E** de Playwright en Desktop y Mobile. Faltaba solo el deploy (Neon + Vercel), que se hizo en la Sesión 3.
+
+### Cómo se trabajó
+
+1. **Planificación** (skill de brainstorming): se leyeron `CLAUDE.md`, `intent.md` y `spec.md` y se armó el plan de 12 módulos verticales (cada uno con API + UI + tests, cerrado con gate y commit).
+2. **Estrategia de ramas** acordada: `develop` → `production` → `main` (ver abajo).
+3. **M0** se hizo con plan detallado y revisión final de un revisor independiente. **Desde M1** se implementó directo desde el diseño, a pedido, para ahorrar consumo: TDD (test primero), gate y commit por módulo, sin revisor independiente.
+4. Cada módulo se pensaba para entrar en una sesión de trabajo, por el límite de uso: debía terminar estable (gate en verde + commit) para que cortar entre módulos nunca dejara trabajo a medias. Anti-objetivos: módulos con backend sin UI probada durante muchas sesiones, tests relajados para pasar el gate y un plan gigante escrito de una vez.
+
+### Qué se construyó, módulo por módulo
+
+| Módulo                        | Qué quedó funcionando                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| :---------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **M0 · Base**                 | Monorepo pnpm (`client`, `server`, `shared`), TypeScript estricto, ESLint, Prettier, Postgres en Docker (`hub_dev` y `hub_test`), Express con `GET /api/v1/health`, errores con formato estándar, helmet, CORS con allowlist, límite 100 kb, Vite + React + Tailwind, Vitest, Playwright Desktop/Mobile, `pnpm gate`. Revisión independiente: se corrigió el pool de Postgres (listener de errores y timeout de queries).                                                                                                                                                                                                                                  |
+| **M1 · Auth API**             | Tablas `users`, `refresh_tokens`, `user_modules`, `expense_categories`. Registro con seeding atómico (11 categorías + 2 módulos en una transacción), login (mensaje y tiempo iguales exista o no el email), refresh con rotación y detección de reuso, logout, middleware `requireAuth`, rate limiting **guardado en Postgres** (tabla extra `rate_limits`, columnas `key`, `hits`, `reset_at`) para respetar el backend stateless. Límite por ruta (`register`, `login`, `refresh`) de `AUTH_RATE_LIMIT_MAX` (default 20) cada 15 min por IP. Colores de las categorías sembradas: elección propia (`server/src/modules/expenses/default-categories.ts`). |
+| **M2 · Shell**                | Router, sesión en memoria con refresh automático (un solo refresh aunque fallen varias requests juntas; reintento único ante 401), login y registro (envía la zona horaria), sidebar fijo en Desktop y off-canvas en Mobile (cierra con toque afuera y `Escape`).                                                                                                                                                                                                                                                                                                                                                                                          |
+| **M3 · Perfil y módulos**     | `GET/PATCH /users/me`, activar/desactivar módulos, pantalla de perfil (nombre, moneda, zona horaria, tema claro/oscuro), pantalla de módulos; el sidebar y las rutas respetan los módulos activos.                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| **M4 · Google y avatar**      | `POST /auth/google` (verifica el idToken contra las claves de Google, vincula cuentas por email, crea usuario nuevo con seeding), botón oficial de Google, subida de foto a Cloudinary (máx. 2 MB, tipo real detectado por bytes). Probado con servicios simulados (el E2E de Google no hace login real; el endpoint se prueba en integración con el verificador mockeado).                                                                                                                                                                                                                                                                                |
+| **M5 · Categorías**           | CRUD con archivado si tienen movimientos (CU-05, CU-06, CU-07, con protección IDOR), catálogo oficial de 40 íconos de Lucide en `shared/src/categories.ts`, pantalla con pestañas Gastos/Ingresos, selector de ícono y color (paleta sugerida de 12 colores; la API acepta cualquier `#RRGGBB`, guardado en minúsculas). Se creó la tabla `transactions` acá.                                                                                                                                                                                                                                                                                              |
+| **M6 · Movimientos**          | CRUD en moneda base con montos `NUMERIC` exactos (nunca float), "hoy" según la zona horaria del usuario, filtros por mes/tipo/categoría, compositor inline (`+ Nuevo movimiento`), listado mensual, descripción opcional (muestra la categoría si es `null`). Tests de precisión monetaria e IDOR.                                                                                                                                                                                                                                                                                                                                                         |
+| **M7 + M7b · Multimoneda**    | Cache de cotización en DB (tabla `exchange_rates_cache`, TTL 60 min, fallback a la última si DolarApi falla, 503 `RATE_UNAVAILABLE` si no hay nada y la UI pide tasa manual). Tras tu aclaración: oficial + impuestos de tarjeta con desglose guardado en `exchange_rate_details`, preferencias `card_payment_mode` e `iibb_rate`, tasa manual opcional. Cálculo exacto (BigInt) en `shared`, reproduce tu ejemplo al centavo (USD 10 → $ 20.377,41). `GET /exchange-rates`, snapshot al crear/editar y equivalente en vivo en el composer.                                                                                                                |
+| **M8 · Reporte**              | `GET /expenses/reports/monthly`: ingresos, gastos, balance y totales por categoría con porcentaje, calculados en SQL; selector de mes (por defecto el mes actual en `users.timezone`). Tarjetas de resumen y barras por categoría en la pantalla de Gastos.                                                                                                                                                                                                                                                                                                                                                                                                |
+| **M9 · Hábitos API**          | Tablas `habits` y `habit_logs`, rachas como función pura testeada primero (diarios y semanales; el día en curso no corta la racha; borde de medianoche con timezone), CRUD, toggle que rechaza días futuros según la zona horaria del usuario.                                                                                                                                                                                                                                                                                                                                                                                                             |
+| **M10 · Hábitos UI**          | Tarjetas con check de un toque, matriz de 7 días clickeable, rachas, alta/edición/archivado, días específicos.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| **M11 · Hub**                 | Resumen con el balance del mes y los hábitos que tocan hoy (check de un toque, "X de Y hechos"); cada bloque aparece solo si su módulo está activo. Botón flotante de acción rápida en Mobile (nuevo movimiento o marcar hábitos), que se oculta mientras hay un formulario abierto. `/expenses?nuevo=1` abre el compositor directo.                                                                                                                                                                                                                                                                                                                       |
+| **M11 · PWA**                 | `manifest.webmanifest`, íconos 192/512, _maskable_ y `apple-touch-icon` (generados desde `client/public/icon.svg` con `scripts/render-icons.mjs`), meta tags de iOS/Android y service worker con `vite-plugin-pwa` que cachea solo la app, nunca la API. El service worker existe solo en el build de producción.                                                                                                                                                                                                                                                                                                                                          |
+| **M11 · Auditoría de diseño** | `/hallmark audit` sobre `client/` (análisis estático + capturas de todas las pantallas en Desktop, Mobile, claro y oscuro). Resultado y correcciones abajo.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+
+### Estrategia de ramas (acordada con vos)
+
+- **`develop`:** toda la implementación se hace acá; cada módulo cerrado es uno o más commits.
+- **`production`:** recibe `develop` cuando se decide publicar (merge fast-forward). Es la rama que despliega Vercel.
+- **`main`:** clon de `production` para la cara pública del repo; puede llevar commits extra solo de documentación (README, descripción). Se actualiza mergeando `production`.
+- Idealmente las tres apuntan al mismo contenido, salvo esos extras de `main`. Nunca se trabaja directo en `production` ni en `main`.
+
+### Definición de "módulo terminado"
+
+1. Typecheck (`tsc --noEmit`, strict) en `client/`, `server/` y `shared/`.
+2. Lint.
+3. Tests modulares (Vitest + Supertest contra Postgres en Docker).
+4. Suite E2E completa de Playwright (Desktop 1440×900 y Mobile 390×844), la existente hasta ese momento.
+5. Commit Conventional Commits en inglés, sin atribución a Claude.
+6. Si un test falla tras 3 intentos de corregir el código: frenar y avisar (regla de `CLAUDE.md`).
+
+### Auditoría de diseño (hallmark)
+
+- **Antes:** sloplint 0 FAIL, 1 REFLEX (sin estado `:active`), 2 WARN (selección y scrollbar sin tematizar; borde bajo sombra en el menú rápido). La revisión visual de las capturas sumó: filas de gastos cortadas en Mobile, tarjetas de resumen apiladas, el botón flotante tapando campos, flechas pegadas al texto de los links (gate 63), "Utilities Hub" como línea gris sobre el título del login (gate 54), sello de hallmark ausente (gate 20) y **contraste insuficiente en modo oscuro** sobre los colores del usuario (gate 40).
+- **Corregido:** todo lo anterior. Filas de dos líneas en Mobile, balance arriba con ingresos y gastos lado a lado, botón flotante oculto con formularios abiertos, marca con ícono en login y registro, estados `:active` y `disabled`, `::selection`, `caret-color` y `scrollbar-color` con tokens, tinta clara u oscura calculada según el contraste real de cada color de categoría o hábito (con test), días que no tocan marcados con borde punteado en vez de opacidad.
+- **Después:** sloplint limpio (0 FAIL, 0 REFLEX, 0 WARN); se conservan los 10 links, 5 campos, 63 handlers y 2 test hooks.
+- **No se corrigió (pasó a `pendientes.md`):** paleta de framework (gate 74), skeletons de carga, revisión final en contexto limpio y el modo _render_ de sloplint (necesita `puppeteer-core`; las capturas se hicieron con Playwright).
+
+### Rediseño completo con hallmark (a pedido)
+
+- **Pedido:** que hallmark rediseñe la app a su criterio, porque se veía hecha con IA, manteniendo toda la funcionalidad.
+- **Tema elegido:** **Hum**, entre los tres que repartió hallmark (Hum, Dusk, Studio). Papel crema con grano y fibra, tinta azul-negra, tipografía Chillax, controles de "cartulina" que se hunden al presionar, pera para la acción principal, azul para los links y menta para lo positivo. El modo oscuro es una hoja de tinta con texto en papel.
+- **Firma visual:** en el Resumen, el mes en una hoja pera con el borde inferior rasgado (balance a tamaño grande), al lado de los hábitos de hoy como checks de cartulina.
+- **Otros cambios:** el resumen de Gastos pasa a ser una sola hoja con las tres cifras y las barras; la matriz semanal de hábitos y el check grande son de cartulina; el login y el registro van dentro de una hoja; nuevo ícono de la app (tinta con fichas pera, papel y menta).
+- **Revisión final en contexto limpio:** respondió `fix`. Se corrigieron las filas de gastos en mobile, los títulos de hábitos cortados, los links en gris, los anchos distintos entre pantallas, la barra de meses en mobile y el checkbox nativo. Dos hallazgos eran artefactos de la captura de página completa.
+- **Resultado:** sloplint limpio (0 FAIL, 0 REFLEX); se conservan los 10 links, 5 campos, 63 handlers y 2 test hooks. Ningún test se modificó: el `theme-color` `#0f766e` y la clase `font-medium` de los títulos de movimientos se mantuvieron porque los usan tests validados.
+- **Archivos nuevos:** `client/src/styles/tokens.css` y `base.css` (scaffold de hallmark). El sello y las decisiones del diseño están al principio de `client/src/index.css`.
+- **Nota:** la fuente Chillax se carga desde Fontshare (requiere internet; sin conexión cae a una fuente redondeada del sistema).
+
+### Tests modificados (con justificación escrita antes)
+
+La regla de `CLAUDE.md` dice que los tests no se tocan salvo cambio explícito de requerimiento documentado. Pasó en tres casos, y en cada uno la justificación se commiteó en el documento de diseño **antes** de cambiar el test:
+
+1. **M2**: la página placeholder de M0 ("Utilities Hub" + "API: ok") dejó de existir; `/` pasó a ser el Hub protegido. Se reemplazaron `client/src/app/__tests__/App.test.tsx` y el E2E "la app carga y ve la API sana" por tests del flujo de auth. El health check sigue cubierto por `server/src/__tests__/health.test.ts`; el E2E "sin overflow horizontal" se mantuvo sin cambios.
+2. **M7**: M6 rechazaba (400) cualquier moneda distinta de la base como restricción temporal; M7 la levanta, así que el test de M6 "moneda distinta de la base → 400 hasta habilitar multimoneda" (`server/src/modules/expenses/__tests__/transactions.test.ts`) se reemplazó por "moneda no soportada → 400". El comportamiento multimoneda se cubre en `transactions-fx.test.ts`.
+3. **M7b**: tu aclaración sobre impuestos cambió el cálculo; se actualizaron los tests de M7 que fijaban el "dólar tarjeta", EUR con tasa manual y los montos derivados.
+
+Además, a los datos de prueba de tests anteriores se les agregaron los campos nuevos del usuario y del movimiento. Ninguna aserción se relajó. Varios tests **recién escritos** (que nunca habían pasado) tenían errores propios y se corrigieron antes de darlos por válidos.
+
+### Decisiones que tomaste vos
+
+| #   | Decisión                                                                                                                                          | Contexto                                                                                                                           |
+| :-- | :------------------------------------------------------------------------------------------------------------------------------------------------ | :--------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Planificar con la skill de brainstorming y dividir la implementación en **módulos chicos**, por el límite de uso.                                 | Inicio de la sesión.                                                                                                               |
+| 2   | Enfoque **A: rebanadas verticales** (cada módulo con API + UI + tests).                                                                           | Entre A (vertical), B (por capas, sin E2E hasta el final) y C (una fase del roadmap por módulo, demasiado grande para una sesión). |
+| 3   | **Postgres en Docker** para desarrollo y tests (ya tenías Docker y Postgres instalados).                                                          | Pregunta sobre la base de tests.                                                                                                   |
+| 4   | **Refresh token en cookie httpOnly** (`Secure` en prod, `SameSite=Lax`, `path=/api/v1/auth`), con client y API bajo el mismo dominio.             | Propuesta aceptada.                                                                                                                |
+| 5   | Cotización automática **solo para pesos argentinos**.                                                                                             | Propuesta aceptada (el diseño original decía USD↔ARS; se afinó en M7b).                                                            |
+| 6   | Express adaptado a **una función de Vercel**, "a mi manera".                                                                                      | Propuesta aceptada (la forma final cambió en la Sesión 3).                                                                         |
+| 7   | Estrategia de ramas **`develop` → `production` → `main`** (main como copia de production con más descripción).                                    | Pedido tuyo después de aprobar el diseño.                                                                                          |
+| 8   | Commitear la documentación como "M0 aprobado" y **pushear las tres ramas**.                                                                       | Pedido tuyo.                                                                                                                       |
+| 9   | Ejecutar M0 **nativo en esta sesión** (no con subagentes).                                                                                        | Elección entre nativo y subagentes.                                                                                                |
+| 10  | **Desde M1, sin plan detallado**: implementar directo desde el diseño.                                                                            | Pedido tuyo para ahorrar espacio.                                                                                                  |
+| 11  | Seguir con M4 (Google y Cloudinary) aunque no hubiera credenciales todavía.                                                                       | Pregunta sobre saltar a M5.                                                                                                        |
+| 12  | **Multimoneda solo con base ARS**: cada usuario elige su moneda base y solo con pesos puede cargar además en dólares.                             | Aclaración tuya con la captura de impuestito.                                                                                      |
+| 13  | **Calcular el precio en pesos como impuestito.org**: oficial + IVA 21 % + IIBB configurable + Ganancias 30 % solo si el resumen se paga en pesos. | Misma aclaración.                                                                                                                  |
+| 14  | El modo de pago del resumen es **preferencia del perfil, cambiable en cada movimiento**.                                                          | Propuesta aceptada ("dale, perfecto").                                                                                             |
+| 15  | **Actualizar `spec.md`** con ese cálculo antes de seguir.                                                                                         | Pedido tuyo.                                                                                                                       |
+| 16  | No quitar nada de la estructura de carpetas; explicarla en un README y dejar este registro de sesión.                                             | Pedido tuyo al cierre.                                                                                                             |
+
+### Decisiones que tomó el asistente
+
+Cada una se puede cambiar; el motivo está al lado.
+
+**Arquitectura y herramientas**
+
+| Decisión                                                                                                                        | Motivo                                                                                                                                                                                                                                               |
+| :------------------------------------------------------------------------------------------------------------------------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Monorepo con **pnpm workspaces** y un paquete `shared/` (esquemas Zod y tipos de la API, catálogo de íconos, claves de módulos) | Client y server usan los mismos esquemas Zod, el mismo cálculo de dinero y los mismos catálogos; duplicarlos haría que diverjan.                                                                                                                     |
+| Carpetas `e2e/`, `api/`, `docker/` en la raíz                                                                                   | E2E prueba todo junto; Vercel exige `api/` en la raíz; la base de tests necesita un script de inicio. (Detalle en el README.)                                                                                                                        |
+| Postgres en el puerto **5433**                                                                                                  | Tu Postgres local probablemente ocupa el 5432.                                                                                                                                                                                                       |
+| Desarrollo local también contra Docker (no Neon)                                                                                | Rápido, gratis y se puede resetear; Neon queda para producción.                                                                                                                                                                                      |
+| Driver **`pg` (node-postgres)** en todos los entornos                                                                           | El registro necesita transacciones interactivas de varios pasos, que el driver HTTP de Neon no soporta. En producción se usa la URL _pooled_ de Neon; si se quisiera `@neondatabase/serverless` en modo WebSocket, se cambia solo en `config/db.ts`. |
+| **TypeScript 6.0** (no 7)                                                                                                       | `typescript-eslint` todavía no soporta TypeScript 7.                                                                                                                                                                                                 |
+| **helmet 8.3** (no 9.0)                                                                                                         | La 9.0 salió el mismo día; la política de antigüedad mínima de pnpm la rechaza y no quise saltearla. (Se actualizó en la Sesión 3.)                                                                                                                  |
+| Autorizar el script de instalación de **esbuild**                                                                               | Sin eso `pnpm install` termina con error (rompería Vercel).                                                                                                                                                                                          |
+| `.gitattributes` con finales de línea LF                                                                                        | Evita avisos de CRLF en Windows; Vercel compila en Linux.                                                                                                                                                                                            |
+| **TanStack Query**, **react-router 8**, íconos **Lucide**                                                                       | Estándares del ecosistema; los nombres de íconos del spec coinciden con Lucide.                                                                                                                                                                      |
+| `createApp()` con dependencias inyectables (DB, reloj, Google, Cloudinary, DolarApi)                                            | Permite testear zona horaria, servicios externos y fallos sin mocks de módulos.                                                                                                                                                                      |
+| Estructura interna de cada módulo según `spec.md` §1.2 y la skill `nodejs-backend-patterns`                                     | Convención del proyecto.                                                                                                                                                                                                                             |
+| `CLAUDE.md` y `skills-lock.json` quedan en `.gitignore`                                                                         | Es intencional según el propio archivo.                                                                                                                                                                                                              |
+
+**Seguridad y sesión**
+
+| Decisión                                                                                                                   | Motivo                                                                            |
+| :------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------- |
+| Access token de **15 min en memoria**; refresh de **30 días** en cookie httpOnly, `SameSite=Lax`, acotada a `/api/v1/auth` | Minimiza exposición: el JS de la página nunca ve el refresh.                      |
+| El refresh es un **JWT con `jti`** y en la base se guarda **solo su SHA-256**                                              | Cumple el spec ("Refresh JWT", `token_hash`).                                     |
+| Reusar un refresh ya rotado **revoca todas las sesiones** del usuario                                                      | Señal de posible robo del token. (La Sesión 2 sumó la ventana de gracia de 30 s.) |
+| Login con email inexistente: **mismo mensaje y mismo tiempo** que contraseña incorrecta                                    | Evita descubrir qué emails están registrados.                                     |
+| **Rate limiting guardado en Postgres** (tabla extra `rate_limits`), 20 intentos por 15 min por IP y por ruta               | El spec pide rate limiting y `CLAUDE.md` prohíbe estado en memoria.               |
+| Si la tabla de rate limit falla, el login no se bloquea (`passOnStoreError`)                                               | Prioriza que puedas entrar.                                                       |
+| `trust proxy` activado                                                                                                     | En Vercel la IP real llega por `X-Forwarded-For`.                                 |
+| Contraseña de **8 a 72 caracteres**; bcryptjs cost 12                                                                      | bcrypt ignora lo que pasa de 72 bytes.                                            |
+| Google: un email ya vinculado a **otra** cuenta de Google se rechaza                                                       | No re-vincular en silencio.                                                       |
+| Cuenta creada con Google queda con `email_verified = true`                                                                 | Google ya verificó el email.                                                      |
+| Foto: el tipo se detecta por los **primeros bytes**, no por lo que dice el navegador                                       | El `Content-Type` del cliente no es confiable.                                    |
+| Sin credenciales de Google o Cloudinary, esos endpoints responden **503**                                                  | El resto de la app funciona igual.                                                |
+
+**Datos y reglas de negocio**
+
+| Decisión                                                                                                      | Motivo                                                                                                                                                                                                 |
+| :------------------------------------------------------------------------------------------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Monedas: **ARS, USD, EUR** (EUR solo como moneda base)                                                        | El spec dice "ARS, USD, EUR, etc.".                                                                                                                                                                    |
+| Colores de las 11 categorías iniciales                                                                        | El spec define nombres e íconos, no colores.                                                                                                                                                           |
+| Catálogo de **40 íconos** para categorías y **16** para hábitos                                               | Suficiente variedad; el client obliga a mapear cada ícono nuevo.                                                                                                                                       |
+| `DELETE` de categorías y hábitos responde `200 { id, result: 'deleted' \| 'archived' }`                       | La UI necesita saber qué avisar.                                                                                                                                                                       |
+| Una categoría o hábito archivado responde 404 al editarlo                                                     | Archivado = fuera de uso.                                                                                                                                                                              |
+| La tabla `transactions` se creó en M5 (no en M6)                                                              | El borrado de categorías necesita saber si tienen movimientos.                                                                                                                                         |
+| Montos viajan como **texto** y se aceptan con coma o punto                                                    | Nunca pasan por float.                                                                                                                                                                                 |
+| La tasa efectiva se calcula con **BigInt** en `shared`                                                        | Exactitud y el mismo desglose en client y server.                                                                                                                                                      |
+| Cotización: TTL **60 min**, valor `venta` del oficial, timeout 3 s                                            | Rango del spec (30–60 min).                                                                                                                                                                            |
+| Fuente del snapshot: `same_currency`, `manual`, `dolarapi:oficial`, `dolarapi:oficial:stale`                  | Saber de dónde salió cada tasa.                                                                                                                                                                        |
+| Editar solo el monto **conserva** la tasa del snapshot                                                        | El histórico no cambia con la cotización.                                                                                                                                                              |
+| Los movimientos viejos conservan **su** moneda base si cambiás la tuya; el reporte los deja afuera y lo avisa | No mezclar pesos con dólares en un total. (La Sesión 2 sumó `otherCurrencies`.)                                                                                                                        |
+| Hábitos: desmarcar **borra** el registro del día                                                              | Más simple; la columna `completed` existe para respetar el spec.                                                                                                                                       |
+| Hábitos: se pueden marcar **días pasados sin límite**                                                         | El spec pide tildar cualquier día visible.                                                                                                                                                             |
+| Rachas semanales (`weekdays`): los días que no tocan **no cortan**                                            | Comportamiento esperado de "lunes, miércoles y viernes".                                                                                                                                               |
+| Del diseño original (cotización `tarjeta`, USD↔ARS con `ARS→USD = 1 / rate`)                                  | **Reemplazado** por M7b: multimoneda solo ARS + USD con el dólar oficial más impuestos; se eliminó el caso ARS→USD. La tabla `exchange_rates_cache` y el fallback a la última cotización se mantienen. |
+
+**Interfaz**
+
+| Decisión                                                                                                                                       | Motivo                                                                                          |
+| :--------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------- |
+| De la skill hallmark se aplicaron solo las **reglas mínimas** (colores por tokens, foco visible, movimiento reducido, sin overflow horizontal) | El flujo completo apunta a sitios de marketing y consumiría mucho. La auditoría quedó para M11. |
+| Paleta propia en tokens OKLCH, con tema oscuro                                                                                                 | Tailwind por defecto deshabilitado para forzar el uso de tokens.                                |
+| Preferencias de tarjeta en un **formulario aparte** del perfil                                                                                 | El test de M3 fija exactamente qué envía el formulario principal.                               |
+| Barras del reporte hechas a mano (sin la skill de visualización)                                                                               | Ahorro de consumo; son barras simples y accesibles.                                             |
+| E2E de un solo viewport separados con **tags** en vez de `skip`                                                                                | Que el reporte del gate no muestre tests salteados.                                             |
+| Cotización fija sembrada en `hub_test` para los E2E                                                                                            | Que los E2E no dependan de internet ni de DolarApi.                                             |
+
+### Pequeñas modificaciones y correcciones en el camino
+
+- **Rate limit del refresh** (encontrado durante la auditoría): el client llama a `/auth/refresh` en cada carga de página y compartía el límite del login (20 cada 15 min), así que un usuario activo quedaba deslogueado. Ahora el refresh tolera 10 veces más (200). Con test.
+- **Revisión de M0** (revisor independiente): el pool de Postgres no tenía listener de errores ni timeout de queries → corregido con tests. El problema de imports en Vercel se dejó para M11 (resuelto en la Sesión 3).
+- **ESLint**: se permitió el prefijo `_` en parámetros sin usar (Express necesita los 4 parámetros del manejador de errores).
+- **Errores de validación**: ahora devuelven el mensaje del primer problema ("La contraseña debe tener al menos 8 caracteres.") en vez de "Datos inválidos.".
+- **`.env` con variables opcionales vacías** (`GOOGLE_CLIENT_ID=`) rompía el arranque → ahora cuentan como "no configuradas".
+- **Vite** lee el `.env` de la raíz (el mismo que el server).
+- **Cliente HTTP** acepta `FormData` (para la foto).
+- **Esquema de hábitos** no aceptaba `targetDays: null`, que envía la pantalla → con la API real daba 400; corregido.
+- **Precisión ARS→USD**: con `NUMERIC(14,4)` perdía precisión; quedó resuelto por tu decisión de multimoneda solo con base ARS.
+- **Lockfile**: en un commit quedó afuera y se commiteó aparte.
+- **Tests recién escritos** con errores propios (premisas equivocadas, mocks que devolvían datos inválidos, cuentas mal hechas en el comentario) se corrigieron antes de darlos por válidos. Ningún test validado se relajó.

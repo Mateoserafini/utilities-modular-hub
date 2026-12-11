@@ -32,6 +32,7 @@ playwright/.cache/
 CLAUDE.md
 .agents/
 skills-lock.json
+odd/
 
 # Logs
 logs/

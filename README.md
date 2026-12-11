@@ -4,8 +4,8 @@ Hub de utilidades personales: **Gestor de Gastos** (con dólares e impuestos de 
 
 - Visión y alcance: [`Documents/intent.md`](Documents/intent.md)
 - Especificación técnica (modelo de datos, API, casos de uso): [`Documents/spec.md`](Documents/spec.md)
-- Plan por módulos y decisiones de implementación: [`Documents/design/2026-12-09-implementation-modules-design.md`](Documents/design/2026-12-09-implementation-modules-design.md)
-- Registro de lo hecho en cada sesión y lo pendiente: [`Documents/sesiones/`](Documents/sesiones/)
+- Registro de sesiones y decisiones: [`Documents/decisiones.md`](Documents/decisiones.md)
+- Cosas pendientes: [`Documents/pendientes.md`](Documents/pendientes.md)
 
 ## Probala online
 
@@ -112,7 +112,7 @@ utilities-modular-hub/
 ├── e2e/                 Tests de navegador real (Playwright)
 ├── docker/              Script que crea la base de tests (1 archivo)
 ├── scripts/             Build para Vercel e íconos de la PWA
-├── Documents/           intent, spec, diseño, planes, sesiones y tareas (índice en Documents/README.md)
+├── Documents/           intent, spec, decisiones y pendientes (índice en Documents/README.md)
 ├── docker-compose.yml   Postgres local en Docker
 ├── package.json         Scripts de todo el repo (dev, test, gate…)
 ├── pnpm-workspace.yaml  Declara que client, server y shared son un solo monorepo
@@ -131,7 +131,7 @@ utilities-modular-hub/
 - **`docker/` + `docker-compose.yml`**: base de datos local sin instalar nada más que Docker, y una base separada para tests que se puede borrar sin miedo.
 - **Archivos de configuración en la raíz** (`package.json`, `pnpm-workspace.yaml`, `tsconfig.base.json`, `eslint.config.js`): son del monorepo entero. Con ellos un solo `pnpm install` instala todo y un solo `pnpm gate` verifica todo.
 - **Tres carpetas parecidas, tres cosas distintas**: `shared/` en la raíz es el paquete `@hub/shared` que usan client y server. Adentro de cada app, la base técnica propia se llama `core/` (`server/src/core/`, `client/src/core/`) para no confundirla con ese paquete.
-- **Carpetas que aparecen pero no se suben a git**: `node_modules/` (dependencias), `.vercel/` (salida del build de Vercel), `.hallmark/` (capturas y registros de la auditoría de diseño), `playwright-report/` y `test-results/` (resultados de tests), `.superpowers/`, `.atl/` y `.claude/` (archivos de trabajo de los asistentes), `.env` (tus secretos). Están en `.gitignore`.
+- **Carpetas que aparecen pero no se suben a git**: `node_modules/` (dependencias), `.vercel/` (salida del build de Vercel), `.hallmark/` (capturas y registros de la auditoría de diseño), `playwright-report/` y `test-results/` (resultados de tests), `.superpowers/`, `.atl/`, `.claude/` y `odd/` (archivos de trabajo de los asistentes; `odd/` guarda el seguimiento temporal de cada trabajo grande), `.env` (tus secretos). Están en `.gitignore`.
 
 ### Adentro de `server/src/`
 
