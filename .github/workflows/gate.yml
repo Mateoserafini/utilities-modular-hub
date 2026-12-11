@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [develop, production]
 
+permissions:
+  contents: read
+
 jobs:
   gate:
     runs-on: ubuntu-latest

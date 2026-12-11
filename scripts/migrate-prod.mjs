@@ -24,7 +24,7 @@ const redact = (text) =>
   String(text).replace(/postgres(?:ql)?:\/\/\S+/gi, 'postgres://[redactado]');
 
 const neonctl = (args) => {
-  const result = spawnSync('npx', ['-y', 'neonctl@latest', ...args], {
+  const result = spawnSync('npx', ['-y', 'neonctl@9.15.5', ...args], {
     encoding: 'utf8',
     shell: process.platform === 'win32',
   });
