@@ -208,7 +208,7 @@ Reglas transversales del esquema:
 - Autenticación: Header `Authorization: Bearer <access_token>`. Todos los endpoints privados extraen `userId` únicamente del JWT verificado (nunca del body/query).
 - **Hardening y seguridad HTTP (obligatorio en `server/`):**
   - **Contraseñas:** hasheadas con **`bcryptjs`** (implementación JS pura, sin binarios nativos, apta para Vercel Serverless) con cost >= 12; `password_hash` nunca se serializa en respuestas ni logs.
-  - **CORS estricto:** allowlist explícita mediante `CORS_ALLOWED_ORIGINS` (en desarrollo solo el origen/puerto específico del cliente, ej. `http://localhost:5173`; en producción solo el dominio exacto de Vercel). Se rechazan orígenes fuera de la lista.
+  - **CORS estricto:** allowlist explícita mediante `CORS_ALLOWED_ORIGINS` (en desarrollo solo el origen/puerto específico del cliente, ej. `http://localhost:5173`; en producción solo el dominio exacto de producción, `https://modular-hub.matuserafini.com`). Se rechazan orígenes fuera de la lista.
   - **Validación estricta de payloads:** todos los `body`, `query` y `params` pasan por esquemas **Zod** que descartan propiedades desconocidas, junto con límite de tamaño en `express.json({ limit: '100kb' })`.
   - **Protección adicional:** `helmet` para headers de seguridad HTTP y rate limiting en rutas de autenticación (`/auth/login`, `/auth/register`, `/auth/refresh`).
 

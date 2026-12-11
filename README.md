@@ -7,9 +7,28 @@ Hub de utilidades personales: **Gestor de Gastos** (con dólares e impuestos de 
 - Plan por módulos y decisiones de implementación: [`Documents/design/2026-12-09-implementation-modules-design.md`](Documents/design/2026-12-09-implementation-modules-design.md)
 - Registro de lo hecho en cada sesión y lo pendiente: [`Documents/sesiones/`](Documents/sesiones/)
 
+## Probala online
+
+La app está publicada en **https://modular-hub.matuserafini.com**. Creá una cuenta con email y contraseña o entrá con Google, y usala como cualquier app.
+
+- **En la computadora:** abrí el link en cualquier navegador.
+- **En el iPhone (como app):** abrí el link en **Safari** → **Compartir** → **Agregar a pantalla de inicio**. Queda un ícono "Hub" que abre la app a pantalla completa. La primera vez hay que iniciar sesión dentro de la app instalada, porque no comparte la sesión con Safari; después la sesión se conserva al cerrarla y abrirla.
+- **En Android:** abrí el link en Chrome → menú → **Instalar app**.
+
+Sin internet la app abre, pero no carga ni guarda datos: todo vive en el servidor.
+
+### Cómo se publica
+
+- **Hosting:** Vercel (frontend estático + la API como una sola función serverless, región São Paulo `gru1`). Base de datos en **Neon** (Postgres 17, rama `production`).
+- **Publicación automática:** cada push a la rama **`production`** dispara un build y, si sale bien, queda publicado en el dominio solo. Los pushes a `develop` y `main` **no** despliegan nada (Vercel los ignora con el *Ignored Build Step*).
+- **Para publicar:** trabajar en `develop` y, cuando esté listo, llevar `develop` a `production` (fast-forward) y pushear. `main` se iguala después.
+- **Build:** `pnpm build:vercel` compila el client con Vite y empaqueta la API con esbuild ([`scripts/build-vercel.mjs`](scripts/build-vercel.mjs)) en el formato *Build Output API* de Vercel (`.vercel/output/`, no se sube a git).
+- **Migraciones:** no corren en el deploy. Si un cambio trae migraciones nuevas, hay que aplicarlas a Neon (con la URL *directa*, no la pooled) **antes** de publicar.
+- **Variables de producción** (se cargan en Vercel → Settings → Environment Variables): `DATABASE_URL`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `CORS_ALLOWED_ORIGINS` (`https://modular-hub.matuserafini.com`), `NODE_ENV=production`, `AUTH_RATE_LIMIT_MAX`, `GOOGLE_CLIENT_ID`, `VITE_GOOGLE_CLIENT_ID` y `CLOUDINARY_URL`. Si cambia el dominio, hay que actualizar `CORS_ALLOWED_ORIGINS` y los orígenes autorizados del cliente OAuth en Google Cloud.
+
 ---
 
-## Cómo levantarla para probarla
+## Cómo levantarla en tu máquina
 
 ### Requisitos
 
@@ -61,7 +80,7 @@ Abre el server en `http://localhost:3000` y la app en **http://localhost:5173**.
 
 > **Login con Google y foto de perfil** necesitan credenciales reales en `.env` (`GOOGLE_CLIENT_ID`, `VITE_GOOGLE_CLIENT_ID`, `CLOUDINARY_URL`). Sin ellas el botón de Google no aparece y subir foto responde "no está configurado"; el resto funciona igual.
 >
-> **PWA (instalar en el celular)**: el service worker solo se genera en el build de producción (`pnpm --filter client build`); en `pnpm dev` no hay instalación offline. Se prueba de verdad una vez desplegada con HTTPS.
+> **PWA (instalar en el celular)**: el service worker solo se genera en el build de producción (`pnpm --filter client build`); en `pnpm dev` no hay instalación offline. Para probarla en el celular, usá la versión publicada (ver "Probala online").
 >
 > **Cotización del dólar**: en desarrollo se consulta DolarApi de verdad (necesita internet). Si no responde, la app te pide cargar la cotización a mano.
 
@@ -91,9 +110,8 @@ utilities-modular-hub/
 ├── server/              API Express + base de datos
 ├── shared/              Código que usan client y server a la vez
 ├── e2e/                 Tests de navegador real (Playwright)
-├── api/                 Puerta de entrada para Vercel (1 archivo)
 ├── docker/              Script que crea la base de tests (1 archivo)
-├── scripts/             Utilidades sueltas (genera los íconos de la PWA)
+├── scripts/             Build para Vercel e íconos de la PWA
 ├── Documents/           intent, spec, diseño, planes, sesiones y tareas (índice en Documents/README.md)
 ├── docker-compose.yml   Postgres local en Docker
 ├── package.json         Scripts de todo el repo (dev, test, gate…)
@@ -109,12 +127,11 @@ utilities-modular-hub/
 
 - **`shared/`**: el server valida cada request con Zod y el client usa **los mismos** esquemas para validar formularios y respuestas. También vive acá el cálculo del dólar con impuestos (con aritmética exacta), los catálogos de íconos y las fechas por zona horaria. Si estuviera duplicado en client y server, tarde o temprano dirían cosas distintas. Es un paquete del monorepo (`@hub/shared`) que los otros dos importan.
 - **`e2e/`**: los tests de Playwright prueban client + server + base de datos juntos, así que no pertenecen a ninguno de los dos. Por eso tienen su carpeta.
-- **`api/`**: Vercel exige que las funciones serverless estén en una carpeta `api/` en la raíz del proyecto. Tiene un solo archivo que importa la app de `server/`. No tiene lógica.
-- **`scripts/`**: herramientas que se corren a mano, como `render-icons.mjs`, que genera los PNG de la PWA desde `client/public/icon.svg`.
+- **`scripts/`**: `build-vercel.mjs` arma lo que se publica en Vercel (el client compilado + la API empaquetada en un solo archivo, cuya entrada es `server/src/vercel.ts`). `render-icons.mjs` se corre a mano y genera los PNG de la PWA desde `client/public/icon.svg`.
 - **`docker/` + `docker-compose.yml`**: base de datos local sin instalar nada más que Docker, y una base separada para tests que se puede borrar sin miedo.
 - **Archivos de configuración en la raíz** (`package.json`, `pnpm-workspace.yaml`, `tsconfig.base.json`, `eslint.config.js`): son del monorepo entero. Con ellos un solo `pnpm install` instala todo y un solo `pnpm gate` verifica todo.
 - **Tres carpetas parecidas, tres cosas distintas**: `shared/` en la raíz es el paquete `@hub/shared` que usan client y server. Adentro de cada app, la base técnica propia se llama `core/` (`server/src/core/`, `client/src/core/`) para no confundirla con ese paquete.
-- **Carpetas que aparecen pero no se suben a git**: `node_modules/` (dependencias), `.hallmark/` (capturas y registros de la auditoría de diseño), `playwright-report/` y `test-results/` (resultados de tests), `.superpowers/`, `.atl/` y `.claude/` (archivos de trabajo de los asistentes), `.env` (tus secretos). Están en `.gitignore`.
+- **Carpetas que aparecen pero no se suben a git**: `node_modules/` (dependencias), `.vercel/` (salida del build de Vercel), `.hallmark/` (capturas y registros de la auditoría de diseño), `playwright-report/` y `test-results/` (resultados de tests), `.superpowers/`, `.atl/` y `.claude/` (archivos de trabajo de los asistentes), `.env` (tus secretos). Están en `.gitignore`.
 
 ### Adentro de `server/src/`
 
@@ -130,6 +147,7 @@ modules/       un módulo por dominio, cada uno con routes, service, repository 
   habits/          hábitos, check-ins y cálculo de rachas
 app.ts         arma la app (sin abrir puertos: sirve para tests y para Vercel)
 main.ts        la levanta en el puerto 3000 en local
+vercel.ts      entrada de la función de Vercel (exporta la app)
 ```
 
 ### Adentro de `client/src/`
@@ -146,10 +164,10 @@ test/       helpers de tests
 ## Ramas
 
 - **`develop`**: acá se desarrolla todo.
-- **`production`**: recibe `develop` cuando se publica (es la que despliega Vercel).
-- **`main`**: copia de `production`, con extras de documentación si hace falta.
+- **`production`**: recibe `develop` cuando se publica. **Cada push a esta rama se despliega solo** en https://modular-hub.matuserafini.com.
+- **`main`**: copia de `production`, con extras de documentación si hace falta. No despliega.
 
-Al cierre de la sesión 1 las tres ramas quedaron iguales.
+Por ahora las tres ramas son clones de `develop`.
 
 ## Stack
 
