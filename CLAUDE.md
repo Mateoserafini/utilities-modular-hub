@@ -46,7 +46,7 @@ Fuentes de verdad: `Documents/intent.md` (visión y alcance), `Documents/spec.md
 ## Ramas y publicación
 - Trabajar siempre en `develop`. `production` recibe `develop` al publicar; `main` es clon de `production` (+ solo extras de docs). Nunca commitear directo en `production`/`main`.
 - Producción: https://modular-hub.matuserafini.com (Vercel + Neon). Cada push a `production` se despliega solo; `develop` y `main` no despliegan.
-- Para publicar, en este orden: (1) aplicar las migraciones nuevas a Neon con la URL **directa** (no la pooled); (2) cargar en Vercel las variables nuevas (lista en el `README.md`, "Cómo se publica"); (3) llevar `develop` a `production` (fast-forward) y pushear; (4) igualar `main`.
+- Para publicar, en este orden: (1) aplicar las migraciones nuevas a Neon con `pnpm db:migrate:prod` (backup automático + URL **directa**, sin imprimirla); (2) cargar en Vercel las variables nuevas (lista en el `README.md`, "Cómo se publica"); (3) llevar `develop` a `production` (fast-forward) y pushear; (4) igualar `main`.
 
 ## Commits
 - Nunca agregues `Co-Authored-By`, "Generated with Claude Code" ni ninguna atribución a Claude en commits ni PRs. El autor es solo el usuario.

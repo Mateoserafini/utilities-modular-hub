@@ -12,6 +12,7 @@
     "lint": "eslint .",
     "test": "pnpm -r test",
     "db:up": "docker compose up -d --wait",
+    "db:migrate:prod": "node scripts/migrate-prod.mjs",
     "e2e": "playwright test -c e2e",
     "gate": "pnpm typecheck && pnpm lint && pnpm test && pnpm e2e",
     "build:vercel": "pnpm --filter client build && node scripts/build-vercel.mjs"

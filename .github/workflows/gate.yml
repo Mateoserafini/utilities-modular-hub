@@ -1,0 +1,52 @@
+name: gate
+
+on:
+  push:
+    branches: [develop]
+  pull_request:
+    branches: [develop, production]
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: hub
+          POSTGRES_PASSWORD: hub
+          POSTGRES_DB: hub_dev
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U hub -d hub_dev"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgres://hub:hub@localhost:5433/hub_dev
+      TEST_DATABASE_URL: postgres://hub:hub@localhost:5433/hub_test
+      CORS_ALLOWED_ORIGINS: http://localhost:5173
+      JWT_ACCESS_SECRET: ci-dummy-access-secret-not-a-secret-0123456789
+      JWT_REFRESH_SECRET: ci-dummy-refresh-secret-not-a-secret-0123456789
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Mismo SQL que docker/init-test-db.sql (el contenedor local lo corre al inicializar).
+      - name: Crear la base hub_test
+        run: psql "postgres://hub:hub@localhost:5433/hub_dev" -f docker/init-test-db.sql
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm gate
+      - name: Subir el reporte de Playwright
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          if-no-files-found: ignore
