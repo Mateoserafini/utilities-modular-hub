@@ -25,15 +25,17 @@ Gate final: typecheck y lint pasan; tests unitarios shared 77, client 132, serve
 
 ### Pendientes resueltos en esta sesión
 
-| Pendiente                                                           | Resolución                                                                       |
-| :------------------------------------------------------------------ | :------------------------------------------------------------------------------- |
-| `CLOUDINARY_URL` inválida tiraba toda la API                        | 2026-12-11, `d36100c`                                                            |
-| R3-001: logout y refresh simultáneos borraban todas las sesiones    | 2026-12-11, `a9c0f27`                                                            |
-| R4-001: sin log de ventana de gracia ni de robo; sin tope de reusos | 2026-12-11, `a9c0f27` (logs agregados; el tope se decidió no hacerlo, ver abajo) |
-| R1-002: token vencido ya revocado no borra la familia               | 2026-12-11, `a9c0f27` (se decidió mantener el comportamiento)                    |
-| R3-002: falta test de token vencido reusado en la ventana de gracia | 2026-12-11, `a9c0f27`                                                            |
-| Mailer con Resend (verificación de email)                           | 2026-12-11, `b8145c6` + `3e2070a`                                                |
-| Push de `develop` y deploy (pendientes desde la sesión 2/1)         | Ya hechos en la sesión 3 (ver ahí)                                               |
+| Pendiente                                                           | Resolución                                                                                                                                                                 |
+| :------------------------------------------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CLOUDINARY_URL` inválida tiraba toda la API                        | 2026-12-11, `d36100c`                                                                                                                                                      |
+| R3-001: logout y refresh simultáneos borraban todas las sesiones    | 2026-12-11, `a9c0f27`                                                                                                                                                      |
+| R4-001: sin log de ventana de gracia ni de robo; sin tope de reusos | 2026-12-11, `a9c0f27` (logs agregados; el tope se decidió no hacerlo, ver abajo)                                                                                           |
+| R1-002: token vencido ya revocado no borra la familia               | 2026-12-11, `a9c0f27` (se decidió mantener el comportamiento)                                                                                                              |
+| R3-002: falta test de token vencido reusado en la ventana de gracia | 2026-12-11, `a9c0f27`                                                                                                                                                      |
+| Mailer con Resend (verificación de email)                           | 2026-12-11, `b8145c6` + `3e2070a`                                                                                                                                          |
+| Push de `develop` y deploy (pendientes desde la sesión 2/1)         | Ya hechos en la sesión 3 (ver ahí)                                                                                                                                         |
+| Publicar la verificación de email                                   | 2026-12-11, `e8915ff` en `production`: backup `backup-pre-0005` en Neon, migración 0005 aplicada, `APP_URL` y `RESEND_API_KEY` en Vercel, probado por vos de punta a punta |
+| Review: el limitador de `resend` corría antes de `requireAuth`      | 2026-12-11, commit de "Ajustes tras probar en producción"                                                                                                                  |
 
 ### Decisiones que tomaste vos
 
@@ -84,6 +86,17 @@ Gate final: typecheck y lint pasan; tests unitarios shared 77, client 132, serve
 ### Incidentes
 
 - La review nativa no tenía modelos configurados: se creó el `models.json` global copiando el perfil Claude-Pro, a pedido tuyo.
+
+### Ajustes tras probar en producción
+
+Probaste la verificación en producción: llegó el mail, el link verificó y el reenvío anduvo. La primera vista rota (Hub con "No se pudo cargar") era la PWA corriendo el bundle viejo en caché. Tus decisiones:
+
+1. **Reenvío:** "60 s de espera + 5 por hora". El server lo exige por usuario (`requireAuth` antes de cualquier límite, 429 con `Retry-After`) y el botón muestra la cuenta regresiva.
+2. **Link ya usado con sesión verificada:** "Tu email ya está verificado." con botón "Ir al Hub".
+3. **Versión nueva de la PWA:** aviso "Hay una versión nueva" con "Recargar" (recarga solo al tocarlo) y "Descartar". El asistente escribió un hook propio en vez de `virtual:pwa-register`, porque este exige la dependencia `workbox-window`.
+4. El link que abre la app instalada en vez del navegador se deja como está.
+
+Tests cambiados por el cambio de requerimiento (1): los de reenvío avanzan el reloj 61 s antes de reenviar, y el E2E de registro verifica que el botón muestre la cuenta regresiva en vez de reenviar.
 
 ### Sincronización de `spec.md`, `intent.md` y `README.md`
 

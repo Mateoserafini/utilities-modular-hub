@@ -265,7 +265,7 @@ Un usuario tiene a lo sumo un token vigente: emitir uno nuevo borra los anterior
 | **Auth** | `POST /api/v1/auth/refresh` | Lee el Refresh Token de la cookie, lo rota y emite nuevo Access Token. Un token rotado hace menos de 30 s se acepta otra vez y emite otra sesión (respuesta abortada por navegación, dos pestañas); reusarlo después se trata como robo y borra todos los refresh tokens del usuario. Si la fila desaparece mientras se rota (un logout simultáneo la borró), responde 401 sin cerrar las demás sesiones. El uso de la ventana de gracia y la detección de robo dejan un aviso en los logs (JSON con `event` y `userId`, nunca el token). |
 | **Auth** | `POST /api/v1/auth/logout` | Borra el Refresh Token actual y la cookie; responde `204` (un token cerrado nunca entra en la ventana de gracia). |
 | **Auth** | `POST /api/v1/auth/verify-email` | Público (sin access token), con rate limit. Body `{ token }`. Token válido → marca `email_verified = true`, borra el token y responde `200 { data: { emailVerified: true } }`. Desconocido, usado o vencido → `400 INVALID_TOKEN` ("El link de verificación no es válido o venció. Pedí uno nuevo.") sin cambiar nada. |
-| **Auth** | `POST /api/v1/auth/resend-verification` | Requiere access token, con rate limit. Sin verificar → emite un token nuevo (invalida el anterior), envía el mail y responde `204`. Ya verificado → `204` sin enviar. Sin mailer configurado (sin `RESEND_API_KEY` fuera de desarrollo) → `503 SERVICE_UNAVAILABLE` ("El envío de emails no está configurado."). |
+| **Auth** | `POST /api/v1/auth/resend-verification` | Requiere access token (se chequea antes de cualquier límite: sin token → `401` sin consumir cupo). Límites por usuario: 60 s desde el último mail enviado (registro o reenvío) y 5 reenvíos por hora; excedido → `429 RATE_LIMITED` con header `Retry-After` (segundos que faltan), sin emitir ni enviar nada. Sin verificar → emite un token nuevo (invalida el anterior), envía el mail y responde `204`. Ya verificado → `204` sin enviar. Sin mailer configurado (sin `RESEND_API_KEY` fuera de desarrollo) → `503 SERVICE_UNAVAILABLE` ("El envío de emails no está configurado."). |
 | **Users** | `GET /api/v1/users/me` | Obtiene perfil, preferencias (`baseCurrency`, `timezone`, `theme`, `cardPaymentMode`, `iibbRate`) y módulos activos. |
 | **Users** | `PATCH /api/v1/users/me` | Actualiza nombre, `baseCurrency`, `timezone`, `theme`, `cardPaymentMode`, `iibbRate`. |
 | **Users** | `POST /api/v1/users/me/avatar` | Sube foto de perfil a Cloudinary (máx. 2 MB, `413` si la supera; PNG, JPEG o WebP, el tipo se detecta por los primeros bytes y no por el `Content-Type`) y guarda `avatarUrl`. Sin `CLOUDINARY_URL`, o con un valor inválido (se ignora con un aviso que no muestra el valor), responde 503; el resto de la API funciona igual. |
@@ -438,12 +438,13 @@ Un usuario tiene a lo sumo un token vigente: emitir uno nuevo borra los anterior
   3. El backend busca el SHA-256 del token en `email_verification_tokens`; si existe y no venció, marca `users.email_verified = true` y borra el token (un solo uso).
   4. Responde `200 { data: { emailVerified: true } }`; el cliente muestra el éxito y, si hay sesión abierta, actualiza el usuario y habilita el Hub.
 - **Flujo alternativo (reenviar):**
-  1. Desde la pantalla "Revisá tu correo" (que muestra su email, "Reenviar email" y "Cerrar sesión"), el usuario pide otro mail.
+  1. Desde la pantalla "Revisá tu correo" (que muestra su email, "Reenviar email" y "Cerrar sesión"), el usuario pide otro mail. El botón queda deshabilitado con una cuenta regresiva ("Reenviar en m:ss") durante los 60 s posteriores al último envío.
   2. El cliente envía `POST /api/v1/auth/resend-verification` con su access token.
   3. El backend borra los tokens anteriores del usuario, emite uno nuevo, envía el mail y responde `204`. Si la cuenta ya está verificada responde `204` sin enviar nada.
 - **Excepciones:**
   - *Link inválido, ya usado o vencido:* `400 INVALID_TOKEN` ("El link de verificación no es válido o venció. Pedí uno nuevo."), sin cambiar nada; el cliente muestra ese mensaje.
-  - *Demasiados pedidos de verificación o reenvío:* `429 RATE_LIMITED`.
+  - *Demasiados pedidos de verificación o reenvío:* `429 RATE_LIMITED`; en el reenvío, con `Retry-After` y por usuario (60 s entre envíos, 5 por hora).
+  - *Link ya usado con la sesión abierta y el email ya verificado:* el cliente muestra "Tu email ya está verificado." y ofrece ir al Hub, en vez del error.
   - *Envío de emails no configurado:* el reenvío responde `503 SERVICE_UNAVAILABLE`.
 - **Postcondiciones:** `users.email_verified = true`, sin tokens de verificación pendientes para el usuario y acceso completo a los endpoints privados.
 

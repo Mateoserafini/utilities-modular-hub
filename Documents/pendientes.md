@@ -8,16 +8,6 @@
 
 ## Alta
 
-### Publicar la verificación de email
-
-- **Qué pasa:** `develop` tiene la verificación de email (`b8145c6`, `3e2070a`), pero `production` todavía no. Hasta publicar, la app online sigue sin pedir verificación.
-- **Dónde:** Neon, Vercel, ramas `develop` → `production`.
-- **Propuesta:** en este orden:
-  1. Aplicar la migración `0005` a Neon con la **URL directa** (`DATABASE_URL=<neon-directa> pnpm --filter server db:migrate`) **antes** de desplegar: marca como verificadas las cuentas existentes; si se despliega primero, quedarían bloqueadas.
-  2. Cargar en Vercel `RESEND_API_KEY`, `APP_URL` (`https://modular-hub.matuserafini.com`) y confirmar `NODE_ENV=production`.
-  3. Merge de `develop` en `production` (y luego `main`).
-  4. Probar en producción: registro, mail, link, y el reenvío.
-
 ### Verificar si quedaron hechas las tareas del lado de los servicios
 
 - **Qué pasa:** las ibas a hacer vos (sesión 4) y no hay constancia de que estén terminadas.
@@ -45,27 +35,27 @@
 
 Review `review-1b3c0e70cf985771` (commits `b8145c6` + `3e2070a`):
 
-1. **El rate limiter de `resend` corre antes de `requireAuth`.**
-   - Qué pasa: las llamadas sin autenticar consumen el cupo por IP.
-   - Dónde: `server/src/modules/auth/` (rutas).
-   - Propuesta: pasar `requireAuth` antes del limitador, o limitar por usuario.
-2. **Un reenvío fallido borra el token anterior.**
+1. **Un reenvío fallido borra el token anterior.**
    - Qué pasa: si falla el envío, el usuario pierde el link que todavía servía.
    - Dónde: servicio de verificación en `server/src/modules/auth/`.
    - Propuesta: emitir el token nuevo recién cuando el envío salió bien, o no borrar el anterior hasta entonces.
-3. **El registro espera a Resend hasta el timeout de 10 s.**
+2. **El registro espera a Resend hasta el timeout de 10 s.**
    - Qué pasa: un Resend lento hace lento el registro.
    - Dónde: `register` en el servicio de auth y el mailer.
    - Propuesta: bajar el timeout o no bloquear la respuesta (sin colas: stateless).
-4. **Log de error de envío duplicado entre registro y reenvío.**
+3. **Log de error de envío duplicado entre registro y reenvío.**
    - Dónde: servicio de auth.
    - Propuesta: extraer una función compartida.
-5. **`CheckEmailPage` llama a `useSubmit` con un `FormData` vacío.**
+4. **`CheckEmailPage` llama a `useSubmit` con un `FormData` vacío.**
    - Dónde: `client/` (`CheckEmailPage`).
    - Propuesta: usar una llamada directa o un form con acción explícita.
-6. **Sin test del camino 502 del reenvío** (Resend falla en `resend-verification`).
+5. **Sin test del camino 502 del reenvío** (Resend falla en `resend-verification`).
    - Dónde: `server/src/modules/auth/__tests__/`.
    - Propuesta: agregar el test.
+6. **Dos reenvíos simultáneos pueden saltear la espera de 60 s** (verificador, sesión 4).
+   - Qué pasa: la espera se chequea leyendo la fecha del último token y después emitiendo uno nuevo, sin candado; dos pedidos exactamente simultáneos justo al terminar el minuto podrían mandar dos mails. El tope de 5 por hora lo sigue acotando y el botón se deshabilita al tocarlo, así que solo lo logra un script. No se reprodujo con dos pedidos en paralelo en los tests.
+   - Dónde: `server/src/modules/auth/email-verification.service.ts` (`resendCooldownSeconds` + `issueAndSend`).
+   - Propuesta: si aparece en los logs, chequear la espera dentro de una transacción con `pg_advisory_xact_lock` por usuario.
 
 Avisos del verificador (`gentle-ai-verify`), también sin resolver:
 
