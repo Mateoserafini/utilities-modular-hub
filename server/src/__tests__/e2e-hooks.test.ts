@@ -69,3 +69,49 @@ describe('hook de E2E para verificar el email', () => {
     expect(res.body.error.code).toBe('NOT_FOUND');
   });
 });
+
+const resetLinkHook = (app: Parameters<typeof request>[0], email: string) =>
+  request(app).post('/api/v1/__e2e/password-reset-link').send({ email });
+
+describe('hook de E2E para el link de recuperación de contraseña', () => {
+  it('con E2E_HOOKS=1 emite un token sin enviar mail y sirve para restablecer la contraseña', async () => {
+    const app = await appWith({ NODE_ENV: 'test', E2E_HOOKS: '1' });
+    await request(app).post('/api/v1/auth/register').send({
+      name: 'Ana',
+      email: 'ana@example.com',
+      password: 'secreta123',
+    });
+    const res = await resetLinkHook(app, 'ANA@example.com');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ data: { token: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) } });
+
+    const done = await request(app)
+      .post('/api/v1/auth/reset-password')
+      .send({ token: res.body.data.token, password: 'nueva-clave-456' });
+    expect(done.status).toBe(200);
+    const login = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'ana@example.com', password: 'nueva-clave-456' });
+    expect(login.status).toBe(200);
+  });
+
+  it('email desconocido → 404', async () => {
+    const app = await appWith({ NODE_ENV: 'test', E2E_HOOKS: '1' });
+    expect((await resetLinkHook(app, 'nadie@example.com')).status).toBe(404);
+  });
+
+  it('sin E2E_HOOKS no existe', async () => {
+    const app = await appWith({ NODE_ENV: 'test' });
+    const res = await resetLinkHook(app, 'ana@example.com');
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('NOT_FOUND');
+  });
+
+  it('en producción no existe aunque E2E_HOOKS=1', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const app = await appWith({ NODE_ENV: 'production', E2E_HOOKS: '1' });
+    const res = await resetLinkHook(app, 'ana@example.com');
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('NOT_FOUND');
+  });
+});

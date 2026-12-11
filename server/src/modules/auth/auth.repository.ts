@@ -1,9 +1,10 @@
-import { and, eq, gt, isNull } from 'drizzle-orm';
+import { and, eq, gt, isNull, lte } from 'drizzle-orm';
 import { MODULE_KEYS } from '@hub/shared';
 import type { Executor } from '../../config/db';
 import {
   emailVerificationTokens,
   expenseCategories,
+  passwordResetTokens,
   refreshTokens,
   userModules,
   users,
@@ -163,5 +164,74 @@ export async function markEmailVerified(db: Executor, userId: string): Promise<v
   await db
     .update(users)
     .set({ emailVerified: true, updatedAt: new Date() })
+    .where(eq(users.id, userId));
+}
+
+/** Borra los tokens de verificación pendientes del usuario. */
+export async function deleteVerificationTokens(db: Executor, userId: string): Promise<void> {
+  await db.delete(emailVerificationTokens).where(eq(emailVerificationTokens.userId, userId));
+}
+
+/**
+ * Limpieza oportunista al emitir una sesión: borra solo los refresh tokens del usuario ya
+ * vencidos. Los rotados (aunque estén fuera de la ventana de gracia) se conservan: hacen falta
+ * para detectar su reuso como robo.
+ */
+export async function deleteExpiredRefreshTokens(
+  db: Executor,
+  userId: string,
+  now: Date,
+): Promise<void> {
+  await db
+    .delete(refreshTokens)
+    .where(and(eq(refreshTokens.userId, userId), lte(refreshTokens.expiresAt, now)));
+}
+
+/** Deja un único token de recuperación vigente: borra los anteriores del usuario. */
+export async function replacePasswordResetToken(
+  db: Executor,
+  values: { userId: string; tokenHash: string; createdAt: Date; expiresAt: Date },
+): Promise<void> {
+  await db.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, values.userId));
+  await db.insert(passwordResetTokens).values(values);
+}
+
+/** Cuándo se emitió el token de recuperación vigente del usuario. */
+export async function findPasswordResetTokenCreatedAt(
+  db: Executor,
+  userId: string,
+): Promise<Date | undefined> {
+  const [row] = await db
+    .select({ createdAt: passwordResetTokens.createdAt })
+    .from(passwordResetTokens)
+    .where(eq(passwordResetTokens.userId, userId))
+    .limit(1);
+  return row?.createdAt;
+}
+
+/** Consume un token de recuperación vigente (un solo uso, atómico) y devuelve su usuario. */
+export async function consumePasswordResetToken(
+  db: Executor,
+  tokenHash: string,
+  now: Date,
+): Promise<string | undefined> {
+  const [row] = await db
+    .delete(passwordResetTokens)
+    .where(
+      and(eq(passwordResetTokens.tokenHash, tokenHash), gt(passwordResetTokens.expiresAt, now)),
+    )
+    .returning({ userId: passwordResetTokens.userId });
+  return row?.userId;
+}
+
+/** Guarda la contraseña nueva; el link del mail prueba el email, así que queda verificado. */
+export async function setPasswordAndVerify(
+  db: Executor,
+  userId: string,
+  passwordHash: string,
+): Promise<void> {
+  await db
+    .update(users)
+    .set({ passwordHash, emailVerified: true, updatedAt: new Date() })
     .where(eq(users.id, userId));
 }

@@ -24,11 +24,16 @@ const emailSchema = z
   .toLowerCase()
   .pipe(z.email({ message: 'Email inválido.' }).max(255));
 
+// bcrypt solo usa los primeros 72 bytes.
+export const passwordSchema = z
+  .string()
+  .min(8, 'La contraseña debe tener al menos 8 caracteres.')
+  .max(72);
+
 export const registerInputSchema = z.object({
   name: z.string().trim().min(1, 'El nombre es obligatorio.').max(120),
   email: emailSchema,
-  // bcrypt solo usa los primeros 72 bytes.
-  password: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres.').max(72),
+  password: passwordSchema,
   timezone: timeZoneSchema.optional(),
 });
 export type RegisterInput = z.infer<typeof registerInputSchema>;
@@ -76,3 +81,16 @@ export const verifyEmailResponseSchema = z.object({
   data: z.object({ emailVerified: z.literal(true) }),
 });
 export type VerifyEmailResponse = z.infer<typeof verifyEmailResponseSchema>;
+
+export const forgotPasswordInputSchema = z.object({ email: emailSchema });
+export type ForgotPasswordInput = z.infer<typeof forgotPasswordInputSchema>;
+
+export const resetPasswordInputSchema = z.object({
+  token: z.string().min(1, 'Falta el token para restablecer la contraseña.').max(128),
+  password: passwordSchema,
+});
+export type ResetPasswordInput = z.infer<typeof resetPasswordInputSchema>;
+
+/** Respuesta `{ data: { message } }` de la recuperación de contraseña. */
+export const messageResponseSchema = z.object({ data: z.object({ message: z.string() }) });
+export type MessageResponse = z.infer<typeof messageResponseSchema>;

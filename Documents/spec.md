@@ -105,8 +105,10 @@ Reglas transversales del esquema:
 | `user_id` | `UUID` | FK → `users.id` (`ON DELETE CASCADE`) |
 | `token_hash` | `TEXT` | `UNIQUE NOT NULL` (SHA-256 del token) |
 | `expires_at` | `TIMESTAMPTZ` | `NOT NULL` |
-| `revoked_at` | `TIMESTAMPTZ` | Nullable. Se completa al rotar el token (habilita la ventana de gracia de 30 s, ver `POST /auth/refresh`); el logout y la detección de robo **borran** las filas en vez de marcarlas. |
+| `revoked_at` | `TIMESTAMPTZ` | Nullable. Se completa al rotar el token (habilita la ventana de gracia de 30 s, ver `POST /auth/refresh`); el logout, la detección de robo y el cambio de contraseña (CU-13) **borran** las filas en vez de marcarlas. |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
+
+Sin cron: al emitir una sesión (registro, login, Google o refresh) se borran solo los tokens de ese usuario que ya vencieron. Los rotados se conservan aunque haya pasado la ventana de gracia: hacen falta para detectar su reuso como robo (se cierran todas las sesiones del usuario).
 
 #### `rate_limits`
 | Columna | Tipo | Restricciones / Notas |
@@ -115,7 +117,7 @@ Reglas transversales del esquema:
 | `hits` | `INTEGER` | `NOT NULL` |
 | `reset_at` | `TIMESTAMPTZ` | `NOT NULL` (fin de la ventana de 15 min) |
 
-Contadores del rate limiting de `/auth/*`, guardados en Postgres porque el backend es stateless y no puede compartir memoria entre instancias.
+Contadores del rate limiting de `/auth/*`, guardados en Postgres porque el backend es stateless y no puede compartir memoria entre instancias. Sin cron: de vez en cuando (aprox. 1 de cada 50 incrementos) el limitador borra las filas con `reset_at` vencido.
 
 #### `email_verification_tokens`
 | Columna | Tipo | Restricciones / Notas |
@@ -127,6 +129,17 @@ Contadores del rate limiting de `/auth/*`, guardados en Postgres porque el backe
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
 
 Un usuario tiene a lo sumo un token vigente: emitir uno nuevo borra los anteriores y usarlo lo borra (un solo uso).
+
+#### `password_reset_tokens`
+| Columna | Tipo | Restricciones / Notas |
+| :--- | :--- | :--- |
+| `id` | `UUID` | PK |
+| `user_id` | `UUID` | FK → `users.id` (`ON DELETE CASCADE`), indexado |
+| `token_hash` | `TEXT` | `UNIQUE NOT NULL` (SHA-256 del token; el token son 32 bytes aleatorios en base64url y nunca se guarda) |
+| `expires_at` | `TIMESTAMPTZ` | `NOT NULL` (30 minutos después de emitido) |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
+
+Misma regla que la verificación de email: a lo sumo un token vigente por usuario (emitir uno nuevo borra los anteriores) y de un solo uso. La migración `0006` solo crea la tabla; no toca datos.
 
 #### `user_modules`
 | Columna | Tipo | Restricciones / Notas |
@@ -251,7 +264,7 @@ Un usuario tiene a lo sumo un token vigente: emitir uno nuevo borra los anterior
   - **Contraseñas:** hasheadas con **`bcryptjs`** (implementación JS pura, sin binarios nativos, apta para Vercel Serverless) con cost >= 12; `password_hash` nunca se serializa en respuestas ni logs.
   - **CORS estricto:** allowlist explícita mediante `CORS_ALLOWED_ORIGINS` (en desarrollo solo el origen/puerto específico del cliente, ej. `http://localhost:5173`; en producción solo el dominio exacto de producción, `https://modular-hub.matuserafini.com`). Además, un middleware (`origin-guard`) responde `403 FORBIDDEN_ORIGIN` a todo pedido con `Origin` fuera de la lista que tampoco sea el propio origen de la API (protocolo + `Host`, que depende de `trust proxy`); los pedidos sin `Origin` pasan. Sin esto `cors` solo omitiría los headers y la request se ejecutaría igual.
   - **Validación estricta de payloads:** todos los `body`, `query` y `params` pasan por esquemas **Zod** que descartan propiedades desconocidas, junto con límite de tamaño en `express.json({ limit: '100kb' })`.
-  - **Protección adicional:** `helmet` para headers de seguridad HTTP y rate limiting en rutas de autenticación (`/auth/login`, `/auth/register`, `/auth/google`, `/auth/refresh`, `/auth/verify-email`, `/auth/resend-verification`): `AUTH_RATE_LIMIT_MAX` (default 20) pedidos cada 15 min por IP y por ruta (`/auth/refresh` tolera 10 veces más, porque el client lo llama en cada carga de página), con contadores en la tabla `rate_limits`. Si la base del limitador falla, cada falla se loguea como JSON `{ "event": "auth.rate_limit.store_error", "name": "<limitador>" }` (sin IP, usuario ni email) y, en los limitadores que mandan mails (`/auth/resend-verification`, tanto el de IP como el tope por usuario, y el pedido de recuperación de contraseña), el pedido se corta con `503 SERVICE_UNAVAILABLE` ("No se pudo procesar el pedido. Probá de nuevo en unos minutos.") sin enviar nada (opción `failClosed`); en los demás (login, registro, Google, refresh, verify-email) el pedido sigue sin contarse. Excedido: `429 RATE_LIMITED`.
+  - **Protección adicional:** `helmet` para headers de seguridad HTTP y rate limiting en rutas de autenticación (`/auth/login`, `/auth/register`, `/auth/google`, `/auth/refresh`, `/auth/verify-email`, `/auth/resend-verification`, `/auth/forgot-password`, `/auth/reset-password`): `AUTH_RATE_LIMIT_MAX` (default 20) pedidos cada 15 min por IP y por ruta (`/auth/refresh` tolera 10 veces más, porque el client lo llama en cada carga de página), con contadores en la tabla `rate_limits`. Si la base del limitador falla, cada falla se loguea como JSON `{ "event": "auth.rate_limit.store_error", "name": "<limitador>" }` (sin IP, usuario ni email) y, en los limitadores que mandan mails (`/auth/resend-verification`, tanto el de IP como el tope por usuario, y el de IP de `/auth/forgot-password`; el tope por cuenta de la recuperación, en cambio, falla en silencio: no envía pero responde el mismo `202`, para no revelar si la cuenta existe), el pedido se corta con `503 SERVICE_UNAVAILABLE` ("No se pudo procesar el pedido. Probá de nuevo en unos minutos.") sin enviar nada (opción `failClosed`); en los demás (login, registro, Google, refresh, verify-email, reset-password) el pedido sigue sin contarse. Excedido: `429 RATE_LIMITED`.
   - **Proxy:** `trust proxy` activado (en Vercel la IP real llega por `X-Forwarded-For`).
 
 ### Endpoints
@@ -266,6 +279,8 @@ Un usuario tiene a lo sumo un token vigente: emitir uno nuevo borra los anterior
 | **Auth** | `POST /api/v1/auth/logout` | Borra el Refresh Token actual y la cookie; responde `204` (un token cerrado nunca entra en la ventana de gracia). |
 | **Auth** | `POST /api/v1/auth/verify-email` | Público (sin access token), con rate limit. Body `{ token }`. Token válido → marca `email_verified = true`, borra el token y responde `200 { data: { emailVerified: true } }`. Desconocido, usado o vencido → `400 INVALID_TOKEN` ("El link de verificación no es válido o venció. Pedí uno nuevo.") sin cambiar nada. |
 | **Auth** | `POST /api/v1/auth/resend-verification` | Requiere access token (se chequea antes de cualquier límite: sin token → `401` sin consumir cupo). Límites por usuario: 60 s desde el último mail enviado (registro o reenvío) y 5 reenvíos por hora; excedido → `429 RATE_LIMITED` con header `Retry-After` (segundos que faltan), sin emitir ni enviar nada. Sin verificar → envía el mail con un token nuevo y, solo si el envío salió, lo guarda (invalida el anterior) y responde `204`. Si Resend falla → `502 UPSTREAM_ERROR` ("No se pudo enviar el email. Probá de nuevo."): el link anterior sigue válido, la espera de 60 s no se reinicia y el intento no gasta uno de los 5 reenvíos por hora. Ya verificado → `204` sin enviar. Sin mailer configurado (sin `RESEND_API_KEY` fuera de desarrollo) → `503 SERVICE_UNAVAILABLE` ("El envío de emails no está configurado."). |
+| **Auth** | `POST /api/v1/auth/forgot-password` | Público (sin access token). Body `{ email }`. Siempre responde `202 { data: { message: "Si existe una cuenta con ese email, te mandamos un link para restablecer la contraseña." } }` si el email es válido, exista o no la cuenta, sea de contraseña, solo de Google o sin verificar, para no revelar qué emails están registrados. Si la cuenta existe y no hay límite en curso, manda el mail (link `${APP_URL}/reset-password?token=<token>`, vence en 30 minutos) y recién entonces guarda el token, borrando los anteriores de ese usuario; si Resend falla o no hay mailer configurado igual responde `202` (el fallo solo se loguea, sin el token). Límites por cuenta: 60 s desde el último mail y 5 por hora; excedidos responden el mismo `202` sin enviar nada (nunca `429`, porque lo revelaría). Si falla el contador por cuenta o la consulta de la espera, también responde el mismo `202` sin enviar (se loguea `auth.rate_limit.store_error`; un `503` solo para cuentas existentes revelaría que existen). El tiempo de respuesta de una cuenta existente es algo mayor (espera el envío); es una diferencia residual conocida. El rate limit por IP, que no depende de la cuenta, **corta** si falla el limitador: `429 RATE_LIMITED` al excederlo, `503 SERVICE_UNAVAILABLE` si falla la base del limitador. Email inválido → `400 VALIDATION_ERROR`. |
+| **Auth** | `POST /api/v1/auth/reset-password` | Público (sin access token), con rate limit por IP (si falla el limitador, el pedido sigue). Body `{ token, password }` (la contraseña sigue las reglas del registro: 8 a 72 caracteres). Token válido → en una transacción lo consume (un solo uso), guarda la contraseña nueva (también para cuentas solo de Google), marca `email_verified = true` (el link prueba que el email es suyo), borra **todos** los refresh tokens del usuario y sus tokens de verificación pendientes, y responde `200 { data: { message: "Tu contraseña se actualizó. Iniciá sesión con la nueva." } }` sin abrir sesión. Desconocido, usado o vencido → `400 INVALID_TOKEN` ("El link para restablecer la contraseña no es válido o venció. Pedí uno nuevo.") sin cambiar nada. |
 | **Users** | `GET /api/v1/users/me` | Obtiene perfil, preferencias (`baseCurrency`, `timezone`, `theme`, `cardPaymentMode`, `iibbRate`) y módulos activos. |
 | **Users** | `PATCH /api/v1/users/me` | Actualiza nombre, `baseCurrency`, `timezone`, `theme`, `cardPaymentMode`, `iibbRate`. |
 | **Users** | `POST /api/v1/users/me/avatar` | Sube foto de perfil a Cloudinary (máx. 2 MB, `413` si la supera; PNG, JPEG o WebP, el tipo se detecta por los primeros bytes y no por el `Content-Type`) y guarda `avatarUrl`. Sin `CLOUDINARY_URL`, o con un valor inválido (se ignora con un aviso que no muestra el valor), responde 503; el resto de la API funciona igual. |
@@ -331,6 +346,7 @@ Un usuario tiene a lo sumo un token vigente: emitir uno nuevo borra los anterior
   2. El backend verifica la firma y audiencia del token con Google.
   3. Si existe un usuario con ese `google_id` o `email`, lo vincula e inicia sesión; si no existe, crea el usuario y ejecuta el mismo **seeding atómico** de CU-01. Las cuentas de Google quedan con `email_verified = true` (Google ya verificó el email) y no reciben mail de verificación. Si la cuenta que se vincula por email tenía contraseña y **no** estaba verificada, se borra esa contraseña y se cierran sus sesiones: pudo crearla otra persona con ese email, y Google prueba quién es el dueño.
 - **Excepciones:** Credenciales inválidas → `401 Unauthorized` (mensaje y tiempo de respuesta iguales exista o no el email, para no revelar qué emails están registrados). Un email ya vinculado a **otra** cuenta de Google se rechaza con `401` (no se re-vincula en silencio). Sin `GOOGLE_CLIENT_ID`, el endpoint de Google responde `503` y el resto de la app funciona igual.
+- **Contraseña olvidada:** la pantalla de login ofrece "¿Olvidaste tu contraseña?" (CU-13).
 
 #### CU-03 — Configurar Perfil y Preferencias
 - **Actor:** Usuario autenticado.
@@ -454,6 +470,25 @@ Un usuario tiene a lo sumo un token vigente: emitir uno nuevo borra los anterior
   - *Falla la base del limitador:* el reenvío responde `503 SERVICE_UNAVAILABLE` ("No se pudo procesar el pedido. Probá de nuevo en unos minutos.") sin enviar el mail.
 - **Postcondiciones:** `users.email_verified = true`, sin tokens de verificación pendientes para el usuario y acceso completo a los endpoints privados.
 
+#### CU-13 — Recuperar Contraseña
+- **Actor:** Usuario que olvidó su contraseña, o cuenta de Google que quiere sumar una contraseña; no autenticado (si tiene sesión abierta, las pantallas también funcionan).
+- **Precondiciones:** Acceso al email de la cuenta.
+- **Flujo principal:**
+  1. En el login el usuario toca "¿Olvidaste tu contraseña?", va a `/forgot-password`, ingresa su email y envía `POST /api/v1/auth/forgot-password`.
+  2. El backend responde siempre `202` con el mismo mensaje ("Si existe una cuenta con ese email, te mandamos un link para restablecer la contraseña."), exista o no la cuenta. Si existe (con contraseña, solo de Google o sin verificar), genera un token (32 bytes aleatorios en base64url, vence en 30 minutos), envía con Resend el mail "Restablecé tu contraseña en Modular Hub" con el link `${APP_URL}/reset-password?token=<token>` (aclara que vence en 30 minutos y que se ignore si no lo pidió) y recién entonces guarda su SHA-256 en `password_reset_tokens`, borrando los anteriores del usuario.
+  3. El usuario abre el link, `/reset-password?token=<token>`, ingresa la contraseña nueva dos veces (8 a 72 caracteres) y el cliente envía `POST /api/v1/auth/reset-password` con `{ token, password }`.
+  4. En una transacción el backend consume el token (un solo uso), guarda el hash `bcryptjs` de la contraseña nueva, marca `email_verified = true`, borra todos los refresh tokens del usuario (se cierran las sesiones en todos lados) y borra sus tokens de verificación pendientes.
+  5. Responde `200 { data: { message: "Tu contraseña se actualizó. Iniciá sesión con la nueva." } }`; el cliente muestra el mensaje y un link "Iniciar sesión". No se abre sesión: el usuario entra con la contraseña nueva, y la anterior deja de servir.
+- **Flujos alternativos / Excepciones:**
+  - *Cuenta que no existe:* mismo `202` y mismo mensaje, sin enviar nada ni guardar nada.
+  - *Cuenta solo de Google:* recibe el mail igual; al completar el cambio queda con contraseña y puede entrar con ambos métodos.
+  - *Pedidos repetidos para la misma cuenta (menos de 60 s del último mail, o más de 5 por hora):* mismo `202` sin enviar nada (nunca `429`, para no revelar la cuenta).
+  - *Falla el envío o no hay mailer (sin `RESEND_API_KEY` fuera de desarrollo):* mismo `202`; el fallo se loguea como JSON `{ event: "auth.password_reset.send_failed", userId, reason }` o con un aviso `auth.password_reset.mailer_missing`, sin el token ni el contenido del mail, y no queda token nuevo.
+  - *Demasiados pedidos desde la misma IP:* `429 RATE_LIMITED`. Falla la base del limitador por IP: el pedido de recuperación responde `503 SERVICE_UNAVAILABLE` sin enviar el mail (para todos por igual); si falla el contador por cuenta, responde el mismo `202` sin enviar; el cambio de contraseña sigue.
+  - *Link inválido, usado o vencido:* `400 INVALID_TOKEN` ("El link para restablecer la contraseña no es válido o venció. Pedí uno nuevo."), sin cambiar nada; el cliente muestra el mensaje y un link a `/forgot-password`.
+  - *Contraseña fuera de las reglas:* `400 VALIDATION_ERROR` sin consumir el token.
+- **Postcondiciones:** La contraseña nueva funciona y la anterior no; no queda ninguna sesión abierta; el token de reseteo ya no sirve; el email queda verificado.
+
 ---
 
 ## 5. Lineamientos UX / UI Aprobados para v1
@@ -478,7 +513,7 @@ Reglas transversales de la suite:
 - Sin selectores por clase CSS ni inserts directos a la base: los tests usan la interfaz pública.
 - Seguridad HTTP: `origin-guard` (`403 FORBIDDEN_ORIGIN`), rate limit en Postgres y ventana de gracia del refresh.
 
-- **`auth`:** hash de contraseñas, generación/verificación/rotación de JWT, registro con seeding atómico de categorías, rechazo de emails duplicados, aislamiento ante credenciales inválidas. Verificación de email: el registro envía un mail con el link (mailer falso inyectado) y sigue respondiendo `201` si el envío falla; un usuario sin verificar recibe `403 EMAIL_NOT_VERIFIED` en los endpoints privados pero refresca su sesión; token válido verifica, token inválido/usado/vencido → `400 INVALID_TOKEN` sin cambios; reenviar invalida el token anterior, no envía si ya está verificado y responde `503` sin mailer; el mailer de Resend se prueba con `fetch` simulado. Los helpers de los demás módulos registran usuarios ya verificados; por ese cambio de requerimiento, los tests de `users` que leen `GET /users/me` esperan `emailVerified: true` (un usuario sin verificar recibe 403 ahí), y `emailVerified: false` se sigue comprobando en la respuesta del registro y en login/refresh de un usuario sin verificar.
+- **`auth`:** hash de contraseñas, generación/verificación/rotación de JWT, registro con seeding atómico de categorías, rechazo de emails duplicados, aislamiento ante credenciales inválidas. Verificación de email: el registro envía un mail con el link (mailer falso inyectado) y sigue respondiendo `201` si el envío falla; un usuario sin verificar recibe `403 EMAIL_NOT_VERIFIED` en los endpoints privados pero refresca su sesión; token válido verifica, token inválido/usado/vencido → `400 INVALID_TOKEN` sin cambios; reenviar invalida el token anterior, no envía si ya está verificado y responde `503` sin mailer; el mailer de Resend se prueba con `fetch` simulado. Recuperación de contraseña (CU-13): mismo `202` para cuentas existentes, inexistentes, solo de Google y sin verificar; mail con el link y vencimiento de 30 minutos; límites por cuenta silenciosos y por IP con `429`/`503`; reseteo con token de un solo uso que cambia la contraseña (también la de una cuenta de Google), verifica el email y cierra todas las sesiones, y `400 INVALID_TOKEN` sin cambios para tokens desconocidos, usados o vencidos; el hook de E2E de enlace de reseteo no se monta fuera de `E2E_HOOKS=1`. Limpieza oportunista: al emitir una sesión se borran los refresh tokens vencidos del usuario (un rotado hace más de 30 s sigue detectándose como reuso), y el limitador borra a veces las filas vencidas de `rate_limits`. Los helpers de los demás módulos registran usuarios ya verificados; por ese cambio de requerimiento, los tests de `users` que leen `GET /users/me` esperan `emailVerified: true` (un usuario sin verificar recibe 403 ahí), y `emailVerified: false` se sigue comprobando en la respuesta del registro y en login/refresh de un usuario sin verificar.
 - **`users`:** actualización de moneda base/`timezone`/preferencias de tarjeta, activación/desactivación de módulos, avatar (tipo por bytes, límite de 2 MB, `503` sin Cloudinary).
 - **`expenses`:**
   - CRUD de categorías (incluyendo **edición de categorías prearmadas con cambio de nombre, ícono y color** y bloqueo IDOR entre usuarios).
@@ -498,7 +533,8 @@ Suite E2E (`pnpm e2e`, en `e2e/`) ejecutable en Chromium real (`Desktop 1440×90
 4. **Flujo Habit Tracker:** crear hábito, marcar check-in del día, verificar incremento de racha y persistencia tras recargar.
 5. **Responsive + Sidebar Mobile:** verificar en viewport `390×844` que no hay overflow horizontal, abrir y cerrar el sidebar mobile, y navegar entre Resumen, Gastos, Hábitos y Módulos.
 6. **Perfil y módulos:** guardar preferencias (tema, modo de pago e IIBB) y que persistan; desactivar un módulo lo saca del sidebar y conserva sus datos (CU-04).
-7. **Hub y PWA:** el Resumen muestra el balance y los hábitos de hoy con check de un toque (acción rápida en Mobile); el manifest es válido, los íconos accesibles y están los meta tags de iOS.
+7. **Recuperar contraseña:** registrarse, cerrar sesión, pedir el link desde "¿Olvidaste tu contraseña?", abrir el link (token del hook de E2E `POST /api/v1/__e2e/password-reset-link`, que emite el token sin enviar mail) y poner una contraseña nueva; iniciar sesión con la nueva funciona y con la vieja no (CU-13).
+8. **Hub y PWA:** el Resumen muestra el balance y los hábitos de hoy con check de un toque (acción rápida en Mobile); el manifest es válido, los íconos accesibles y están los meta tags de iOS.
 
 ### 6.3. Reglas Innegociables de Calidad y Entrega
 1. **Inmutabilidad de tests:** Una vez escrito y validado un test, **no puede modificarse, relajarse ni saltearse** para hacerlo pasar. Si un test falla tras un cambio, debe corregirse el código de producción. Solo se puede modificar un test si el requerimiento cambió explícitamente y se documentó/justificó previamente.

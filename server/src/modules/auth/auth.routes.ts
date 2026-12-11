@@ -1,15 +1,24 @@
-import { Router, type NextFunction, type Request, type Response } from 'express';
 import {
+  Router,
+  type NextFunction,
+  type Request,
+  type RequestHandler,
+  type Response,
+} from 'express';
+import {
+  forgotPasswordInputSchema,
   googleAuthInputSchema,
   loginInputSchema,
   registerInputSchema,
+  resetPasswordInputSchema,
   verifyEmailInputSchema,
 } from '@hub/shared';
 import { requireAuth } from '../../core/middleware/auth-jwt';
-import { AppError } from '../../core/errors/app-error';
+import { AppError, ServiceUnavailableError } from '../../core/errors/app-error';
 import { authRateLimit, userRateLimit } from '../../core/middleware/rate-limit';
 import { validateBody } from '../../core/middleware/validate';
 import * as controller from './auth.controller';
+import type { ForgotLocals } from './auth.controller';
 import {
   RESEND_HOURLY_CAP,
   RESEND_WINDOW_MS,
@@ -18,6 +27,12 @@ import {
   type VerificationMailOptions,
 } from './email-verification.service';
 import type { GoogleVerifier } from './google-verifier';
+import {
+  RESET_HOURLY_CAP,
+  RESET_WINDOW_MS,
+  findResetAccount,
+  isInResetCooldown,
+} from './password-reset.service';
 
 const REFRESH_LIMIT_FACTOR = 10;
 
@@ -33,6 +48,41 @@ async function resendCooldown(req: Request, res: Response, next: NextFunction): 
   } catch (err) {
     next(err);
   }
+}
+
+/**
+ * Busca la cuenta del pedido de recuperación y marca si está en espera de 60 s. Nunca corta ni
+ * cambia la respuesta: sin cuenta o en espera, el controlador igual contesta lo mismo sin enviar.
+ */
+async function forgotAccount(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const locals = res.locals as ForgotLocals;
+    locals.resetAccount = await findResetAccount(req.body.email);
+    if (locals.resetAccount) {
+      // Si falla la consulta de la espera, se calla igual que un límite: no se envía ni se avisa.
+      locals.resetThrottled = await isInResetCooldown(locals.resetAccount.id).catch(() => true);
+    }
+    next();
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * Si el contador por cuenta falla (503 del limitador), no se envía pero tampoco se corta: un 503
+ * solo para cuentas existentes revelaría que existen. El limitador ya dejó el log del evento.
+ */
+function silentOnStoreFailure(limiter: RequestHandler): RequestHandler {
+  return (req, res, next) => {
+    limiter(req, res, (err?: unknown) => {
+      if (err instanceof ServiceUnavailableError) {
+        (res.locals as ForgotLocals).resetThrottled = true;
+        next();
+        return;
+      }
+      next(err);
+    });
+  };
 }
 
 export function createAuthRouter(options: {
@@ -81,6 +131,44 @@ export function createAuthRouter(options: {
       failClosed: true,
     }),
     controller.resend(options.mail),
+  );
+  router.post(
+    '/forgot-password',
+    limit('forgot', 1, true),
+    validateBody(forgotPasswordInputSchema),
+    forgotAccount,
+    // Tope por cuenta (5 por hora): excedido no se avisa, solo se deja de enviar.
+    silentOnStoreFailure(
+      userRateLimit({
+        name: 'forgot-user',
+        windowMs: RESET_WINDOW_MS,
+        max: RESET_HOURLY_CAP,
+        message: '',
+        key: (_req, res) => (res.locals as ForgotLocals).resetAccount!.id,
+        skip: (_req, res) => {
+          const locals = res.locals as ForgotLocals;
+          return !locals.resetAccount || !!locals.resetThrottled;
+        },
+        onLimit: (_req, res, next) => {
+          (res.locals as ForgotLocals).resetThrottled = true;
+          // La librería fija Retry-After antes de llamar acá: revelaría que la cuenta existe.
+          res.removeHeader('Retry-After');
+          next();
+        },
+        hideHeaders: true,
+        // Un envío fallido no gasta uno de los 5 pedidos por hora.
+        skipFailedRequests: true,
+        requestWasSuccessful: (_req, res) => !(res.locals as ForgotLocals).resetSendFailed,
+        failClosed: true,
+      }),
+    ),
+    controller.forgotPassword(options.mail),
+  );
+  router.post(
+    '/reset-password',
+    limit('reset'),
+    validateBody(resetPasswordInputSchema),
+    controller.resetPasswordHandler,
   );
   return router;
 }

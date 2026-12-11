@@ -28,9 +28,13 @@ const INVALID_TOKEN = 'El link de verificación no es válido o venció. Pedí u
 const MAILER_MISSING = 'El envío de emails no está configurado.';
 
 /** Log de un envío fallido: solo evento, usuario y motivo; nunca el token ni el contenido del mail. */
-function logSendFailure(userId: string, err: unknown): void {
+export function logSendFailure(
+  event: 'auth.verification.send_failed' | 'auth.password_reset.send_failed',
+  userId: string,
+  err: unknown,
+): void {
   const reason = err instanceof MailerError ? err.message : (err as Error)?.name;
-  console.error(JSON.stringify({ event: 'auth.verification.send_failed', userId, reason }));
+  console.error(JSON.stringify({ event, userId, reason }));
 }
 
 /**
@@ -75,7 +79,7 @@ export async function sendVerificationAfterRegister(
   try {
     await sendAndIssue(options.mailer, options.appUrl, user);
   } catch (err) {
-    logSendFailure(user.id, err);
+    logSendFailure('auth.verification.send_failed', user.id, err);
   }
 }
 
@@ -91,7 +95,7 @@ export async function resendVerification(
     await sendAndIssue(options.mailer, options.appUrl, user);
   } catch (err) {
     if (!(err instanceof MailerError)) throw err;
-    logSendFailure(userId, err);
+    logSendFailure('auth.verification.send_failed', userId, err);
     throw new UpstreamError('No se pudo enviar el email. Probá de nuevo.');
   }
 }

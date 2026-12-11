@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { registerInputSchema, verifyEmailInputSchema, verifyEmailResponseSchema } from '../index';
+import {
+  forgotPasswordInputSchema,
+  messageResponseSchema,
+  registerInputSchema,
+  resetPasswordInputSchema,
+  verifyEmailInputSchema,
+  verifyEmailResponseSchema,
+} from '../index';
 
 const base = { name: 'Ana', email: 'Ana@Mail.com ', password: 'secreta123' };
 
@@ -61,5 +68,38 @@ describe('verificación de email', () => {
     expect(verifyEmailResponseSchema.safeParse({ data: { emailVerified: false } }).success).toBe(
       false,
     );
+  });
+});
+
+describe('recuperación de contraseña', () => {
+  it('forgotPasswordInputSchema normaliza el email y rechaza uno inválido', () => {
+    expect(forgotPasswordInputSchema.parse({ email: ' Ana@Mail.com ' })).toEqual({
+      email: 'ana@mail.com',
+    });
+    expect(forgotPasswordInputSchema.safeParse({ email: 'no-es-email' }).success).toBe(false);
+    expect(forgotPasswordInputSchema.safeParse({}).success).toBe(false);
+  });
+
+  it('resetPasswordInputSchema exige token (1 a 128) y la contraseña del registro (8 a 72)', () => {
+    const ok = { token: 'abc', password: '12345678' };
+    expect(resetPasswordInputSchema.safeParse(ok).success).toBe(true);
+    expect(resetPasswordInputSchema.safeParse({ ...ok, token: '' }).success).toBe(false);
+    expect(resetPasswordInputSchema.safeParse({ ...ok, token: 'a'.repeat(129) }).success).toBe(
+      false,
+    );
+    expect(resetPasswordInputSchema.safeParse({ ...ok, password: '1234567' }).success).toBe(false);
+    expect(resetPasswordInputSchema.safeParse({ ...ok, password: 'a'.repeat(73) }).success).toBe(
+      false,
+    );
+    expect(resetPasswordInputSchema.safeParse({ ...ok, password: 'a'.repeat(72) }).success).toBe(
+      true,
+    );
+  });
+
+  it('messageResponseSchema acepta { data: { message } }', () => {
+    expect(messageResponseSchema.parse({ data: { message: 'ok' } })).toEqual({
+      data: { message: 'ok' },
+    });
+    expect(messageResponseSchema.safeParse({ data: {} }).success).toBe(false);
   });
 });

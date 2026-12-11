@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import type { Request } from 'express';
+import type { Request, RequestHandler, Response } from 'express';
 import rateLimit, {
   type ClientRateLimitInfo,
   type Options,
@@ -43,7 +43,9 @@ class PostgresStore implements Store {
 
   async increment(key: string): Promise<ClientRateLimitInfo> {
     try {
-      return await this.incrementInDb(key);
+      const info = await this.incrementInDb(key);
+      await purgeExpiredSometimes();
+      return info;
     } catch {
       this.logStoreError();
       if (this.failClosed) throw new ServiceUnavailableError(STORE_UNAVAILABLE);
@@ -82,6 +84,27 @@ class PostgresStore implements Store {
 
 const WINDOW_MS = 15 * 60 * 1000;
 
+/** Cada cuántos incrementos se borran las filas vencidas (sin cron: el backend es stateless). */
+const DEFAULT_PURGE_EVERY = 50;
+let purgeEvery = DEFAULT_PURGE_EVERY;
+let increments = 0;
+
+/** Gancho para los tests: fija cada cuántos incrementos se limpia y reinicia el contador. */
+export function setRateLimitPurgeEvery(every: number): void {
+  purgeEvery = every;
+  increments = 0;
+}
+
+/** Borra las filas vencidas cada `purgeEvery` incrementos. Una falla de la limpieza no afecta al pedido. */
+async function purgeExpiredSometimes(): Promise<void> {
+  if (++increments % purgeEvery !== 0) return;
+  try {
+    await getDb().execute(sql`delete from rate_limits where reset_at < now()`);
+  } catch {
+    // Es mantenimiento: se reintenta en la próxima pasada.
+  }
+}
+
 /**
  * `failClosed`: para endpoints que mandan mails. Si la base del limitador falla, responde 503
  * sin ejecutar el handler (en vez de dejar pasar sin límite).
@@ -114,25 +137,36 @@ export function userRateLimit(options: {
   windowMs: number;
   max: number;
   message: string;
-  skip?: (req: Request) => Promise<boolean>;
+  skip?: (req: Request, res: Response) => Promise<boolean> | boolean;
   failClosed?: boolean;
   /** Las respuestas de error (>= 400) no cuentan para el tope. */
   skipFailedRequests?: boolean;
+  /** Cuándo un pedido cuenta como exitoso (con `skipFailedRequests`); por defecto, status < 400. */
+  requestWasSuccessful?: (req: Request, res: Response) => boolean;
+  /** Clave del contador; por defecto el usuario autenticado. */
+  key?: (req: Request, res: Response) => string;
+  /** Qué hacer al excederse el tope; por defecto, 429 con `message`. */
+  onLimit?: RequestHandler;
+  /** Sin headers de rate limit: un tope por cuenta no debe revelar si la cuenta existe. */
+  hideHeaders?: boolean;
 }): RateLimitRequestHandler {
   return rateLimit({
     windowMs: options.windowMs,
     limit: options.max,
-    standardHeaders: 'draft-8',
+    standardHeaders: options.hideHeaders ? false : 'draft-8',
     legacyHeaders: false,
     store: new PostgresStore(options.name, options.failClosed ?? false),
     // Un reenvío fallido no gasta cupo: se devuelve el conteo cuando la respuesta es un error.
     skipFailedRequests: options.skipFailedRequests ?? false,
     // Va después de requireAuth: sin userId no hay a quién contar (no debería pasar).
-    keyGenerator: (req) => req.userId ?? 'anonymous',
+    keyGenerator: options.key ?? ((req) => req.userId ?? 'anonymous'),
+    ...(options.requestWasSuccessful ? { requestWasSuccessful: options.requestWasSuccessful } : {}),
     validate: { keyGeneratorIpFallback: false },
     ...(options.skip ? { skip: options.skip } : {}),
-    handler: (_req, _res, next) => {
-      next(new AppError(429, 'RATE_LIMITED', options.message));
-    },
+    handler:
+      options.onLimit ??
+      ((_req, _res, next) => {
+        next(new AppError(429, 'RATE_LIMITED', options.message));
+      }),
   });
 }

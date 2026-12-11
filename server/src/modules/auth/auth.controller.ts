@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import type { AuthResponse } from '@hub/shared';
+import type { AuthResponse, MessageResponse } from '@hub/shared';
 import { REFRESH_COOKIE, clearRefreshCookie, setRefreshCookie } from './auth.cookies';
 import { ServiceUnavailableError, UnauthorizedError } from '../../core/errors/app-error';
 import {
@@ -18,6 +18,13 @@ import {
   verifyEmail,
   type VerificationMailOptions,
 } from './email-verification.service';
+import {
+  FORGOT_PASSWORD_MESSAGE,
+  RESET_DONE_MESSAGE,
+  resetPassword,
+  sendPasswordReset,
+} from './password-reset.service';
+import type { UserRow } from './auth.repository';
 
 function sendSession(res: Response, status: number, session: Session): void {
   setRefreshCookie(res, session.refreshToken.token, session.refreshToken.expiresAt);
@@ -41,6 +48,34 @@ export function register(mail: VerificationMailOptions) {
 export async function verify(req: Request, res: Response): Promise<void> {
   await verifyEmail(req.body.token);
   res.json({ data: { emailVerified: true } });
+}
+
+/** Lo que `forgotAccount` deja para el límite por cuenta y el controlador (nunca sale en la respuesta). */
+export interface ForgotLocals {
+  resetAccount?: UserRow;
+  resetThrottled?: boolean;
+  resetSendFailed?: boolean;
+}
+
+/**
+ * Responde siempre lo mismo, exista o no la cuenta y se haya enviado o no el mail
+ * (los límites por cuenta están antes y solo marcan `resetThrottled`).
+ */
+export function forgotPassword(mail: VerificationMailOptions) {
+  return async (_req: Request, res: Response): Promise<void> => {
+    const locals = res.locals as ForgotLocals;
+    if (locals.resetAccount && !locals.resetThrottled) {
+      locals.resetSendFailed = !(await sendPasswordReset(locals.resetAccount, mail));
+    }
+    const body: MessageResponse = { data: { message: FORGOT_PASSWORD_MESSAGE } };
+    res.status(202).json(body);
+  };
+}
+
+export async function resetPasswordHandler(req: Request, res: Response): Promise<void> {
+  await resetPassword(req.body.token, req.body.password);
+  const body: MessageResponse = { data: { message: RESET_DONE_MESSAGE } };
+  res.json(body);
 }
 
 export function resend(mail: VerificationMailOptions) {

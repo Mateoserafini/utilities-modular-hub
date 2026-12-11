@@ -70,6 +70,34 @@ const escapeHtml = (value: string) =>
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#39;');
 
+export function passwordResetEmail(
+  user: { email: string; name: string },
+  link: string,
+): MailMessage {
+  const name = user.name.trim();
+  return {
+    to: user.email,
+    subject: 'Restablecé tu contraseña en Modular Hub',
+    text: [
+      `Hola ${name}:`,
+      '',
+      'Para elegir una contraseña nueva en Modular Hub, abrí este link:',
+      link,
+      '',
+      'El link vence en 30 minutos y sirve una sola vez.',
+      'Si no lo pediste, ignorá este mail: tu contraseña no cambia.',
+    ].join('\n'),
+    html: [
+      `<p>Hola ${escapeHtml(name)}:</p>`,
+      '<p>Para elegir una contraseña nueva en Modular Hub, abrí este link:</p>',
+      `<p><a href="${escapeHtml(link)}">Restablecer mi contraseña</a></p>`,
+      `<p>Si el botón no funciona, copiá esta dirección en el navegador:<br>${escapeHtml(link)}</p>`,
+      '<p>El link vence en 30 minutos y sirve una sola vez.</p>',
+      '<p>Si no lo pediste, ignorá este mail: tu contraseña no cambia.</p>',
+    ].join('\n'),
+  };
+}
+
 export function verificationEmail(
   user: { email: string; name: string },
   link: string,

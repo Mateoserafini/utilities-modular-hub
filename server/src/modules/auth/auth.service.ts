@@ -15,6 +15,8 @@ export interface Session {
 }
 
 async function issueSession(db: Executor, user: repo.UserRow): Promise<Session> {
+  // Sin cron: al emitir una sesión se borran los tokens vencidos de este usuario.
+  await repo.deleteExpiredRefreshTokens(db, user.id, new Date());
   const accessToken = await signAccessToken(user.id);
   const refreshToken = await signRefreshToken(user.id);
   await repo.insertRefreshToken(db, {
