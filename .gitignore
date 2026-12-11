@@ -29,7 +29,6 @@ playwright/.cache/
 # Agent / AI local configuration & skills
 .claude
 .hallmark/
-CLAUDE.md
 .agents/
 skills-lock.json
 odd/

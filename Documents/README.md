@@ -9,7 +9,7 @@
 
 ## Reglas
 
-- Si el código y `spec.md` no coinciden, gana `spec.md` (o se lo actualiza a propósito).
+- Ante una diferencia entre el código y `spec.md` sin decisión registrada, se pregunta; lo que se decide se anota en `decisiones.md` y se corrige el que estaba mal.
 - `decisiones.md` es un historial que solo crece: las sesiones van de la **más nueva a la más vieja** y lo escrito no se reescribe.
 - `pendientes.md` es una lista viva: cuando un ítem se resuelve **sale de ahí** y su resolución (fecha + commit) se anota en la sesión de `decisiones.md`.
 - El seguimiento temporal de un trabajo en curso (pedido, tareas, log) vive en `odd/`, una carpeta ignorada por git. Al cerrar el trabajo, lo que importa pasa a `decisiones.md` o `pendientes.md` y el archivo se borra.

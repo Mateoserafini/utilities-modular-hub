@@ -54,6 +54,10 @@ Gate final: typecheck y lint pasan; tests unitarios shared 77, client 132, serve
    3. `decisiones.md` lista las sesiones **de la más nueva a la más vieja**.
    4. Se borran `design/` y `plans/`; las decisiones que seguían vigentes se rescataron en la Sesión 1.
    - Motivo: querías un solo archivo con todas las decisiones, otro con las cosas pendientes, y no usabas `design/` (solo sirvió para planificar la primera implementación) ni entendías `tareas/`.
+7. **Contradicciones spec vs código** (2026-12-11; se corrigió `spec.md`, sin tocar el código):
+   - **Seed de desarrollo:** se saca del spec. Se quitaron las menciones a `seed.ts` (§1.1 y §1.2); queda `seed-e2e.ts`.
+   - **Nombres de campos de la API:** el spec se corrige a camelCase (`baseCurrency`, `cardPaymentMode`, `iibbRate`, `avatarUrl`, `groupName`, `frequencyType`, `targetDays`, `date` en el toggle de hábitos). El JSON de la API usa camelCase y la base de datos snake_case, y §3 lo aclara.
+   - **Qué gana ante una diferencia código/spec:** preguntar siempre. `Documents/README.md` ahora dice que, sin decisión registrada, se pregunta; lo decidido se anota en `decisiones.md` y se corrige el que estaba mal.
 
 ### Decisiones que tomó el asistente
 

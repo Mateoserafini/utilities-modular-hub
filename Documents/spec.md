@@ -10,7 +10,7 @@
 ### 1.1. Stack v1 (PERN + TypeScript)
 - **Frontend (`client/`):** React + TypeScript (`strict: true`) + **Tailwind CSS** + Vite + soporte **PWA** (`manifest.webmanifest`, íconos iOS/Android, `apple-mobile-web-app-capable` y un service worker de `vite-plugin-pwa` que cachea solo la app, nunca la API, y existe solo en el build de producción).
 - **Backend (`server/`):** Node.js 26 + TypeScript (`strict: true`) + Express 5, desplegado en **Vercel** como una única función stateless (región `gru1`, São Paulo). `scripts/build-vercel.mjs` empaqueta la API con **esbuild** en un solo archivo ESM (entrada `server/src/vercel.ts`) y la publica con la *Build Output API* (`.vercel/output/`), junto al client compilado; no hay `api/index.ts`.
-- **Base de datos:** PostgreSQL 17 en **Neon** (región `aws-sa-east-1`; rama `production` para la app, rama `preview` para previews), conectado con el driver **`pg`** (node-postgres) en todos los entornos (en producción, con la URL *pooled* de Neon; el registro necesita transacciones de varios pasos, que el driver HTTP de Neon no soporta) y administrado con **Drizzle ORM** + migraciones SQL versionadas (`drizzle-kit`) + script `seed.ts` reproducible.
+- **Base de datos:** PostgreSQL 17 en **Neon** (región `aws-sa-east-1`; rama `production` para la app, rama `preview` para previews), conectado con el driver **`pg`** (node-postgres) en todos los entornos (en producción, con la URL *pooled* de Neon; el registro necesita transacciones de varios pasos, que el driver HTTP de Neon no soporta) y administrado con **Drizzle ORM** + migraciones SQL versionadas (`drizzle-kit`) + script `seed-e2e.ts` para los E2E.
 - **Validación:** **Zod** en todos los bordes (`body`, `query`, `params`, variables de entorno y respuestas de APIs externas).
 - **Media:** **Cloudinary** para fotos de perfil (y futuras imágenes).
 - **Email:** **Resend** (API HTTP vía `fetch`, sin SDK) para el mail de verificación de cuentas con contraseña.
@@ -42,7 +42,6 @@ server/
       migrations/           # migraciones SQL versionadas (0000 a 0005)
       migrate.ts, migrate-test.ts
       seed-e2e.ts           # siembra la cotización fija que usan los E2E
-      seed.ts               # seed reproducible de desarrollo
     test/                   # helpers de tests (DB de test, usuarios ya verificados)
 
 client/
@@ -232,6 +231,7 @@ Un usuario tiene a lo sumo un token vigente: emitir uno nuevo borra los anterior
 ## 3. Contratos de API REST (`/api/v1`)
 
 ### Convenciones
+- El JSON de la API usa camelCase; la base de datos usa snake_case.
 - Respuestas exitosas: `{ "data": ... }` (y `"meta"` cuando haya paginación o totales).
 - Respuestas de error (centralizadas por `errorHandler`):
   ```json
@@ -266,22 +266,22 @@ Un usuario tiene a lo sumo un token vigente: emitir uno nuevo borra los anterior
 | **Auth** | `POST /api/v1/auth/logout` | Borra el Refresh Token actual y la cookie; responde `204` (un token cerrado nunca entra en la ventana de gracia). |
 | **Auth** | `POST /api/v1/auth/verify-email` | Público (sin access token), con rate limit. Body `{ token }`. Token válido → marca `email_verified = true`, borra el token y responde `200 { data: { emailVerified: true } }`. Desconocido, usado o vencido → `400 INVALID_TOKEN` ("El link de verificación no es válido o venció. Pedí uno nuevo.") sin cambiar nada. |
 | **Auth** | `POST /api/v1/auth/resend-verification` | Requiere access token, con rate limit. Sin verificar → emite un token nuevo (invalida el anterior), envía el mail y responde `204`. Ya verificado → `204` sin enviar. Sin mailer configurado (sin `RESEND_API_KEY` fuera de desarrollo) → `503 SERVICE_UNAVAILABLE` ("El envío de emails no está configurado."). |
-| **Users** | `GET /api/v1/users/me` | Obtiene perfil, preferencias (`base_currency`, `timezone`, `theme`, `card_payment_mode`, `iibb_rate`) y módulos activos. |
-| **Users** | `PATCH /api/v1/users/me` | Actualiza nombre, `base_currency`, `timezone`, `theme`, `card_payment_mode`, `iibb_rate`. |
-| **Users** | `POST /api/v1/users/me/avatar` | Sube foto de perfil a Cloudinary (máx. 2 MB, `413` si la supera; PNG, JPEG o WebP, el tipo se detecta por los primeros bytes y no por el `Content-Type`) y guarda `avatar_url`. Sin `CLOUDINARY_URL`, o con un valor inválido (se ignora con un aviso que no muestra el valor), responde 503; el resto de la API funciona igual. |
+| **Users** | `GET /api/v1/users/me` | Obtiene perfil, preferencias (`baseCurrency`, `timezone`, `theme`, `cardPaymentMode`, `iibbRate`) y módulos activos. |
+| **Users** | `PATCH /api/v1/users/me` | Actualiza nombre, `baseCurrency`, `timezone`, `theme`, `cardPaymentMode`, `iibbRate`. |
+| **Users** | `POST /api/v1/users/me/avatar` | Sube foto de perfil a Cloudinary (máx. 2 MB, `413` si la supera; PNG, JPEG o WebP, el tipo se detecta por los primeros bytes y no por el `Content-Type`) y guarda `avatarUrl`. Sin `CLOUDINARY_URL`, o con un valor inválido (se ignora con un aviso que no muestra el valor), responde 503; el resto de la API funciona igual. |
 | **Users** | `PATCH /api/v1/users/me/modules/:moduleKey` | Activa o desactiva un módulo (`expenses`, `habits`). |
 | **Gastos** | `GET /api/v1/expenses/categories` | Lista categorías activas del usuario (filtrable por `type=expense\|income`). |
 | **Gastos** | `POST /api/v1/expenses/categories` | Crea categoría personalizada (`name`, `type`, `icon`, `color`, `description?`). |
 | **Gastos** | `PATCH /api/v1/expenses/categories/:id` | Edita **cualquier** categoría del usuario (`name`, `icon`, `color`, `description?`). |
 | **Gastos** | `DELETE /api/v1/expenses/categories/:id` | Elimina si no tiene movimientos; archiva (`archived_at`) si ya tiene historial. |
 | **Gastos** | `GET /api/v1/expenses/transactions` | Lista movimientos filtrables por `month=YYYY-MM`, `type`, `categoryId`. |
-| **Gastos** | `POST /api/v1/expenses/transactions` | Registra gasto o ingreso; si `currency !== base_currency` (solo USD con base ARS), aplica cotización oficial + impuestos de tarjeta (o tasa manual) y guarda snapshot con desglose. Un monto convertido que no entra en `NUMERIC(14, 2)` responde `400 VALIDATION_ERROR` (al crear y al editar). |
+| **Gastos** | `POST /api/v1/expenses/transactions` | Registra gasto o ingreso; si `currency !== baseCurrency` (solo USD con base ARS), aplica cotización oficial + impuestos de tarjeta (o tasa manual) y guarda snapshot con desglose. Un monto convertido que no entra en `NUMERIC(14, 2)` responde `400 VALIDATION_ERROR` (al crear y al editar). |
 | **Gastos** | `PATCH /api/v1/expenses/transactions/:id` | Edita monto, moneda, cotización manual, categoría, descripción o fecha. |
 | **Gastos** | `DELETE /api/v1/expenses/transactions/:id` | Elimina un movimiento validando `user_id`. |
 | **Gastos** | `GET /api/v1/expenses/reports/monthly?month=YYYY-MM` | Balance neto, total ingresos, total gastos y desglose por categoría en moneda base, más `excludedCount` y `otherCurrencies` para los movimientos guardados con otra moneda base (CU-09). |
 | **Divisas** | `GET /api/v1/exchange-rates?from=USD&to=ARS&type=oficial` | Devuelve la cotización oficial desde cache DB (TTL 60 min; si venció la refresca desde DolarApi con un timeout de 3 s). Si la API falla y hay un valor previo, lo devuelve con `stale: true`; si no hay ninguno, `503 RATE_UNAVAILABLE`. Solo existe el par `USD`→`ARS` tipo `oficial`. Los impuestos se aplican según las preferencias del usuario. |
 | **Hábitos** | `GET /api/v1/habits?date=YYYY-MM-DD` | Lista hábitos activos con estado del día (`doneToday`), matriz de últimos 7 días (`week`), racha actual y mejor racha. `meta.date` informa la fecha de referencia. |
-| **Hábitos** | `POST /api/v1/habits` | Crea hábito (`name`, `group_name`, `icon`, `color`, `frequency_type`, `target_days`). |
+| **Hábitos** | `POST /api/v1/habits` | Crea hábito (`name`, `groupName`, `icon`, `color`, `frequencyType`, `targetDays`). |
 | **Hábitos** | `PATCH /api/v1/habits/:id` | Edita hábito del usuario. |
 | **Hábitos** | `DELETE /api/v1/habits/:id` | Archiva o elimina hábito del usuario. |
 | **Hábitos** | `POST /api/v1/habits/:id/toggle` | Marca o desmarca cumplimiento para una fecha local (`date`, default "hoy" en `users.timezone`); desmarcar borra el registro del día. Una fecha futura responde `400 VALIDATION_ERROR`. |
@@ -423,9 +423,9 @@ Un usuario tiene a lo sumo un token vigente: emitir uno nuevo borra los anterior
 - **Precondiciones:** Hábito activo perteneciente al usuario.
 - **Flujo principal:**
   1. El usuario toca el checkbox del hábito para el día actual (o un día de la semana visible).
-  2. El cliente envía `POST /api/v1/habits/:id/toggle` con la fecha local (`YYYY-MM-DD`).
+  2. El cliente envía `POST /api/v1/habits/:id/toggle` con la fecha local (`YYYY-MM-DD`) en el campo `date` del body.
   3. El backend verifica que la fecha no sea futura respecto a `users.timezone`, inserta o alterna `habit_logs(habit_id, log_date)` (desmarcar borra el registro del día; se pueden marcar días pasados sin límite) y recalcula:
-     - **Racha actual (`currentStreak`):** días consecutivos cumplidos hacia atrás desde hoy (o desde ayer si hoy todavía no se marcó, para no mostrar 0 mientras el día sigue en curso), respetando `target_days` si es un hábito semanal (los días que no tocan no cortan la racha).
+     - **Racha actual (`currentStreak`):** días consecutivos cumplidos hacia atrás desde hoy (o desde ayer si hoy todavía no se marcó, para no mostrar 0 mientras el día sigue en curso), respetando `targetDays` si es un hábito semanal (los días que no tocan no cortan la racha).
      - **Mejor racha (`bestStreak`):** máxima secuencia histórica del hábito.
   4. La UI actualiza el estado y la racha al instante.
 
