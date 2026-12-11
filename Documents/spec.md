@@ -223,7 +223,7 @@ Reglas transversales del esquema:
 | **Auth** | `POST /api/v1/auth/logout` | Borra el Refresh Token actual (un token cerrado nunca entra en la ventana de gracia). |
 | **Users** | `GET /api/v1/users/me` | Obtiene perfil, preferencias (`base_currency`, `timezone`, `theme`, `card_payment_mode`, `iibb_rate`) y módulos activos. |
 | **Users** | `PATCH /api/v1/users/me` | Actualiza nombre, `base_currency`, `timezone`, `theme`, `card_payment_mode`, `iibb_rate`. |
-| **Users** | `POST /api/v1/users/me/avatar` | Sube foto de perfil a Cloudinary y guarda `avatar_url`. |
+| **Users** | `POST /api/v1/users/me/avatar` | Sube foto de perfil a Cloudinary y guarda `avatar_url`. Sin `CLOUDINARY_URL`, o con un valor inválido (se ignora con un aviso que no muestra el valor), responde 503; el resto de la API funciona igual. |
 | **Users** | `PATCH /api/v1/users/me/modules/:moduleKey` | Activa o desactiva un módulo (`expenses`, `habits`). |
 | **Gastos** | `GET /api/v1/expenses/categories` | Lista categorías activas del usuario (filtrable por `type=expense\|income`). |
 | **Gastos** | `POST /api/v1/expenses/categories` | Crea categoría personalizada (`name`, `type`, `icon`, `color`, `description?`). |

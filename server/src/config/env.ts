@@ -24,8 +24,21 @@ const envSchema = z.object({
   JWT_REFRESH_SECRET: z.string().min(32),
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
   GOOGLE_CLIENT_ID: optional(z.string().min(1)),
-  CLOUDINARY_URL: optional(z.string().regex(/^cloudinary:\/\/.+:.+@.+$/)),
+  CLOUDINARY_URL: optional(z.string()),
 });
+
+const CLOUDINARY_URL_FORMAT = /^cloudinary:\/\/.+:.+@.+$/;
+
+/** Además del formato, tiene que parsear como URL: el uploader la lee con `new URL`. */
+function isValidCloudinaryUrl(value: string): boolean {
+  if (!CLOUDINARY_URL_FORMAT.test(value)) return false;
+  try {
+    new URL(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export type Env = z.infer<typeof envSchema>;
 
@@ -35,7 +48,16 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
     const fields = result.error.issues.map((issue) => issue.path.join('.')).join(', ');
     throw new Error(`Invalid environment variables: ${fields}`);
   }
-  return result.data;
+  const env = result.data;
+  // Una integración opcional mal cargada no tira abajo la API: queda sin configurar.
+  // El valor nunca se loguea porque contiene el api secret.
+  if (env.CLOUDINARY_URL && !isValidCloudinaryUrl(env.CLOUDINARY_URL)) {
+    console.warn(
+      'CLOUDINARY_URL ignorada: el formato debe ser cloudinary://<api_key>:<api_secret>@<cloud_name>. La subida de fotos queda sin configurar.',
+    );
+    env.CLOUDINARY_URL = undefined;
+  }
+  return env;
 }
 
 let cached: Env | undefined;
