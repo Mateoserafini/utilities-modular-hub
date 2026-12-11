@@ -91,26 +91,51 @@ export async function refreshSession(token: string | undefined): Promise<Session
   const stored = await repo.findRefreshToken(db, tokenHash);
   if (!stored) throw new UnauthorizedError(INVALID_SESSION);
 
+  // Vencido: 401 sin tratarlo como robo. En la práctica no llega acá: el `exp` del JWT cae
+  // menos de 1 s antes que `expires_at`, así que `verifyRefreshToken` ya lo rechazó.
   if (stored.expiresAt.getTime() <= Date.now()) throw new UnauthorizedError(INVALID_SESSION);
 
-  const session = await db.transaction(async (tx) => {
-    // Si otro pedido ya lo rotó (navegación que abortó la respuesta, dos pestañas), se acepta
-    // dentro de la ventana de gracia. Fuera de ella es reuso: posible robo.
-    if (!(await repo.revokeRefreshToken(tx, tokenHash))) {
+  const outcome = await db.transaction(async (tx): Promise<RefreshOutcome> => {
+    const rotatedNow = await repo.revokeRefreshToken(tx, tokenHash);
+    if (!rotatedNow) {
       const current = await repo.findRefreshToken(tx, tokenHash);
-      if (!current?.revokedAt || Date.now() - current.revokedAt.getTime() >= REUSE_GRACE_MS) {
-        return undefined;
+      // La fila desapareció después de leerla: un logout simultáneo la borró (o se cerró la
+      // familia). No es reuso, así que no se cierran las demás sesiones.
+      if (!current) return { kind: 'gone' };
+      // Si otro pedido ya lo rotó (navegación que abortó la respuesta, dos pestañas), se acepta
+      // dentro de la ventana de gracia. Fuera de ella es reuso: posible robo.
+      if (!current.revokedAt || Date.now() - current.revokedAt.getTime() >= REUSE_GRACE_MS) {
+        return { kind: 'reuse' };
       }
     }
     const user = await repo.findUserById(tx, stored.userId);
-    return user ? issueSession(tx, user) : undefined;
+    if (!user) return { kind: 'gone' };
+    return { kind: 'session', session: await issueSession(tx, user), graceReuse: !rotatedNow };
   });
-  if (!session) {
-    // Reuso fuera de la ventana: se cierran todas las sesiones del usuario.
-    await repo.deleteAllRefreshTokens(db, stored.userId);
-    throw new UnauthorizedError(INVALID_SESSION);
+  if (outcome.kind === 'session') {
+    if (outcome.graceReuse) logAuthEvent('auth.refresh.grace_reuse', stored.userId);
+    return outcome.session;
   }
-  return session;
+  if (outcome.kind === 'reuse') {
+    // Reuso fuera de la ventana: se cierran todas las sesiones del usuario.
+    logAuthEvent('auth.refresh.reuse_detected', stored.userId);
+    await repo.deleteAllRefreshTokens(db, stored.userId);
+  }
+  throw new UnauthorizedError(INVALID_SESSION);
+}
+
+type RefreshOutcome =
+  { kind: 'session'; session: Session; graceReuse: boolean } | { kind: 'gone' } | { kind: 'reuse' };
+
+/**
+ * Evento de seguridad como una línea JSON en los logs de la función. Nunca incluye tokens ni
+ * datos personales: solo el id interno del usuario, para poder investigar y ajustar la ventana.
+ */
+function logAuthEvent(
+  event: 'auth.refresh.grace_reuse' | 'auth.refresh.reuse_detected',
+  userId: string,
+) {
+  console.warn(JSON.stringify({ event, userId }));
 }
 
 export async function logoutSession(token: string | undefined): Promise<void> {

@@ -219,7 +219,7 @@ Reglas transversales del esquema:
 | **Auth** | `POST /api/v1/auth/register` | Registro email + contraseña + seeding atómico de categorías y módulos. |
 | **Auth** | `POST /api/v1/auth/login` | Login email + contraseña → devuelve Access + Refresh JWT. |
 | **Auth** | `POST /api/v1/auth/google` | Verifica `idToken` de Google OAuth, crea usuario (con seeding si es nuevo) o inicia sesión. |
-| **Auth** | `POST /api/v1/auth/refresh` | Rota Refresh Token y emite nuevo Access Token. Un token rotado hace menos de 30 s se acepta otra vez y emite otra sesión (respuesta abortada por navegación, dos pestañas); reusarlo después se trata como robo y borra todos los refresh tokens del usuario. |
+| **Auth** | `POST /api/v1/auth/refresh` | Rota Refresh Token y emite nuevo Access Token. Un token rotado hace menos de 30 s se acepta otra vez y emite otra sesión (respuesta abortada por navegación, dos pestañas); reusarlo después se trata como robo y borra todos los refresh tokens del usuario. Si la fila desaparece mientras se rota (un logout simultáneo la borró), responde 401 sin cerrar las demás sesiones. El uso de la ventana de gracia y la detección de robo dejan un aviso en los logs (JSON con `event` y `userId`, nunca el token). |
 | **Auth** | `POST /api/v1/auth/logout` | Borra el Refresh Token actual (un token cerrado nunca entra en la ventana de gracia). |
 | **Users** | `GET /api/v1/users/me` | Obtiene perfil, preferencias (`base_currency`, `timezone`, `theme`, `card_payment_mode`, `iibb_rate`) y módulos activos. |
 | **Users** | `PATCH /api/v1/users/me` | Actualiza nombre, `base_currency`, `timezone`, `theme`, `card_payment_mode`, `iibb_rate`. |

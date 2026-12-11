@@ -11,7 +11,8 @@ import {
   register,
   validRegistration,
 } from '../../../test/auth-helpers';
-import { signAccessToken, signRefreshToken, verifyAccessToken } from '../tokens';
+import { eq } from 'drizzle-orm';
+import { hashToken, signAccessToken, signRefreshToken, verifyAccessToken } from '../tokens';
 
 const app = createApp();
 
@@ -139,6 +140,66 @@ describe('POST /api/v1/auth/refresh', () => {
     const tokens = [a, b].map((res) => cookieValue(refreshCookieFrom(res)!));
     expect(tokens[0]).not.toBe(tokens[1]);
     for (const token of tokens) expect((await refresh(token)).status).toBe(200);
+  });
+
+  it('reusar dentro de la ventana deja un aviso con el usuario y sin el token', async () => {
+    const reg = await register(app);
+    const userId = authResponseSchema.parse(reg.body).data.user.id;
+    const original = cookieValue(refreshCookieFrom(reg)!);
+    const rotated = cookieValue(refreshCookieFrom(await refresh(original))!);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect((await refresh(original)).status).toBe(200);
+      const events = warn.mock.calls.map((call) => JSON.parse(String(call[0])) as unknown);
+      expect(events).toEqual([{ event: 'auth.refresh.grace_reuse', userId }]);
+      const logged = warn.mock.calls.flat().join(' ');
+      expect(logged).not.toContain(original);
+      expect(logged).not.toContain(rotated);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('un reuso fuera de la ventana deja un aviso de robo con el usuario y sin el token', async () => {
+    const reg = await register(app);
+    const userId = authResponseSchema.parse(reg.body).data.user.id;
+    const original = cookieValue(refreshCookieFrom(reg)!);
+    await refresh(original);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 31_000 });
+    try {
+      expect((await refresh(original)).status).toBe(401);
+      const events = warn.mock.calls.map((call) => JSON.parse(String(call[0])) as unknown);
+      expect(events).toEqual([{ event: 'auth.refresh.reuse_detected', userId }]);
+      expect(warn.mock.calls.flat().join(' ')).not.toContain(original);
+    } finally {
+      vi.useRealTimers();
+      warn.mockRestore();
+    }
+  });
+
+  it('un refresh normal no deja avisos', async () => {
+    const token = await registeredRefreshToken();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect((await refresh(token)).status).toBe(200);
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('un token rotado y vencido reusado dentro de la ventana → 401 sin cerrar las demás sesiones', async () => {
+    const original = await registeredRefreshToken();
+    const rotated = cookieValue(refreshCookieFrom(await refresh(original))!);
+    await getDb()
+      .update(refreshTokens)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(refreshTokens.tokenHash, hashToken(original)));
+    const res = await refresh(original);
+    expect(res.status).toBe(401);
+    expect(apiErrorSchema.parse(res.body).error.code).toBe('UNAUTHORIZED');
+    expect((await refresh(rotated)).status).toBe(200);
   });
 
   it('sin cookie → 401', async () => {
