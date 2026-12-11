@@ -39,6 +39,7 @@ Review `review-1b3c0e70cf985771` (commits `b8145c6` + `3e2070a`):
    - Qué pasa: si falla el envío, el usuario pierde el link que todavía servía.
    - Dónde: servicio de verificación en `server/src/modules/auth/`.
    - Propuesta: emitir el token nuevo recién cuando el envío salió bien, o no borrar el anterior hasta entonces.
+   - Además (review `review-12733bb27cbb979c`): un envío fallido igual gasta uno de los 5 reenvíos por hora y reinicia la espera de 60 s. Con Resend caído, cinco intentos dejan al usuario una hora sin poder reenviar. Conviene contar el reenvío recién cuando el mail salió.
 2. **El registro espera a Resend hasta el timeout de 10 s.**
    - Qué pasa: un Resend lento hace lento el registro.
    - Dónde: `register` en el servicio de auth y el mailer.
