@@ -13,11 +13,13 @@
     "test": "pnpm -r test",
     "db:up": "docker compose up -d --wait",
     "e2e": "playwright test -c e2e",
-    "gate": "pnpm typecheck && pnpm lint && pnpm test && pnpm e2e"
+    "gate": "pnpm typecheck && pnpm lint && pnpm test && pnpm e2e",
+    "build:vercel": "pnpm --filter client build && node scripts/build-vercel.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
     "@types/node": "^24.19.4",
+    "esbuild": "^0.28.2",
     "eslint": "^10.16.0",
     "prettier": "^3.0.0",
     "typescript": "~6.0.3",

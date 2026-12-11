@@ -12,6 +12,7 @@ export default tseslint.config(
       'server/src/db/migrations/**',
       '.superpowers/**',
       '.claude/**',
+      '.vercel/**',
     ],
   },
   ...tseslint.configs.recommended,
