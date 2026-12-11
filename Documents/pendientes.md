@@ -4,7 +4,33 @@
 >
 > Prioridad: **Alta** = antes de publicar lo último o riesgo de seguridad · **Media** = conviene antes de sumar módulos · **Baja** = cuando haya tiempo · **Futuro** = ideas y preparación, sin fecha.
 >
-> Última actualización: Sesión 4 (2026-12-11).
+> Última actualización: Sesión 4 cierre (2026-12-11).
+
+## Cómo retomar la próxima sesión
+
+1. Leé `CLAUDE.md`, este archivo y la última sesión de [`decisiones.md`](./decisiones.md).
+2. `git pull` en `develop` (todas las ramas quedaron iguales en el último commit, `f798652`).
+3. `pnpm install`, `pnpm db:up` y `pnpm --filter server db:migrate` (la base local `hub_dev` necesita la migración `0005`).
+4. Parar `pnpm dev` antes de correr `pnpm e2e`.
+5. Neon y Vercel: las CLIs por `npx` (`neonctl`, `vercel`) ya tienen la sesión iniciada en esta máquina.
+6. Para publicar, en este orden: (1) migraciones nuevas a Neon con la URL **directa**; (2) variables nuevas en Vercel; (3) `develop` → `production` por fast-forward y push; (4) igualar `main`.
+
+## Próximos pasos recomendados
+
+1. **Confirmar las tareas de servicios y limpiar Neon:** rotar secretos, orígenes de Google y Cloudinary (primer ítem de Alta); borrar la rama `backup-pre-0005` cuando producción esté confirmada como estable. _Motivo:_ riesgo de seguridad y cabos sueltos.
+2. **Arreglar el manejo de fallas del reenvío:** hoy un envío fallido borra el token anterior y gasta el tope por hora (Media, hallazgo 1). _Motivo:_ cambio chico que mejora la resiliencia con Resend caído.
+3. **Decidir el botón "Ya verifiqué".** _Motivo:_ es una decisión tuya y destraba el trabajo en `CheckEmailPage`.
+4. **Recuperación de contraseña** con el mismo mailer. _Motivo:_ es la próxima funcionalidad; reutilizar el patrón de la tabla de tokens y escribir `spec.md` primero.
+5. **Después, las deudas de prioridad Media y Baja.** _Motivo:_ conviene bajarlas antes de sumar módulos.
+
+## Recomendaciones
+
+- Mantener el orden `spec.md` primero y después TDD.
+- Publicar solo con el checklist de arriba.
+- Después de cada deploy, quien tenga la app abierta ve "Hay una versión nueva": avisarle que toque **Recargar**.
+- Considerar automatizar las migraciones antes del deploy (ver "Migraciones en producción" en Baja).
+- Mantener las reviews nativas para los cambios de auth y de datos.
+- Considerar un workflow de CI que corra `pnpm gate` en cada push: hoy no existe `.github/workflows`. Es una recomendación, no está decidido.
 
 ## Alta
 
@@ -16,6 +42,12 @@
   - **Rotar secretos** que aparecieron en la conversación (opcional pero recomendado): contraseña del rol `hub_owner` en Neon (actualizar `DATABASE_URL` en Vercel) y `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` (cierra todas las sesiones abiertas).
   - **Google Cloud:** sacar de los orígenes autorizados el dominio viejo `utilities-modular-hub.vercel.app`; dejar `http://localhost:5173` para desarrollo.
   - **Cloudinary:** borrar desde Media Library la foto de la cuenta de prueba usada antes de vaciar la base.
+
+### Borrar la rama de respaldo `backup-pre-0005` en Neon
+
+- **Qué pasa:** quedó la rama creada antes de aplicar la migración `0005` a producción.
+- **Dónde:** Neon.
+- **Propuesta:** borrarla cuando se confirme que producción es estable (por ejemplo `npx neonctl branches delete backup-pre-0005`).
 
 ### Decidir si hace falta un botón "Ya verifiqué"
 
@@ -92,6 +124,8 @@ Avisos del verificador (`gentle-ai-verify`), también sin resolver:
   - Paleta propia para categorías y hábitos (gate 74): hoy son los colores por defecto de Tailwind; cambiarlos exige tocar tests validados que los nombran, así que necesita tu OK.
   - _Skeletons_ de carga con la forma de lo que viene, en lugar de "Cargando…".
   - Revisión final de hallmark en contexto limpio (no se corrió, para ahorrar consumo) y modo _render_ de sloplint (necesita `puppeteer-core`).
+- **El hook del aviso de versión nueva no tiene test en navegador real:** `client/src/app/pwa/useServiceWorkerUpdate.ts`. _Propuesta:_ verificarlo a mano en el próximo deploy o agregar un test de Playwright contra el build de producción.
+- **La cuenta regresiva arranca en 60 s en cada carga de la pantalla:** `CheckEmailPage`, aunque el servidor ya haya contado parte de la espera. _Propuesta:_ que el server devuelva los segundos que faltan (por ejemplo en la sesión o en un GET).
 - **Probar la PWA en Android** (en iPhone ya se probó en la Sesión 3).
 - **Revisión independiente de M1 a M10:** no se hizo en la Sesión 1; sigue sin hacerse, sobre todo en auth y dinero (parte de auth ya pasó por reviews nativas).
 - **Migraciones en producción:** hoy se aplican a mano a Neon antes de publicar. _Propuesta:_ automatizarlas como paso previo al deploy.
