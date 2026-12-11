@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { registerInputSchema } from '../index';
+import { registerInputSchema, verifyEmailInputSchema, verifyEmailResponseSchema } from '../index';
 
 const base = { name: 'Ana', email: 'Ana@Mail.com ', password: 'secreta123' };
 
@@ -42,5 +42,24 @@ describe('registerInputSchema', () => {
 
   it('descarta propiedades desconocidas', () => {
     expect(registerInputSchema.parse({ ...base, role: 'admin' })).not.toHaveProperty('role');
+  });
+});
+
+describe('verificación de email', () => {
+  it('verifyEmailInputSchema exige un token no vacío de hasta 128 caracteres', () => {
+    expect(verifyEmailInputSchema.safeParse({ token: 'abc' }).success).toBe(true);
+    expect(verifyEmailInputSchema.safeParse({ token: '' }).success).toBe(false);
+    expect(verifyEmailInputSchema.safeParse({}).success).toBe(false);
+    expect(verifyEmailInputSchema.safeParse({ token: 'a'.repeat(128) }).success).toBe(true);
+    expect(verifyEmailInputSchema.safeParse({ token: 'a'.repeat(129) }).success).toBe(false);
+  });
+
+  it('verifyEmailResponseSchema acepta solo emailVerified true', () => {
+    expect(verifyEmailResponseSchema.parse({ data: { emailVerified: true } })).toEqual({
+      data: { emailVerified: true },
+    });
+    expect(verifyEmailResponseSchema.safeParse({ data: { emailVerified: false } }).success).toBe(
+      false,
+    );
   });
 });

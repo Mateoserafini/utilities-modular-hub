@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { moduleKeySchema, moduleToggleSchema, updateMeInputSchema } from '@hub/shared';
 import { AppError } from '../../core/errors/app-error';
 import { requireAuth } from '../../core/middleware/auth-jwt';
+import { requireVerified } from '../../core/middleware/require-verified';
 import { validateBody, validateParams } from '../../core/middleware/validate';
 import type { AvatarUploader } from './avatar-uploader';
 import * as controller from './users.controller';
@@ -29,7 +30,7 @@ const avatarFile: RequestHandler = (req, res, next) => {
 
 export function createUsersRouter(options: { avatarUploader?: AvatarUploader } = {}): Router {
   const router = Router();
-  router.use(requireAuth);
+  router.use(requireAuth, requireVerified);
   router.get('/me', controller.getMe);
   router.patch('/me', validateBody(updateMeInputSchema), controller.updateMe);
   router.post('/me/avatar', avatarFile, controller.uploadAvatar(options.avatarUploader));

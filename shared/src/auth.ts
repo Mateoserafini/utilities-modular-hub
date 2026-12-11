@@ -66,3 +66,13 @@ export const googleAuthInputSchema = z.object({
   timezone: timeZoneSchema.optional(),
 });
 export type GoogleAuthInput = z.infer<typeof googleAuthInputSchema>;
+
+export const verifyEmailInputSchema = z.object({
+  token: z.string().min(1, 'Falta el token de verificación.').max(128),
+});
+export type VerifyEmailInput = z.infer<typeof verifyEmailInputSchema>;
+
+export const verifyEmailResponseSchema = z.object({
+  data: z.object({ emailVerified: z.literal(true) }),
+});
+export type VerifyEmailResponse = z.infer<typeof verifyEmailResponseSchema>;

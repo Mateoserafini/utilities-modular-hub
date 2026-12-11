@@ -13,6 +13,7 @@
 - **Base de datos:** PostgreSQL en **Neon**, conectado mediante **Neon Serverless / Pooler** y administrado con **Drizzle ORM** + migraciones SQL versionadas (`drizzle-kit`) + script `seed.ts` reproducible.
 - **Validación:** **Zod** en todos los bordes (`body`, `query`, `params`, variables de entorno y respuestas de APIs externas).
 - **Media:** **Cloudinary** para fotos de perfil (y futuras imágenes).
+- **Email:** **Resend** (API HTTP vía `fetch`, sin SDK) para el mail de verificación de cuentas con contraseña.
 - **Testing:** **Vitest** (+ Supertest) para tests unitarios e integración modulares, y **Playwright** para tests End-to-End en navegador real (Desktop y Mobile).
 
 ### 1.2. Estructura Modular de Carpetas
@@ -20,7 +21,7 @@
 ```text
 server/
   src/
-    config/                 # env (validado con Zod), db (Neon), cloudinary
+    config/                 # env (validado con Zod; opcionales: GOOGLE_CLIENT_ID, CLOUDINARY_URL, RESEND_API_KEY, MAIL_FROM, APP_URL), db (Neon), cloudinary
     core/                   # base técnica del server (no confundir con el paquete shared/)
       errors/               # AppError, NotFoundError, UnauthorizedError, ConflictError
       middleware/           # authJwt, validateZod, errorHandler
@@ -77,7 +78,7 @@ Reglas transversales del esquema:
 | `theme` | `VARCHAR(16)` | `NOT NULL DEFAULT 'light'` (`light` \| `dark`) |
 | `card_payment_mode` | `VARCHAR(16)` | `NOT NULL DEFAULT 'pesos'` (`pesos` \| `dollars`): cómo paga el resumen de la tarjeta; define si aplica la percepción de Ganancias. Editable por movimiento. |
 | `iibb_rate` | `NUMERIC(5, 2)` | `NOT NULL DEFAULT 2.00` (% de Ingresos Brutos de su provincia, 0–10) |
-| `email_verified` | `BOOLEAN` | `NOT NULL DEFAULT false` *(preparado para Resend post-v1)* |
+| `email_verified` | `BOOLEAN` | `NOT NULL DEFAULT false`. `true` al verificar el link enviado con Resend (CU-12) o al entrar con Google. La migración `0005` marcó como verificadas todas las cuentas existentes. Sin verificar, los endpoints privados responden 403. |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
 
@@ -90,6 +91,17 @@ Reglas transversales del esquema:
 | `expires_at` | `TIMESTAMPTZ` | `NOT NULL` |
 | `revoked_at` | `TIMESTAMPTZ` | Nullable |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
+
+#### `email_verification_tokens`
+| Columna | Tipo | Restricciones / Notas |
+| :--- | :--- | :--- |
+| `id` | `UUID` | PK |
+| `user_id` | `UUID` | FK → `users.id` (`ON DELETE CASCADE`), indexado |
+| `token_hash` | `TEXT` | `UNIQUE NOT NULL` (SHA-256 del token; el token son 32 bytes aleatorios en base64url y nunca se guarda) |
+| `expires_at` | `TIMESTAMPTZ` | `NOT NULL` (1 hora después de emitido) |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
+
+Un usuario tiene a lo sumo un token vigente: emitir uno nuevo borra los anteriores y usarlo lo borra (un solo uso).
 
 #### `user_modules`
 | Columna | Tipo | Restricciones / Notas |
@@ -206,11 +218,12 @@ Reglas transversales del esquema:
   }
   ```
 - Autenticación: Header `Authorization: Bearer <access_token>`. Todos los endpoints privados extraen `userId` únicamente del JWT verificado (nunca del body/query).
+- **Email sin verificar:** los routers privados (`/users`, `/expenses`, `/habits`, `/exchange-rates`) consultan `users.email_verified` en cada request (middleware `requireVerified`, después de `requireAuth`; no es un claim del JWT, así nunca queda desactualizado). Si es `false` responden `403` con `{ "error": { "code": "EMAIL_NOT_VERIFIED", "message": "Verificá tu email para continuar." } }`. Las rutas `/auth/*` no se ven afectadas: el usuario sin verificar inicia sesión y refresca normalmente.
 - **Hardening y seguridad HTTP (obligatorio en `server/`):**
   - **Contraseñas:** hasheadas con **`bcryptjs`** (implementación JS pura, sin binarios nativos, apta para Vercel Serverless) con cost >= 12; `password_hash` nunca se serializa en respuestas ni logs.
   - **CORS estricto:** allowlist explícita mediante `CORS_ALLOWED_ORIGINS` (en desarrollo solo el origen/puerto específico del cliente, ej. `http://localhost:5173`; en producción solo el dominio exacto de producción, `https://modular-hub.matuserafini.com`). Se rechazan orígenes fuera de la lista.
   - **Validación estricta de payloads:** todos los `body`, `query` y `params` pasan por esquemas **Zod** que descartan propiedades desconocidas, junto con límite de tamaño en `express.json({ limit: '100kb' })`.
-  - **Protección adicional:** `helmet` para headers de seguridad HTTP y rate limiting en rutas de autenticación (`/auth/login`, `/auth/register`, `/auth/refresh`).
+  - **Protección adicional:** `helmet` para headers de seguridad HTTP y rate limiting en rutas de autenticación (`/auth/login`, `/auth/register`, `/auth/google`, `/auth/refresh`, `/auth/verify-email`, `/auth/resend-verification`).
 
 ### Endpoints
 
@@ -221,6 +234,8 @@ Reglas transversales del esquema:
 | **Auth** | `POST /api/v1/auth/google` | Verifica `idToken` de Google OAuth, crea usuario (con seeding si es nuevo) o inicia sesión. |
 | **Auth** | `POST /api/v1/auth/refresh` | Rota Refresh Token y emite nuevo Access Token. Un token rotado hace menos de 30 s se acepta otra vez y emite otra sesión (respuesta abortada por navegación, dos pestañas); reusarlo después se trata como robo y borra todos los refresh tokens del usuario. Si la fila desaparece mientras se rota (un logout simultáneo la borró), responde 401 sin cerrar las demás sesiones. El uso de la ventana de gracia y la detección de robo dejan un aviso en los logs (JSON con `event` y `userId`, nunca el token). |
 | **Auth** | `POST /api/v1/auth/logout` | Borra el Refresh Token actual (un token cerrado nunca entra en la ventana de gracia). |
+| **Auth** | `POST /api/v1/auth/verify-email` | Público (sin access token), con rate limit. Body `{ token }`. Token válido → marca `email_verified = true`, borra el token y responde `200 { data: { emailVerified: true } }`. Desconocido, usado o vencido → `400 INVALID_TOKEN` ("El link de verificación no es válido o venció. Pedí uno nuevo.") sin cambiar nada. |
+| **Auth** | `POST /api/v1/auth/resend-verification` | Requiere access token, con rate limit. Sin verificar → emite un token nuevo (invalida el anterior), envía el mail y responde `204`. Ya verificado → `204` sin enviar. Sin mailer configurado (sin `RESEND_API_KEY` fuera de desarrollo) → `503 SERVICE_UNAVAILABLE` ("El envío de emails no está configurado."). |
 | **Users** | `GET /api/v1/users/me` | Obtiene perfil, preferencias (`base_currency`, `timezone`, `theme`, `card_payment_mode`, `iibb_rate`) y módulos activos. |
 | **Users** | `PATCH /api/v1/users/me` | Actualiza nombre, `base_currency`, `timezone`, `theme`, `card_payment_mode`, `iibb_rate`. |
 | **Users** | `POST /api/v1/users/me/avatar` | Sube foto de perfil a Cloudinary y guarda `avatar_url`. Sin `CLOUDINARY_URL`, o con un valor inválido (se ignora con un aviso que no muestra el valor), responde 503; el resto de la API funciona igual. |
@@ -268,20 +283,23 @@ Reglas transversales del esquema:
      - Crea el registro en `users` (`email_verified = false`, `base_currency = 'ARS'`).
      - Inserta `user_modules` (`expenses = true`, `habits = true`).
      - Siembra las categorías iniciales atómicas en `expense_categories` (gastos e ingresos) asignadas a ese `user_id`.
-  4. Genera Access Token + Refresh Token (guardando `token_hash` en `refresh_tokens`) y retorna los datos del usuario.
+  4. Genera Access Token + Refresh Token (guardando `token_hash` en `refresh_tokens`) y retorna los datos del usuario (`emailVerified: false`).
+  5. Después de confirmar la transacción, emite un token de verificación (vence en 1 hora) y envía con Resend, dentro de la misma request, el mail con el link `${APP_URL}/verify-email?token=<token>` (CU-12).
 - **Flujos alternativos / Excepciones:**
   - *Email ya registrado:* retorna `409 Conflict` con mensaje claro.
   - *Contraseña débil o email inválido:* retorna `400 Validation Error`.
-- **Postcondiciones:** Usuario autenticado, con sus propias categorías editables listas para usar.
+  - *Falla el envío del mail:* el registro igual responde `201`; el error se loguea sin el token y el usuario puede pedir otro mail (CU-12).
+  - *Sin `RESEND_API_KEY`:* en desarrollo el link se loguea con `console.info` para probar localmente; en producción se loguea un aviso sin el link.
+- **Postcondiciones:** Usuario autenticado pero con el email sin verificar: solo ve la pantalla "Revisá tu correo" y los endpoints privados responden `403 EMAIL_NOT_VERIFIED` hasta que verifique (CU-12). Sus categorías editables quedan listas para cuando lo haga.
 
 #### CU-02 — Inicio de Sesión (Email/Contraseña y Google OAuth)
 - **Actor:** Usuario registrado o nuevo usuario vía Google.
 - **Precondiciones:** Credenciales válidas o token de Google válido.
-- **Flujo principal (Email):** Valida email/password contra `password_hash`, emite par JWT y redirige al Hub.
+- **Flujo principal (Email):** Valida email/password contra `password_hash`, emite par JWT y redirige al Hub. Si el email todavía no está verificado, el login igual emite la sesión (`emailVerified: false`), pero el cliente muestra solo la pantalla "Revisá tu correo" (con reenviar y cerrar sesión) y los endpoints privados responden `403 EMAIL_NOT_VERIFIED` (CU-12).
 - **Flujo principal (Google OAuth):**
   1. El cliente completa el flujo OAuth con Google y envía el `idToken` a `POST /api/v1/auth/google`.
   2. El backend verifica la firma y audiencia del token con Google.
-  3. Si existe un usuario con ese `google_id` o `email`, lo vincula e inicia sesión; si no existe, crea el usuario y ejecuta el mismo **seeding atómico** de CU-01.
+  3. Si existe un usuario con ese `google_id` o `email`, lo vincula e inicia sesión; si no existe, crea el usuario y ejecuta el mismo **seeding atómico** de CU-01. Las cuentas de Google quedan con `email_verified = true` (Google ya verificó el email) y no reciben mail de verificación. Si la cuenta que se vincula por email tenía contraseña y **no** estaba verificada, se borra esa contraseña y se cierran sus sesiones: pudo crearla otra persona con ese email, y Google prueba quién es el dueño.
 - **Excepciones:** Credenciales inválidas → `401 Unauthorized` (mensaje genérico sin revelar si existe el email).
 
 #### CU-03 — Configurar Perfil y Preferencias
@@ -379,6 +397,24 @@ Reglas transversales del esquema:
      - **Mejor racha (`bestStreak`):** máxima secuencia histórica del hábito.
   4. La UI actualiza el estado y la racha al instante.
 
+#### CU-12 — Verificar Email
+- **Actor:** Usuario registrado con email y contraseña (con o sin sesión abierta).
+- **Precondiciones:** Cuenta con `email_verified = false` y un mail de verificación recibido (CU-01) o pedido de nuevo.
+- **Flujo principal:**
+  1. El usuario abre el link `${APP_URL}/verify-email?token=<token>` del mail (remitente `Modular Hub <no-reply@matuserafini.com>`, en castellano, aclara que vence en 1 hora).
+  2. El cliente envía `POST /api/v1/auth/verify-email` con `{ token }`.
+  3. El backend busca el SHA-256 del token en `email_verification_tokens`; si existe y no venció, marca `users.email_verified = true` y borra el token (un solo uso).
+  4. Responde `200 { data: { emailVerified: true } }`; el cliente muestra el éxito y, si hay sesión abierta, actualiza el usuario y habilita el Hub.
+- **Flujo alternativo (reenviar):**
+  1. Desde la pantalla "Revisá tu correo" (que muestra su email, "Reenviar email" y "Cerrar sesión"), el usuario pide otro mail.
+  2. El cliente envía `POST /api/v1/auth/resend-verification` con su access token.
+  3. El backend borra los tokens anteriores del usuario, emite uno nuevo, envía el mail y responde `204`. Si la cuenta ya está verificada responde `204` sin enviar nada.
+- **Excepciones:**
+  - *Link inválido, ya usado o vencido:* `400 INVALID_TOKEN` ("El link de verificación no es válido o venció. Pedí uno nuevo."), sin cambiar nada; el cliente muestra ese mensaje.
+  - *Demasiados pedidos de verificación o reenvío:* `429 RATE_LIMITED`.
+  - *Envío de emails no configurado:* el reenvío responde `503 SERVICE_UNAVAILABLE`.
+- **Postcondiciones:** `users.email_verified = true`, sin tokens de verificación pendientes para el usuario y acceso completo a los endpoints privados.
+
 ---
 
 ## 5. Lineamientos UX / UI Aprobados para v1
@@ -394,7 +430,7 @@ Reglas transversales del esquema:
 
 ### 6.1. Tests Modulares (Unitarios e Integración)
 Cada módulo de dominio mantiene sus propios tests aislados (`__tests__/`):
-- **`auth`:** hash de contraseñas, generación/verificación/rotación de JWT, registro con seeding atómico de categorías, rechazo de emails duplicados, aislamiento ante credenciales inválidas.
+- **`auth`:** hash de contraseñas, generación/verificación/rotación de JWT, registro con seeding atómico de categorías, rechazo de emails duplicados, aislamiento ante credenciales inválidas. Verificación de email: el registro envía un mail con el link (mailer falso inyectado) y sigue respondiendo `201` si el envío falla; un usuario sin verificar recibe `403 EMAIL_NOT_VERIFIED` en los endpoints privados pero refresca su sesión; token válido verifica, token inválido/usado/vencido → `400 INVALID_TOKEN` sin cambios; reenviar invalida el token anterior, no envía si ya está verificado y responde `503` sin mailer; el mailer de Resend se prueba con `fetch` simulado. Los helpers de los demás módulos registran usuarios ya verificados; por ese cambio de requerimiento, los tests de `users` que leen `GET /users/me` esperan `emailVerified: true` (un usuario sin verificar recibe 403 ahí), y `emailVerified: false` se sigue comprobando en la respuesta del registro y en login/refresh de un usuario sin verificar.
 - **`users`:** actualización de moneda base/`timezone`, activación/desactivación de módulos.
 - **`expenses`:**
   - CRUD de categorías (incluyendo **edición de categorías prearmadas con cambio de nombre, ícono y color** y bloqueo IDOR entre usuarios).
@@ -406,7 +442,7 @@ Cada módulo de dominio mantiene sus propios tests aislados (`__tests__/`):
 
 ### 6.2. Tests End-to-End en Navegador Real (Playwright)
 Suite E2E ejecutable en Chromium real (`Desktop 1440×900` y `Mobile 390×844`) cubriendo los flujos críticos:
-1. **Registro / Login y Seeding:** crear cuenta nueva y verificar que aparecen las categorías prearmadas y el Hub.
+1. **Registro / Login y Seeding:** crear cuenta nueva, ver la pantalla "Revisá tu correo", verificar el email (hook de E2E `POST /api/v1/__e2e/verify-email`, montado solo con `E2E_HOOKS=1` y fuera de producción) y comprobar que aparecen las categorías prearmadas y el Hub.
 2. **Gestión de Categorías:** crear una categoría personalizada con ícono y color, **editar una categoría prearmada** cambiándole nombre, ícono y color, y verificar persistencia tras recargar la página.
 3. **Flujo Gasto Multimoneda + Balance:** cargar un ingreso en ARS y un gasto en USD, verificar visualización del equivalente aproximado en ARS, guardar y validar actualización del balance y reporte mensual.
 4. **Flujo Habit Tracker:** crear hábito, marcar check-in del día, verificar incremento de racha y persistencia tras recargar.

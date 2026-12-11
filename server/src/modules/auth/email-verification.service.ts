@@ -1,0 +1,97 @@
+import { randomBytes } from 'node:crypto';
+import { getDb } from '../../config/db';
+import {
+  AppError,
+  ServiceUnavailableError,
+  UnauthorizedError,
+  UpstreamError,
+} from '../../core/errors/app-error';
+import * as repo from './auth.repository';
+import { MailerError, type Mailer, verificationEmail } from './mailer';
+import { hashToken } from './tokens';
+
+export const VERIFICATION_TOKEN_TTL_MS = 60 * 60 * 1000;
+
+export interface VerificationMailOptions {
+  /** Sin mailer (sin RESEND_API_KEY fuera de desarrollo) no se emiten tokens. */
+  mailer?: Mailer;
+  /** Origen del client, sin barra final. */
+  appUrl: string;
+  /** En producción, registrarse sin mailer deja un aviso en los logs. */
+  warnWithoutMailer?: boolean;
+}
+
+const INVALID_TOKEN = 'El link de verificación no es válido o venció. Pedí uno nuevo.';
+const MAILER_MISSING = 'El envío de emails no está configurado.';
+
+/** Emite un token nuevo (invalida los anteriores) y manda el mail con el link. */
+async function issueAndSend(
+  mailer: Mailer,
+  appUrl: string,
+  user: { id: string; email: string; name: string },
+): Promise<void> {
+  const token = randomBytes(32).toString('base64url');
+  await getDb().transaction((tx) =>
+    repo.replaceVerificationToken(tx, {
+      userId: user.id,
+      tokenHash: hashToken(token),
+      expiresAt: new Date(Date.now() + VERIFICATION_TOKEN_TTL_MS),
+    }),
+  );
+  const link = `${appUrl}/verify-email?token=${token}`;
+  await mailer(verificationEmail(user, link));
+}
+
+/**
+ * Mail de verificación al registrarse, dentro de la request y después de confirmar el usuario.
+ * Nunca falla: si el envío falla, el registro sigue y el usuario puede pedir otro mail.
+ * El log no incluye el token ni el contenido del mail.
+ */
+export async function sendVerificationAfterRegister(
+  user: { id: string; email: string; name: string },
+  options: VerificationMailOptions,
+): Promise<void> {
+  if (!options.mailer) {
+    if (options.warnWithoutMailer) {
+      console.warn(JSON.stringify({ event: 'auth.verification.mailer_missing', userId: user.id }));
+    }
+    return;
+  }
+  try {
+    await issueAndSend(options.mailer, options.appUrl, user);
+  } catch (err) {
+    const reason = err instanceof MailerError ? err.message : (err as Error)?.name;
+    console.error(
+      JSON.stringify({ event: 'auth.verification.send_failed', userId: user.id, reason }),
+    );
+  }
+}
+
+export async function resendVerification(
+  userId: string,
+  options: VerificationMailOptions,
+): Promise<void> {
+  if (!options.mailer) throw new ServiceUnavailableError(MAILER_MISSING);
+  const user = await repo.findUserById(getDb(), userId);
+  if (!user) throw new UnauthorizedError();
+  if (user.emailVerified) return;
+  try {
+    await issueAndSend(options.mailer, options.appUrl, user);
+  } catch (err) {
+    if (!(err instanceof MailerError)) throw err;
+    console.error(
+      JSON.stringify({ event: 'auth.verification.send_failed', userId, reason: err.message }),
+    );
+    throw new UpstreamError('No se pudo enviar el email. Probá de nuevo.');
+  }
+}
+
+export async function verifyEmail(token: string): Promise<void> {
+  const verified = await getDb().transaction(async (tx) => {
+    const userId = await repo.consumeVerificationToken(tx, hashToken(token), new Date());
+    if (!userId) return false;
+    await repo.markEmailVerified(tx, userId);
+    return true;
+  });
+  if (!verified) throw new AppError(400, 'INVALID_TOKEN', INVALID_TOKEN);
+}

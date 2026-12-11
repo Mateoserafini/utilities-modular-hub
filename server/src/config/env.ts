@@ -25,7 +25,14 @@ const envSchema = z.object({
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
   GOOGLE_CLIENT_ID: optional(z.string().min(1)),
   CLOUDINARY_URL: optional(z.string()),
+  RESEND_API_KEY: optional(z.string().min(1)),
+  MAIL_FROM: optional(z.string().min(1)),
+  APP_URL: optional(z.url()),
+  /** Solo E2E: con `1` (y fuera de producción) se montan las rutas `/__e2e`. */
+  E2E_HOOKS: optional(z.string()),
 });
+
+export const DEFAULT_MAIL_FROM = 'Modular Hub <no-reply@matuserafini.com>';
 
 const CLOUDINARY_URL_FORMAT = /^cloudinary:\/\/.+:.+@.+$/;
 
@@ -40,7 +47,11 @@ function isValidCloudinaryUrl(value: string): boolean {
   }
 }
 
-export type Env = z.infer<typeof envSchema>;
+export type Env = Omit<z.infer<typeof envSchema>, 'MAIL_FROM' | 'APP_URL'> & {
+  MAIL_FROM: string;
+  /** Origen del client para armar links en los mails, sin barra final. */
+  APP_URL: string;
+};
 
 export function parseEnv(source: Record<string, string | undefined>): Env {
   const result = envSchema.safeParse(source);
@@ -48,7 +59,11 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
     const fields = result.error.issues.map((issue) => issue.path.join('.')).join(', ');
     throw new Error(`Invalid environment variables: ${fields}`);
   }
-  const env = result.data;
+  const env: Env = {
+    ...result.data,
+    MAIL_FROM: result.data.MAIL_FROM ?? DEFAULT_MAIL_FROM,
+    APP_URL: (result.data.APP_URL ?? result.data.CORS_ALLOWED_ORIGINS[0]!).replace(/\/+$/, ''),
+  };
   // Una integración opcional mal cargada no tira abajo la API: queda sin configurar.
   // El valor nunca se loguea porque contiene el api secret.
   if (env.CLOUDINARY_URL && !isValidCloudinaryUrl(env.CLOUDINARY_URL)) {

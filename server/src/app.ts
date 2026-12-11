@@ -7,6 +7,8 @@ import { pingDb as realPingDb } from './config/db';
 import { createHealthRouter } from './modules/health/health.routes';
 import { createAuthRouter } from './modules/auth/auth.routes';
 import { createGoogleVerifier, type GoogleVerifier } from './modules/auth/google-verifier';
+import { createE2eHooksRouter } from './modules/auth/e2e-hooks.routes';
+import { createConsoleMailer, createResendMailer, type Mailer } from './modules/auth/mailer';
 import { createCloudinaryUploader, type AvatarUploader } from './modules/users/avatar-uploader';
 import { createUsersRouter } from './modules/users/users.routes';
 import { createExpensesRouter } from './modules/expenses/expenses.routes';
@@ -25,6 +27,7 @@ export interface AppDeps {
   /** Reloj inyectable para calcular "hoy" en tests. */
   now?: () => Date;
   rateFetcher?: RateFetcher;
+  mailer?: Mailer;
 }
 
 export function createApp(deps: AppDeps = {}): Express {
@@ -40,6 +43,15 @@ export function createApp(deps: AppDeps = {}): Express {
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
 
+  // Sin RESEND_API_KEY: en desarrollo el mail se muestra en consola; si no, no hay mailer.
+  const mailer =
+    deps.mailer ??
+    (env.RESEND_API_KEY
+      ? createResendMailer({ apiKey: env.RESEND_API_KEY, from: env.MAIL_FROM })
+      : env.NODE_ENV === 'development'
+        ? createConsoleMailer()
+        : undefined);
+
   const api = Router();
   api.use(createHealthRouter(deps.pingDb ?? (() => realPingDb())));
   api.use(
@@ -51,6 +63,11 @@ export function createApp(deps: AppDeps = {}): Express {
         (env.GOOGLE_CLIENT_ID
           ? createGoogleVerifier({ clientId: env.GOOGLE_CLIENT_ID })
           : undefined),
+      mail: {
+        mailer,
+        appUrl: env.APP_URL,
+        warnWithoutMailer: env.NODE_ENV === 'production',
+      },
     }),
   );
   api.use(
@@ -66,6 +83,9 @@ export function createApp(deps: AppDeps = {}): Express {
   api.use('/expenses', createExpensesRouter({ now, rateFetcher }));
   api.use('/exchange-rates', createExchangeRatesRouter({ now, fetcher: rateFetcher }));
   api.use('/habits', createHabitsRouter({ now }));
+  if (env.E2E_HOOKS === '1' && env.NODE_ENV !== 'production') {
+    api.use('/__e2e', createE2eHooksRouter());
+  }
   if (env.NODE_ENV === 'test') {
     api.post('/__echo', (req, res) => {
       res.json({ data: req.body });

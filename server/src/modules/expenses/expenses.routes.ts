@@ -7,6 +7,7 @@ import {
   updateTransactionInputSchema,
 } from '@hub/shared';
 import { requireAuth } from '../../core/middleware/auth-jwt';
+import { requireVerified } from '../../core/middleware/require-verified';
 import { validateBody, validateParams } from '../../core/middleware/validate';
 import { monthlyReportQuerySchema } from '@hub/shared';
 import { getUserId } from '../../core/middleware/auth-jwt';
@@ -21,7 +22,7 @@ const idParams = validateParams(z.object({ id: z.uuid({ message: 'Id inválido.'
 export function createExpensesRouter(options: { now: Clock; rateFetcher: RateFetcher }): Router {
   const router = Router();
   const transactions = createTransactionsController(options.now, options.rateFetcher);
-  router.use(requireAuth);
+  router.use(requireAuth, requireVerified);
 
   router.get('/categories', categories.list);
   router.post('/categories', validateBody(createCategoryInputSchema), categories.create);

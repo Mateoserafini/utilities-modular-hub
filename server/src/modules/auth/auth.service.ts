@@ -157,8 +157,17 @@ export async function googleSignIn(
   if (byEmail) {
     // El email ya está atado a otra cuenta de Google: no se re-vincula en silencio.
     if (byEmail.googleId) throw new UnauthorizedError(GOOGLE_REJECTED);
-    const linked = await repo.linkGoogleId(db, byEmail.id, identity.googleId);
-    return { session: await issueSession(db, linked), created: false };
+    // Una cuenta con contraseña que nunca verificó el email pudo crearla otra persona con este
+    // email: Google prueba quién es el dueño, así que esa contraseña y sus sesiones se anulan.
+    const session = await db.transaction(async (tx) => {
+      const unverified = !byEmail.emailVerified;
+      if (unverified) await repo.deleteAllRefreshTokens(tx, byEmail.id);
+      const linked = await repo.linkGoogleId(tx, byEmail.id, identity.googleId, {
+        clearPassword: unverified,
+      });
+      return issueSession(tx, linked);
+    });
+    return { session, created: false };
   }
 
   try {

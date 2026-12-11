@@ -11,6 +11,13 @@ import {
   type Session,
 } from './auth.service';
 import type { GoogleIdentity, GoogleVerifier } from './google-verifier';
+import { getUserId } from '../../core/middleware/auth-jwt';
+import {
+  resendVerification,
+  sendVerificationAfterRegister,
+  verifyEmail,
+  type VerificationMailOptions,
+} from './email-verification.service';
 
 function sendSession(res: Response, status: number, session: Session): void {
   setRefreshCookie(res, session.refreshToken.token, session.refreshToken.expiresAt);
@@ -23,8 +30,24 @@ function refreshCookie(req: Request): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
 
-export async function register(req: Request, res: Response): Promise<void> {
-  sendSession(res, 201, await registerUser(req.body));
+export function register(mail: VerificationMailOptions) {
+  return async (req: Request, res: Response): Promise<void> => {
+    const session = await registerUser(req.body);
+    await sendVerificationAfterRegister(session.user, mail);
+    sendSession(res, 201, session);
+  };
+}
+
+export async function verify(req: Request, res: Response): Promise<void> {
+  await verifyEmail(req.body.token);
+  res.json({ data: { emailVerified: true } });
+}
+
+export function resend(mail: VerificationMailOptions) {
+  return async (req: Request, res: Response): Promise<void> => {
+    await resendVerification(getUserId(req), mail);
+    res.status(204).end();
+  };
 }
 
 export async function login(req: Request, res: Response): Promise<void> {

@@ -80,6 +80,30 @@ describe('POST /api/v1/auth/google', () => {
     expect(await getDb().select().from(users)).toHaveLength(1);
   });
 
+  it('cuenta con contraseña sin verificar y mismo email: Google la toma y anula esa contraseña y sus sesiones', async () => {
+    const reg = await request(app).post('/api/v1/auth/register').send(validRegistration);
+    expect(reg.status).toBe(201);
+    const userId = authResponseSchema.parse(reg.body).data.user.id;
+    const attackerRefresh = refreshCookieFrom(reg)!.split(';')[0]!;
+
+    const res = await google('token-ana');
+    expect(res.status).toBe(200);
+    const { data } = authResponseSchema.parse(res.body);
+    expect(data.user.id).toBe(userId);
+    expect(data.user.emailVerified).toBe(true);
+
+    const login = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: validRegistration.email, password: validRegistration.password });
+    expect(login.status).toBe(401);
+    const refresh = await request(app).post('/api/v1/auth/refresh').set('Cookie', attackerRefresh);
+    expect(refresh.status).toBe(401);
+    const googleRefresh = refreshCookieFrom(res)!.split(';')[0]!;
+    expect(
+      (await request(app).post('/api/v1/auth/refresh').set('Cookie', googleRefresh)).status,
+    ).toBe(200);
+  });
+
   it('email ya vinculado a otra cuenta de Google → 401', async () => {
     await google('token-ana');
     const res = await google('token-otro-sub');

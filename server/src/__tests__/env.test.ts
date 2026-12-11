@@ -55,6 +55,34 @@ describe('parseEnv', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it('el mail: sin RESEND_API_KEY queda sin configurar, con remitente y APP_URL por defecto', () => {
+    const env = parseEnv({ ...valid, RESEND_API_KEY: '', MAIL_FROM: '', APP_URL: '' });
+    expect(env.RESEND_API_KEY).toBeUndefined();
+    expect(env.MAIL_FROM).toBe('Modular Hub <no-reply@matuserafini.com>');
+    expect(env.APP_URL).toBe('http://localhost:5173');
+  });
+
+  it('el mail: respeta RESEND_API_KEY, MAIL_FROM y APP_URL (sin barra final)', () => {
+    const env = parseEnv({
+      ...valid,
+      RESEND_API_KEY: 're_123',
+      MAIL_FROM: 'Otro <otro@example.com>',
+      APP_URL: 'https://modular-hub.matuserafini.com/',
+    });
+    expect(env.RESEND_API_KEY).toBe('re_123');
+    expect(env.MAIL_FROM).toBe('Otro <otro@example.com>');
+    expect(env.APP_URL).toBe('https://modular-hub.matuserafini.com');
+  });
+
+  it('falla si APP_URL no es URL', () => {
+    expect(() => parseEnv({ ...valid, APP_URL: 'nope' })).toThrow(/APP_URL/);
+  });
+
+  it('E2E_HOOKS es opcional', () => {
+    expect(parseEnv(valid).E2E_HOOKS).toBeUndefined();
+    expect(parseEnv({ ...valid, E2E_HOOKS: '1' }).E2E_HOOKS).toBe('1');
+  });
+
   it('falla si un secreto JWT es corto', () => {
     expect(() => parseEnv({ ...valid, JWT_ACCESS_SECRET: 'corto' })).toThrow(/JWT_ACCESS_SECRET/);
   });

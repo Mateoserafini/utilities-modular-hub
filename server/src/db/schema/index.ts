@@ -3,3 +3,4 @@ export * from './expenses';
 export * from './rate-limits';
 export * from './exchange-rates';
 export * from './habits';
+export * from './email-verification';

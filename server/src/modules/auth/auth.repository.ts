@@ -1,7 +1,13 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, gt, isNull } from 'drizzle-orm';
 import { MODULE_KEYS } from '@hub/shared';
 import type { Executor } from '../../config/db';
-import { expenseCategories, refreshTokens, userModules, users } from '../../db/schema';
+import {
+  emailVerificationTokens,
+  expenseCategories,
+  refreshTokens,
+  userModules,
+  users,
+} from '../../db/schema';
 import type { CategorySeed } from '../expenses/default-categories';
 
 export type UserRow = typeof users.$inferSelect;
@@ -28,10 +34,16 @@ export async function linkGoogleId(
   db: Executor,
   userId: string,
   googleId: string,
+  options: { clearPassword?: boolean } = {},
 ): Promise<UserRow> {
   const [row] = await db
     .update(users)
-    .set({ googleId, emailVerified: true, updatedAt: new Date() })
+    .set({
+      googleId,
+      emailVerified: true,
+      updatedAt: new Date(),
+      ...(options.clearPassword ? { passwordHash: null } : {}),
+    })
     .where(eq(users.id, userId))
     .returning();
   return row!;
@@ -102,4 +114,41 @@ export async function deleteAllRefreshTokens(db: Executor, userId: string): Prom
 /** Borra un refresh token (logout): un token cerrado nunca entra en la ventana de gracia. */
 export async function deleteRefreshToken(db: Executor, tokenHash: string): Promise<void> {
   await db.delete(refreshTokens).where(eq(refreshTokens.tokenHash, tokenHash));
+}
+
+/** Deja un único token de verificación vigente: borra los anteriores del usuario. */
+export async function replaceVerificationToken(
+  db: Executor,
+  values: { userId: string; tokenHash: string; expiresAt: Date },
+): Promise<void> {
+  await db.delete(emailVerificationTokens).where(eq(emailVerificationTokens.userId, values.userId));
+  await db.insert(emailVerificationTokens).values(values);
+}
+
+/**
+ * Consume un token vigente (lo borra: un solo uso) y devuelve su usuario. Uno vencido no se toca.
+ * El `delete ... returning` hace que entre dos pedidos simultáneos gane solo uno.
+ */
+export async function consumeVerificationToken(
+  db: Executor,
+  tokenHash: string,
+  now: Date,
+): Promise<string | undefined> {
+  const [row] = await db
+    .delete(emailVerificationTokens)
+    .where(
+      and(
+        eq(emailVerificationTokens.tokenHash, tokenHash),
+        gt(emailVerificationTokens.expiresAt, now),
+      ),
+    )
+    .returning({ userId: emailVerificationTokens.userId });
+  return row?.userId;
+}
+
+export async function markEmailVerified(db: Executor, userId: string): Promise<void> {
+  await db
+    .update(users)
+    .set({ emailVerified: true, updatedAt: new Date() })
+    .where(eq(users.id, userId));
 }

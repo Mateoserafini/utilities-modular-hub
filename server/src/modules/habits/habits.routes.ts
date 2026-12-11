@@ -7,6 +7,7 @@ import {
   updateHabitInputSchema,
 } from '@hub/shared';
 import { getUserId, requireAuth } from '../../core/middleware/auth-jwt';
+import { requireVerified } from '../../core/middleware/require-verified';
 import { validateBody, validateParams } from '../../core/middleware/validate';
 import * as service from './habits.service';
 
@@ -16,7 +17,7 @@ const idOf = (req: Request) => String(req.params.id);
 export function createHabitsRouter(options: { now: service.Clock }): Router {
   const { now } = options;
   const router = Router();
-  router.use(requireAuth);
+  router.use(requireAuth, requireVerified);
 
   router.get('/', async (req, res) => {
     const { date } = habitListQuerySchema.parse(req.query);

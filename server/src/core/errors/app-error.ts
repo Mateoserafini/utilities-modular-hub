@@ -22,6 +22,18 @@ export class UnauthorizedError extends AppError {
   }
 }
 
+export class ForbiddenError extends AppError {
+  constructor(code = 'FORBIDDEN', message = 'No tenés permiso para hacer esto.') {
+    super(403, code, message);
+  }
+}
+
+export class EmailNotVerifiedError extends ForbiddenError {
+  constructor() {
+    super('EMAIL_NOT_VERIFIED', 'Verificá tu email para continuar.');
+  }
+}
+
 export class ConflictError extends AppError {
   constructor(message: string) {
     super(409, 'CONFLICT', message);

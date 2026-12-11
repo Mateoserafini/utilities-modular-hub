@@ -46,7 +46,7 @@ describe('GET /api/v1/users/me', () => {
       baseCurrency: 'ARS',
       timezone: 'America/Argentina/Buenos_Aires',
       theme: 'light',
-      emailVerified: false,
+      emailVerified: true,
       cardPaymentMode: 'pesos',
       iibbRate: '2.00',
     });
@@ -193,7 +193,7 @@ describe('preferencias de tarjeta', () => {
       baseCurrency: 'ARS',
       timezone: 'America/Argentina/Buenos_Aires',
       theme: 'light',
-      emailVerified: false,
+      emailVerified: true,
       cardPaymentMode: 'pesos',
       iibbRate: '2.00',
     });

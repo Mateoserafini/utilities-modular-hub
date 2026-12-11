@@ -13,3 +13,7 @@ process.env.AUTH_RATE_LIMIT_MAX = '1000';
 // Los servicios externos se inyectan como fakes en los tests que los usan.
 delete process.env.GOOGLE_CLIENT_ID;
 delete process.env.CLOUDINARY_URL;
+delete process.env.RESEND_API_KEY;
+delete process.env.MAIL_FROM;
+delete process.env.APP_URL;
+delete process.env.E2E_HOOKS;
