@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { BrowserRouter } from 'react-router';
 import { AuthProvider } from './auth/AuthProvider';
 import { AppRoutes } from './AppRoutes';
+import { UpdatePrompt } from './pwa/UpdatePrompt';
 
 export function App() {
   const [queryClient] = useState(
@@ -14,6 +15,7 @@ export function App() {
         <BrowserRouter>
           <AppRoutes />
         </BrowserRouter>
+        <UpdatePrompt />
       </AuthProvider>
     </QueryClientProvider>
   );

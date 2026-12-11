@@ -10,8 +10,9 @@ export default defineConfig({
     VitePWA({
       // El manifest es un archivo propio en public/; el plugin solo genera el service worker.
       manifest: false,
-      registerType: 'autoUpdate',
-      injectRegister: 'script-defer',
+      registerType: 'prompt',
+      // El registro lo hace la app (useServiceWorkerUpdate).
+      injectRegister: false,
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
         navigateFallback: '/index.html',

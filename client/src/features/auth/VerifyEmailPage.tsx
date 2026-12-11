@@ -48,6 +48,8 @@ export function VerifyEmailPage() {
   }, [result.status, state, updateUser]);
 
   const signedIn = state.status === 'authenticated';
+  // Un link ya usado (o vencido) no es un problema si la sesión abierta ya está verificada.
+  const alreadyVerified = result.status === 'error' && signedIn && state.user.emailVerified;
 
   return (
     <AuthLayout title="Verificar email">
@@ -57,7 +59,12 @@ export function VerifyEmailPage() {
           ¡Listo! Tu email quedó verificado.
         </p>
       )}
-      {result.status === 'error' && <FormError message={result.message} />}
+      {alreadyVerified && (
+        <p role="status" className="font-semibold text-positive">
+          Tu email ya está verificado.
+        </p>
+      )}
+      {result.status === 'error' && !alreadyVerified && <FormError message={result.message} />}
       {result.status !== 'pending' && state.status !== 'loading' && (
         <Link to={signedIn ? '/' : '/login'} className={linkClass}>
           {!signedIn
