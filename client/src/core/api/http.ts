@@ -7,6 +7,8 @@ export class ApiRequestError extends Error {
     readonly code: string,
     message: string,
     readonly details: unknown[] = [],
+    /** Segundos de la cabecera Retry-After (429), si vino. */
+    readonly retryAfterSeconds?: number,
   ) {
     super(message);
     this.name = 'ApiRequestError';
@@ -78,7 +80,14 @@ async function toError(res: Response): Promise<ApiRequestError> {
   const parsed = apiErrorSchema.safeParse(await res.json().catch(() => null));
   if (parsed.success) {
     const { code, message, details } = parsed.data.error;
-    return new ApiRequestError(res.status, code, message, details);
+    const retryAfter = Number.parseInt(res.headers.get('Retry-After') ?? '', 10);
+    return new ApiRequestError(
+      res.status,
+      code,
+      message,
+      details,
+      Number.isFinite(retryAfter) && retryAfter >= 0 ? retryAfter : undefined,
+    );
   }
   return new ApiRequestError(res.status, 'UNKNOWN_ERROR', 'Ocurrió un error inesperado.');
 }

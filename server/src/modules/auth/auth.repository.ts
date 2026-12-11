@@ -119,10 +119,23 @@ export async function deleteRefreshToken(db: Executor, tokenHash: string): Promi
 /** Deja un único token de verificación vigente: borra los anteriores del usuario. */
 export async function replaceVerificationToken(
   db: Executor,
-  values: { userId: string; tokenHash: string; expiresAt: Date },
+  values: { userId: string; tokenHash: string; createdAt: Date; expiresAt: Date },
 ): Promise<void> {
   await db.delete(emailVerificationTokens).where(eq(emailVerificationTokens.userId, values.userId));
   await db.insert(emailVerificationTokens).values(values);
+}
+
+/** Cuándo se emitió el token vigente del usuario (registro o último reenvío). */
+export async function findVerificationTokenCreatedAt(
+  db: Executor,
+  userId: string,
+): Promise<Date | undefined> {
+  const [row] = await db
+    .select({ createdAt: emailVerificationTokens.createdAt })
+    .from(emailVerificationTokens)
+    .where(eq(emailVerificationTokens.userId, userId))
+    .limit(1);
+  return row?.createdAt;
 }
 
 /**

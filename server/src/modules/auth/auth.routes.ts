@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type NextFunction, type Request, type Response } from 'express';
 import {
   googleAuthInputSchema,
   loginInputSchema,
@@ -6,13 +6,34 @@ import {
   verifyEmailInputSchema,
 } from '@hub/shared';
 import { requireAuth } from '../../core/middleware/auth-jwt';
-import { authRateLimit } from '../../core/middleware/rate-limit';
+import { AppError } from '../../core/errors/app-error';
+import { authRateLimit, userRateLimit } from '../../core/middleware/rate-limit';
 import { validateBody } from '../../core/middleware/validate';
 import * as controller from './auth.controller';
-import type { VerificationMailOptions } from './email-verification.service';
+import {
+  RESEND_HOURLY_CAP,
+  RESEND_WINDOW_MS,
+  isEmailVerified,
+  resendCooldownSeconds,
+  type VerificationMailOptions,
+} from './email-verification.service';
 import type { GoogleVerifier } from './google-verifier';
 
 const REFRESH_LIMIT_FACTOR = 10;
+
+/** 429 con los segundos que faltan si el último mail se mandó hace menos de 60 s. */
+async function resendCooldown(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const seconds = await resendCooldownSeconds(req.userId!);
+    if (seconds > 0) {
+      res.setHeader('Retry-After', String(seconds));
+      throw new AppError(429, 'RATE_LIMITED', 'Esperá un minuto antes de pedir otro email.');
+    }
+    next();
+  } catch (err) {
+    next(err);
+  }
+}
 
 export function createAuthRouter(options: {
   rateLimitMax: number;
@@ -45,8 +66,16 @@ export function createAuthRouter(options: {
   );
   router.post(
     '/resend-verification',
-    limit('resend'),
     requireAuth,
+    limit('resend'),
+    resendCooldown,
+    userRateLimit({
+      name: 'resend-user',
+      windowMs: RESEND_WINDOW_MS,
+      max: RESEND_HOURLY_CAP,
+      message: 'Pediste demasiados emails. Probá de nuevo más tarde.',
+      skip: (req) => isEmailVerified(req.userId!),
+    }),
     controller.resend(options.mail),
   );
   return router;

@@ -1,6 +1,6 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { todayInTimeZone } from '@hub/shared';
 import { setAccessToken } from '../../core/api/http';
 import { authOk, emptyReport, meOk, mockApi, unauthorized, user } from '../../test/api-mock';
@@ -29,6 +29,14 @@ const callsTo = (api: ReturnType<typeof mockApi>, path: string) =>
   api.mock.calls.filter(([url]) => String(url).endsWith(path));
 
 beforeEach(() => setAccessToken(null));
+afterEach(() => vi.useRealTimers());
+
+// Fecha e intervalos falsos; setTimeout real para que findBy* y userEvent sigan andando.
+function fakeClock() {
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+}
+const tick = (seconds: number) => act(() => vi.advanceTimersByTime(seconds * 1000));
+const waitingButton = (label: string) => screen.findByRole('button', { name: label });
 
 describe('pantalla "Revisá tu correo"', () => {
   it('un usuario sin verificar ve solo la pantalla con su email, sin el Hub ni pedidos privados', async () => {
@@ -36,7 +44,7 @@ describe('pantalla "Revisá tu correo"', () => {
     renderAt('/');
     expect(await screen.findByRole('heading', { name: 'Revisá tu correo' })).toBeInTheDocument();
     expect(screen.getByText('ana@example.com')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Reenviar email' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reenviar en 1:00' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Cerrar sesión' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Resumen' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Abrir menú' })).not.toBeInTheDocument();
@@ -69,8 +77,11 @@ describe('pantalla "Revisá tu correo"', () => {
       '/auth/refresh': () => [200, unverifiedOk],
       '/auth/resend-verification': () => [204],
     });
+    fakeClock();
     renderAt('/');
     const u = userEvent.setup();
+    await waitingButton('Reenviar en 1:00');
+    await tick(60);
     await u.click(await screen.findByRole('button', { name: 'Reenviar email' }));
     expect(await screen.findByRole('status')).toHaveTextContent(
       'Listo, te enviamos un email nuevo.',
@@ -91,7 +102,10 @@ describe('pantalla "Revisá tu correo"', () => {
       '/auth/refresh': () => [200, unverifiedOk],
       '/auth/resend-verification': () => [status, apiError(code, message)],
     });
+    fakeClock();
     renderAt('/');
+    await waitingButton('Reenviar en 1:00');
+    await tick(60);
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Reenviar email' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(message);
     expect(screen.queryByText('Listo, te enviamos un email nuevo.')).not.toBeInTheDocument();
@@ -128,6 +142,58 @@ describe('pantalla "Revisá tu correo"', () => {
     expect(await screen.findByRole('heading', { name: 'Revisá tu correo' })).toBeInTheDocument();
     expect(screen.getByText('ana@example.com')).toBeInTheDocument();
     expect(window.location.pathname).toBe('/');
+  });
+});
+
+describe('espera entre reenvíos', () => {
+  it('cuenta desde 60 s, deshabilita el botón hasta llegar a 0 y no pide nada mientras espera', async () => {
+    const api = mockApi({ '/auth/refresh': () => [200, unverifiedOk] });
+    fakeClock();
+    renderAt('/');
+    expect(await waitingButton('Reenviar en 1:00')).toBeDisabled();
+    await tick(1);
+    expect(await waitingButton('Reenviar en 0:59')).toBeDisabled();
+    await tick(58);
+    expect(await waitingButton('Reenviar en 0:01')).toBeDisabled();
+    await tick(1);
+    expect(await waitingButton('Reenviar email')).toBeEnabled();
+    expect(callsTo(api, '/auth/resend-verification')).toHaveLength(0);
+  });
+
+  it('tras un reenvío exitoso la espera vuelve a 60 s', async () => {
+    mockApi({
+      '/auth/refresh': () => [200, unverifiedOk],
+      '/auth/resend-verification': () => [204],
+    });
+    fakeClock();
+    renderAt('/');
+    await waitingButton('Reenviar en 1:00');
+    await tick(60);
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Reenviar email' }));
+    expect(await waitingButton('Reenviar en 1:00')).toBeDisabled();
+    expect(screen.getByRole('status')).toHaveTextContent('Listo, te enviamos un email nuevo.');
+  });
+
+  it('un 429 usa los segundos de Retry-After y muestra el mensaje del servidor', async () => {
+    const message = 'Esperá un minuto antes de pedir otro email.';
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const path = new URL(String(input), 'http://localhost').pathname;
+      if (path.endsWith('/auth/refresh')) return new Response(JSON.stringify(unverifiedOk));
+      return new Response(JSON.stringify(apiError('RATE_LIMITED', message)), {
+        status: 429,
+        headers: { 'Retry-After': '25' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    fakeClock();
+    renderAt('/');
+    await waitingButton('Reenviar en 1:00');
+    await tick(60);
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Reenviar email' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(await waitingButton('Reenviar en 0:25')).toBeDisabled();
+    await tick(25);
+    expect(await waitingButton('Reenviar email')).toBeEnabled();
   });
 });
 

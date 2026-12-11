@@ -275,3 +275,24 @@ describe('apiRequest', () => {
     off();
   });
 });
+
+describe('Retry-After', () => {
+  it('un error con Retry-After expone los segundos en retryAfterSeconds', async () => {
+    mockFetch(
+      () =>
+        new Response(
+          JSON.stringify({ error: { code: 'RATE_LIMITED', message: 'Esperá.', details: [] } }),
+          { status: 429, headers: { 'Retry-After': '42' } },
+        ),
+    );
+    const err = await apiRequest('/api/v1/x', { method: 'POST' }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiRequestError);
+    expect((err as ApiRequestError).retryAfterSeconds).toBe(42);
+  });
+
+  it('sin Retry-After (o inválido) retryAfterSeconds queda indefinido', async () => {
+    mockFetch(() => json(400, { error: { code: 'X', message: 'm', details: [] } }));
+    const err = await apiRequest('/api/v1/x').catch((e: unknown) => e);
+    expect((err as ApiRequestError).retryAfterSeconds).toBeUndefined();
+  });
+});

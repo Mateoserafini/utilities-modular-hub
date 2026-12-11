@@ -11,6 +11,9 @@ import { MailerError, type Mailer, verificationEmail } from './mailer';
 import { hashToken } from './tokens';
 
 export const VERIFICATION_TOKEN_TTL_MS = 60 * 60 * 1000;
+export const RESEND_COOLDOWN_MS = 60 * 1000;
+export const RESEND_HOURLY_CAP = 5;
+export const RESEND_WINDOW_MS = 60 * 60 * 1000;
 
 export interface VerificationMailOptions {
   /** Sin mailer (sin RESEND_API_KEY fuera de desarrollo) no se emiten tokens. */
@@ -31,11 +34,14 @@ async function issueAndSend(
   user: { id: string; email: string; name: string },
 ): Promise<void> {
   const token = randomBytes(32).toString('base64url');
+  const now = Date.now();
   await getDb().transaction((tx) =>
     repo.replaceVerificationToken(tx, {
       userId: user.id,
       tokenHash: hashToken(token),
-      expiresAt: new Date(Date.now() + VERIFICATION_TOKEN_TTL_MS),
+      // createdAt con el mismo reloj que el cooldown de reenvío.
+      createdAt: new Date(now),
+      expiresAt: new Date(now + VERIFICATION_TOKEN_TTL_MS),
     }),
   );
   const link = `${appUrl}/verify-email?token=${token}`;
@@ -94,4 +100,18 @@ export async function verifyEmail(token: string): Promise<void> {
     return true;
   });
   if (!verified) throw new AppError(400, 'INVALID_TOKEN', INVALID_TOKEN);
+}
+
+/** Segundos que faltan para poder pedir otro mail (0 si ya se puede), desde el token vigente. */
+export async function resendCooldownSeconds(userId: string): Promise<number> {
+  const issuedAt = await repo.findVerificationTokenCreatedAt(getDb(), userId);
+  if (!issuedAt) return 0;
+  const leftMs = issuedAt.getTime() + RESEND_COOLDOWN_MS - Date.now();
+  return leftMs > 0 ? Math.ceil(leftMs / 1000) : 0;
+}
+
+/** Verdadero si la cuenta ya verificó el email: reenviar no hace nada ni consume el tope. */
+export async function isEmailVerified(userId: string): Promise<boolean> {
+  const user = await repo.findUserById(getDb(), userId);
+  return user?.emailVerified ?? false;
 }

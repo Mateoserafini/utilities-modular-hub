@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import type { Request } from 'express';
 import rateLimit, {
   type ClientRateLimitInfo,
   type Options,
@@ -63,6 +64,34 @@ export function authRateLimit(name: string, max: number): RateLimitRequestHandle
       next(
         new AppError(429, 'RATE_LIMITED', 'Demasiados intentos. Probá de nuevo en unos minutos.'),
       );
+    },
+  });
+}
+
+/**
+ * Tope por usuario (no por IP) en una ventana propia. Va después de `requireAuth`.
+ * `skip` evita consumir el cupo; la respuesta 429 lleva `Retry-After` con los segundos restantes.
+ */
+export function userRateLimit(options: {
+  name: string;
+  windowMs: number;
+  max: number;
+  message: string;
+  skip?: (req: Request) => Promise<boolean>;
+}): RateLimitRequestHandler {
+  return rateLimit({
+    windowMs: options.windowMs,
+    limit: options.max,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    store: new PostgresStore(`auth:${options.name}`),
+    // Va después de requireAuth: sin userId no hay a quién contar (no debería pasar).
+    keyGenerator: (req) => req.userId ?? 'anonymous',
+    validate: { keyGeneratorIpFallback: false },
+    ...(options.skip ? { skip: options.skip } : {}),
+    passOnStoreError: true,
+    handler: (_req, _res, next) => {
+      next(new AppError(429, 'RATE_LIMITED', options.message));
     },
   });
 }

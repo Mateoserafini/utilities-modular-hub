@@ -63,6 +63,8 @@ const resend = (app: ReturnType<typeof createApp>, accessToken?: string) => {
   return accessToken ? req.set('Authorization', `Bearer ${accessToken}`) : req;
 };
 
+const advance = (ms: number) => vi.setSystemTime(new Date(Date.now() + ms));
+
 async function registered(app: ReturnType<typeof createApp>) {
   const res = await signUp(app);
   const { data } = authResponseSchema.parse(res.body);
@@ -306,7 +308,11 @@ describe('POST /api/v1/auth/resend-verification', () => {
     const { sent, mailer } = fakeMailer();
     const app = createApp({ mailer });
     const { userId, accessToken } = await registered(app);
+    // Pasado el cooldown de 60 s tras el registro (S1).
+    vi.useFakeTimers({ toFake: ['Date'] });
+    advance(61_000);
     const res = await resend(app, accessToken);
+    vi.useRealTimers();
     expect(res.status).toBe(204);
     expect(res.text).toBe('');
     expect(sent).toHaveLength(2);
@@ -355,6 +361,119 @@ describe('POST /api/v1/auth/resend-verification', () => {
   });
 });
 
+describe('límite de reenvío de verificación (60 s y 5 por hora, por usuario)', () => {
+  const COOLDOWN_MESSAGE = 'Esperá un minuto antes de pedir otro email.';
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('sin access token → 401 sin consumir el límite', async () => {
+    const { sent, mailer } = fakeMailer();
+    const app = createApp({ mailer, authRateLimitMax: 1 });
+    const { accessToken } = await registered(app);
+    for (let i = 0; i < 3; i++) expect((await resend(app)).status).toBe(401);
+    expect(
+      await getDb().execute(sql`select key from rate_limits where key like 'auth:resend%'`),
+    ).toMatchObject({ rowCount: 0 });
+    // El primer pedido autenticado todavía no pega en el límite por IP; solo el cooldown aplica.
+    expect((await resend(app, accessToken)).status).toBe(429);
+    expect(sent).toHaveLength(1);
+  });
+
+  it('dentro de los 60 s del registro → 429 con Retry-After, sin mail y el token anterior sigue válido', async () => {
+    const { sent, mailer } = fakeMailer();
+    const app = createApp({ mailer });
+    const { accessToken } = await registered(app);
+    const before = await tokenRows();
+    const res = await resend(app, accessToken);
+    expect(res.status).toBe(429);
+    expect(res.body).toEqual({
+      error: { code: 'RATE_LIMITED', message: COOLDOWN_MESSAGE, details: [] },
+    });
+    const retryAfter = Number(res.headers['retry-after']);
+    expect(Number.isInteger(retryAfter)).toBe(true);
+    expect(retryAfter).toBeGreaterThanOrEqual(55);
+    expect(retryAfter).toBeLessThanOrEqual(60);
+    expect(sent).toHaveLength(1);
+    expect(await tokenRows()).toEqual(before);
+    expect((await verify(app, { token: tokenOf(sent[0]!) })).status).toBe(200);
+  });
+
+  it('Retry-After baja con el tiempo y pasados los 60 s reenvía con 204', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { sent, mailer } = fakeMailer();
+    const app = createApp({ mailer });
+    const { accessToken } = await registered(app);
+    advance(40_000);
+    const early = await resend(app, accessToken);
+    expect(early.status).toBe(429);
+    const left = Number(early.headers['retry-after']);
+    expect(left).toBeGreaterThanOrEqual(19);
+    expect(left).toBeLessThanOrEqual(20);
+    advance(21_000);
+    expect((await resend(app, accessToken)).status).toBe(204);
+    expect(sent).toHaveLength(2);
+    // El token nuevo reinicia el cooldown.
+    expect((await resend(app, accessToken)).status).toBe(429);
+  });
+
+  it('el sexto reenvío dentro de una hora → 429 con Retry-After y sin enviar', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { sent, mailer } = fakeMailer();
+    const app = createApp({ mailer });
+    const { accessToken } = await registered(app);
+    for (let i = 0; i < 5; i++) {
+      advance(61_000);
+      expect((await resend(app, accessToken)).status).toBe(204);
+    }
+    expect(sent).toHaveLength(6);
+    advance(61_000);
+    const res = await resend(app, accessToken);
+    expect(res.status).toBe(429);
+    expect(apiErrorSchema.parse(res.body).error).toMatchObject({
+      code: 'RATE_LIMITED',
+      message: 'Pediste demasiados emails. Probá de nuevo más tarde.',
+    });
+    const retryAfter = Number(res.headers['retry-after']);
+    expect(Number.isInteger(retryAfter)).toBe(true);
+    expect(retryAfter).toBeGreaterThan(60);
+    expect(retryAfter).toBeLessThanOrEqual(3600);
+    expect(sent).toHaveLength(6);
+  });
+
+  it('el tope es por usuario: otro usuario no se ve afectado', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { sent, mailer } = fakeMailer();
+    const app = createApp({ mailer });
+    const { accessToken } = await registered(app);
+    for (let i = 0; i < 5; i++) {
+      advance(61_000);
+      await resend(app, accessToken);
+    }
+    advance(61_000);
+    expect((await resend(app, accessToken)).status).toBe(429);
+    const other = await request(app)
+      .post('/api/v1/auth/register')
+      .send({ ...validRegistration, email: 'bea@example.com' });
+    const otherToken = authResponseSchema.parse(other.body).data.accessToken;
+    advance(61_000);
+    expect((await resend(app, otherToken)).status).toBe(204);
+    expect(sent).toHaveLength(8);
+  });
+
+  it('un usuario verificado recibe 204 sin consumir el tope', async () => {
+    const { sent, mailer } = fakeMailer();
+    const app = createApp({ mailer });
+    const { accessToken } = await registered(app);
+    await verify(app, { token: tokenOf(sent[0]!) });
+    for (let i = 0; i < 8; i++) expect((await resend(app, accessToken)).status).toBe(204);
+    expect(sent).toHaveLength(1);
+    expect(
+      await getDb().execute(sql`select key from rate_limits where key like 'auth:resend-user%'`),
+    ).toMatchObject({ rowCount: 0 });
+  });
+});
+
 describe('rate limiting de verificación', () => {
   it('verify-email tiene su propio límite', async () => {
     const app = createApp({ authRateLimitMax: 1 });
@@ -368,7 +487,11 @@ describe('rate limiting de verificación', () => {
     const { sent, mailer } = fakeMailer();
     const app = createApp({ authRateLimitMax: 1, mailer });
     const { accessToken } = await registered(app);
+    // Pasado el cooldown de 60 s tras el registro (S1), el primer reenvío entra.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    advance(61_000);
     expect((await resend(app, accessToken)).status).toBe(204);
+    vi.useRealTimers();
     const res = await resend(app, accessToken);
     expect(res.status).toBe(429);
     expect(apiErrorSchema.parse(res.body).error.code).toBe('RATE_LIMITED');

@@ -22,8 +22,8 @@ test('registro, verificación de email, sesión persistente, logout y login', as
   await expect(page.getByRole('heading', { name: 'Revisá tu correo' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Hábitos' })).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Reenviar email' }).click();
-  await expect(page.getByRole('status')).toHaveText('Listo, te enviamos un email nuevo.');
+  // Recién registrado: el reenvío espera 60 s y el botón muestra la cuenta regresiva.
+  await expect(page.getByRole('button', { name: /^Reenviar en \d:\d\d$/ })).toBeDisabled();
 
   await verifyEmailViaHook(page, email);
   await page.goto('/');
