@@ -29,6 +29,12 @@ export function LoginPage() {
         <Button type="submit" disabled={pending}>
           Entrar
         </Button>
+        <Link
+          to="/forgot-password"
+          className="text-sm font-semibold text-link underline decoration-1 underline-offset-4 hover:decoration-2"
+        >
+          ¿Olvidaste tu contraseña?
+        </Link>
       </form>
       <GoogleButton
         onCredential={(idToken) => {

@@ -1,0 +1,58 @@
+import { expect, test } from '@playwright/test';
+import {
+  PASSWORD,
+  openMenuIfMobile,
+  passwordResetTokenViaHook,
+  registerViaUi,
+  uniqueEmail,
+} from './helpers';
+
+const NEW_PASSWORD = 'clave-nueva-456';
+
+test('recuperar la contraseña: pedir el link, elegir una nueva y entrar con ella', async ({
+  page,
+  isMobile,
+}) => {
+  const email = uniqueEmail('reset');
+  await registerViaUi(page, 'Rita E2E', email);
+  await openMenuIfMobile(page, isMobile);
+  await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+  await expect(page.getByRole('heading', { name: 'Iniciar sesión' })).toBeVisible();
+
+  await page.getByRole('link', { name: '¿Olvidaste tu contraseña?' }).click();
+  await expect(page.getByRole('heading', { name: 'Recuperar contraseña' })).toBeVisible();
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Enviar link' }).click();
+  await expect(page.getByRole('status')).toHaveText(
+    'Si existe una cuenta con ese email, te mandamos un link para restablecer la contraseña.',
+  );
+
+  // El mail no se puede leer: el hook emite un token con el que se abre la pantalla real.
+  const token = await passwordResetTokenViaHook(page, email);
+  await page.goto(`/reset-password?token=${token}`);
+  await page.getByLabel('Contraseña nueva').fill(NEW_PASSWORD);
+  await page.getByLabel('Repetir contraseña').fill(NEW_PASSWORD);
+  await page.getByRole('button', { name: 'Guardar contraseña' }).click();
+  await expect(page.getByRole('status')).toHaveText(
+    'Tu contraseña se actualizó. Iniciá sesión con la nueva.',
+  );
+
+  await page.getByRole('link', { name: 'Iniciar sesión' }).click();
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Contraseña').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Email o contraseña incorrectos.');
+
+  await page.getByLabel('Contraseña').fill(NEW_PASSWORD);
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await expect(page.getByText('Hola, Rita E2E')).toBeVisible();
+
+  // El link ya se usó: abrirlo otra vez muestra el error.
+  await page.goto(`/reset-password?token=${token}`);
+  await page.getByLabel('Contraseña nueva').fill(NEW_PASSWORD);
+  await page.getByLabel('Repetir contraseña').fill(NEW_PASSWORD);
+  await page.getByRole('button', { name: 'Guardar contraseña' }).click();
+  await expect(page.getByRole('alert')).toHaveText(
+    'El link para restablecer la contraseña no es válido o venció. Pedí uno nuevo.',
+  );
+});

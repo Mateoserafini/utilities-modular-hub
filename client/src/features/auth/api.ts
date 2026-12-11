@@ -1,5 +1,8 @@
 import {
   authResponseSchema,
+  messageResponseSchema,
+  type ForgotPasswordInput,
+  type ResetPasswordInput,
   type AuthResponse,
   type LoginInput,
   type RegisterInput,
@@ -55,4 +58,24 @@ export async function verifyEmail(token: string): Promise<void> {
 
 export async function resendVerification(): Promise<void> {
   await apiRequest('/api/v1/auth/resend-verification', { method: 'POST' });
+}
+
+/** Devuelve el mensaje del server, que es siempre el mismo exista o no la cuenta. */
+export async function forgotPassword(email: string): Promise<string> {
+  const body: ForgotPasswordInput = { email };
+  const res = await apiRequest('/api/v1/auth/forgot-password', {
+    method: 'POST',
+    body,
+    schema: messageResponseSchema,
+  });
+  return res.data.message;
+}
+
+export async function resetPassword(input: ResetPasswordInput): Promise<string> {
+  const res = await apiRequest('/api/v1/auth/reset-password', {
+    method: 'POST',
+    body: input,
+    schema: messageResponseSchema,
+  });
+  return res.data.message;
 }

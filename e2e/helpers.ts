@@ -26,6 +26,14 @@ export async function verifyEmailViaHook(page: Page, email: string): Promise<voi
   expect(res.status()).toBe(204);
 }
 
+/** Emite un token de recuperación con el hook de E2E (el test no puede leer el mail). */
+export async function passwordResetTokenViaHook(page: Page, email: string): Promise<string> {
+  const res = await page.request.post('/api/v1/__e2e/password-reset-link', { data: { email } });
+  expect(res.status()).toBe(200);
+  const body = (await res.json()) as { data: { token: string } };
+  return body.data.token;
+}
+
 /** Registra, verifica el email y deja al usuario en el Hub. */
 export async function registerViaUi(page: Page, name: string, email: string): Promise<void> {
   await registerUnverifiedViaUi(page, name, email);

@@ -1,0 +1,46 @@
+import { useState } from 'react';
+import { Link } from 'react-router';
+import { Button } from '../../core/components/Button';
+import { TextField } from '../../core/components/TextField';
+import { forgotPassword } from './api';
+import { AuthLayout } from './AuthLayout';
+import { FormError } from './FormError';
+import { useSubmit } from './useSubmit';
+
+/** Pública y accesible con o sin sesión. Muestra el mismo mensaje del server exista o no la cuenta. */
+export function ForgotPasswordPage() {
+  const [message, setMessage] = useState<string | null>(null);
+  const { error, pending, onSubmit } = useSubmit(async (form) => {
+    setMessage(null);
+    setMessage(await forgotPassword(String(form.get('email'))));
+  });
+
+  return (
+    <AuthLayout title="Recuperar contraseña">
+      <p className="text-ink-muted">
+        Ingresá tu email y te mandamos un link para elegir una contraseña nueva. Vence en 30
+        minutos.
+      </p>
+      <form className="flex flex-col gap-4" onSubmit={onSubmit} noValidate>
+        <TextField label="Email" name="email" type="email" autoComplete="email" required />
+        {message && (
+          <p role="status" className="text-sm font-semibold text-positive">
+            {message}
+          </p>
+        )}
+        <FormError message={error} />
+        <Button type="submit" disabled={pending}>
+          Enviar link
+        </Button>
+      </form>
+      <p className="text-sm text-ink-muted">
+        <Link
+          to="/login"
+          className="font-semibold text-link underline decoration-1 underline-offset-4 hover:decoration-2"
+        >
+          Volver a iniciar sesión
+        </Link>
+      </p>
+    </AuthLayout>
+  );
+}

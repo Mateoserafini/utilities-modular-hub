@@ -7,6 +7,7 @@ import { AuthLayout } from './AuthLayout';
 import { FormError } from './FormError';
 
 const COOLDOWN_SECONDS = 60;
+const CHECK_FAILED = 'No se pudo comprobar tu sesión. Probá de nuevo.';
 const UNEXPECTED_ERROR = 'Ocurrió un error inesperado.';
 
 function formatWait(seconds: number): string {
@@ -66,7 +67,7 @@ export function CheckEmailPage({ email }: { email: string }) {
     setCheckPending(true);
     try {
       const session = await refreshSession();
-      if (!session) setCheckError('No se pudo comprobar tu sesión. Probá de nuevo.');
+      if (!session) setCheckError(CHECK_FAILED);
       else if (session.user.emailVerified) updateUser(session.user);
       else setNotVerified(true);
     } finally {
