@@ -41,7 +41,8 @@ export function createAuthRouter(options: {
   mail: VerificationMailOptions;
 }): Router {
   const router = Router();
-  const limit = (name: string, factor = 1) => authRateLimit(name, options.rateLimitMax * factor);
+  const limit = (name: string, factor = 1, failClosed = false) =>
+    authRateLimit(name, options.rateLimitMax * factor, { failClosed });
   router.post(
     '/register',
     limit('register'),
@@ -67,7 +68,7 @@ export function createAuthRouter(options: {
   router.post(
     '/resend-verification',
     requireAuth,
-    limit('resend'),
+    limit('resend', 1, true),
     resendCooldown,
     userRateLimit({
       name: 'resend-user',
@@ -75,6 +76,9 @@ export function createAuthRouter(options: {
       max: RESEND_HOURLY_CAP,
       message: 'Pediste demasiados emails. Probá de nuevo más tarde.',
       skip: (req) => isEmailVerified(req.userId!),
+      // Un envío fallido (502) no gasta uno de los reenvíos por hora.
+      skipFailedRequests: true,
+      failClosed: true,
     }),
     controller.resend(options.mail),
   );

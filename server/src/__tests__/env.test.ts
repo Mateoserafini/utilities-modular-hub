@@ -20,6 +20,31 @@ describe('parseEnv', () => {
     expect(env.PORT).toBe(3000);
   });
 
+  it('en Vercel, sin NODE_ENV falla nombrando NODE_ENV', () => {
+    expect(() => parseEnv({ ...valid, NODE_ENV: undefined, VERCEL: '1' })).toThrow(/NODE_ENV/);
+    expect(() => parseEnv({ ...valid, NODE_ENV: '', VERCEL: '1' })).toThrow(/NODE_ENV/);
+  });
+
+  it('en Vercel, con NODE_ENV definido arranca', () => {
+    expect(parseEnv({ ...valid, NODE_ENV: 'production', VERCEL: '1' }).NODE_ENV).toBe('production');
+  });
+
+  it('en local, sin NODE_ENV (o vacío) queda en development', () => {
+    expect(parseEnv({ ...valid, NODE_ENV: undefined }).NODE_ENV).toBe('development');
+    expect(parseEnv({ ...valid, NODE_ENV: '' }).NODE_ENV).toBe('development');
+  });
+
+  it('la entrada de Vercel falla al cargar si falta NODE_ENV', async () => {
+    vi.resetModules();
+    vi.stubEnv('VERCEL', '1');
+    vi.stubEnv('NODE_ENV', undefined);
+    try {
+      await expect(import('../vercel')).rejects.toThrow(/NODE_ENV/);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('falla sin DATABASE_URL', () => {
     expect(() => parseEnv({ ...valid, DATABASE_URL: undefined })).toThrow(/DATABASE_URL/);
   });

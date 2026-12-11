@@ -16,7 +16,7 @@ const optional = <T extends z.ZodType>(schema: T) =>
   z.preprocess((value) => (value === '' ? undefined : value), schema.optional());
 
 const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  NODE_ENV: optional(z.enum(['development', 'test', 'production'])).default('development'),
   PORT: z.coerce.number().int().positive().default(3000),
   DATABASE_URL: z.url(),
   CORS_ALLOWED_ORIGINS: originsSchema,
@@ -54,6 +54,12 @@ export type Env = Omit<z.infer<typeof envSchema>, 'MAIL_FROM' | 'APP_URL'> & {
 };
 
 export function parseEnv(source: Record<string, string | undefined>): Env {
+  // En Vercel no se asume nada: sin NODE_ENV (p. ej. `development` por defecto) el deploy no arranca.
+  if (source.VERCEL && !source.NODE_ENV) {
+    throw new Error(
+      'Invalid environment variables: NODE_ENV (obligatoria cuando VERCEL está definida)',
+    );
+  }
   const result = envSchema.safeParse(source);
   if (!result.success) {
     const fields = result.error.issues.map((issue) => issue.path.join('.')).join(', ');
@@ -79,7 +85,8 @@ let cached: Env | undefined;
 
 export function getEnv(): Env {
   if (!cached) {
-    if (process.env.NODE_ENV !== 'production') {
+    // En Vercel el entorno viene solo de las variables del proyecto: nunca se lee un .env.
+    if (!process.env.VERCEL && process.env.NODE_ENV !== 'production') {
       config({ path: fileURLToPath(new URL('../../../.env', import.meta.url)), quiet: true });
     }
     cached = parseEnv(process.env);

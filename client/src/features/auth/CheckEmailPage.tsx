@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../app/auth/useAuth';
-import { ApiRequestError } from '../../core/api/http';
+import { ApiRequestError, refreshSession } from '../../core/api/http';
 import { Button } from '../../core/components/Button';
 import { resendVerification } from './api';
 import { AuthLayout } from './AuthLayout';
 import { FormError } from './FormError';
-import { useSubmit } from './useSubmit';
 
 const COOLDOWN_SECONDS = 60;
+const UNEXPECTED_ERROR = 'Ocurrió un error inesperado.';
 
 function formatWait(seconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
@@ -15,8 +15,13 @@ function formatWait(seconds: number): string {
 
 /** Lo único que ve una cuenta con el email sin verificar, en lugar del Hub. */
 export function CheckEmailPage({ email }: { email: string }) {
-  const { logout } = useAuth();
+  const { logout, updateUser } = useAuth();
   const [sent, setSent] = useState(false);
+  const [notVerified, setNotVerified] = useState(false);
+  const [resendPending, setResendPending] = useState(false);
+  const [resendError, setResendError] = useState<string | null>(null);
+  const [checkPending, setCheckPending] = useState(false);
+  const [checkError, setCheckError] = useState<string | null>(null);
   // El server manda la espera de verdad (429 + Retry-After); acá se cuenta desde el registro o el último reenvío.
   const [waitUntil, setWaitUntil] = useState(() => Date.now() + COOLDOWN_SECONDS * 1000);
   const [now, setNow] = useState(() => Date.now());
@@ -34,19 +39,40 @@ export function CheckEmailPage({ email }: { email: string }) {
 
   const wait = (seconds: number) => setWaitUntil(Date.now() + seconds * 1000);
 
-  const resend = useSubmit(async () => {
+  async function resend() {
     setSent(false);
+    setNotVerified(false);
+    setResendError(null);
+    setResendPending(true);
     try {
       await resendVerification();
+      wait(COOLDOWN_SECONDS);
+      setSent(true);
     } catch (err) {
       if (err instanceof ApiRequestError && err.retryAfterSeconds !== undefined) {
         wait(err.retryAfterSeconds);
       }
-      throw err;
+      setResendError(err instanceof ApiRequestError ? err.message : UNEXPECTED_ERROR);
+    } finally {
+      setResendPending(false);
     }
-    wait(COOLDOWN_SECONDS);
-    setSent(true);
-  });
+  }
+
+  // /users/me responde 403 a una cuenta sin verificar: la sesión se relee con el refresh.
+  async function checkVerified() {
+    setSent(false);
+    setNotVerified(false);
+    setCheckError(null);
+    setCheckPending(true);
+    try {
+      const session = await refreshSession();
+      if (!session) setCheckError('No se pudo comprobar tu sesión. Probá de nuevo.');
+      else if (session.user.emailVerified) updateUser(session.user);
+      else setNotVerified(true);
+    } finally {
+      setCheckPending(false);
+    }
+  }
 
   return (
     <AuthLayout title="Revisá tu correo">
@@ -60,12 +86,21 @@ export function CheckEmailPage({ email }: { email: string }) {
           Listo, te enviamos un email nuevo.
         </p>
       )}
-      <FormError message={resend.error} />
+      {notVerified && (
+        <p role="status" className="text-sm font-semibold text-ink-muted">
+          Todavía no verificaste tu email. Abrí el link del mail.
+        </p>
+      )}
+      <FormError message={resendError ?? checkError} />
       <div className="flex flex-col gap-3">
+        <Button type="button" disabled={checkPending} onClick={() => void checkVerified()}>
+          Ya verifiqué
+        </Button>
         <Button
           type="button"
-          disabled={resend.pending || secondsLeft > 0}
-          onClick={() => void resend.run(new FormData())}
+          variant="secondary"
+          disabled={resendPending || secondsLeft > 0}
+          onClick={() => void resend()}
         >
           {secondsLeft > 0 ? `Reenviar en ${formatWait(secondsLeft)}` : 'Reenviar email'}
         </Button>

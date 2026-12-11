@@ -12,7 +12,7 @@ import { users } from '../../../db/schema';
 import { resetDb } from '../../../test/db';
 import { cookieValue, refreshCookieFrom, validRegistration } from '../../../test/auth-helpers';
 import type { GoogleVerifier } from '../google-verifier';
-import type { MailMessage, Mailer } from '../mailer';
+import { MailerError, type MailMessage, type Mailer } from '../mailer';
 
 const INVALID_TOKEN = {
   code: 'INVALID_TOKEN',
@@ -144,6 +144,11 @@ describe('registro con contraseña y mail de verificación', () => {
     expect(attempts).toHaveLength(1);
     const token = tokenOf(attempts[0]!);
     expect(error).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(error.mock.calls[0]![0]))).toEqual({
+      event: 'auth.verification.send_failed',
+      userId,
+      reason: 'Error',
+    });
     const logged = [error, warn, info, log]
       .flatMap((spy) => spy.mock.calls.flat())
       .map((arg) => (typeof arg === 'string' ? arg : (JSON.stringify(arg) ?? String(arg))))
@@ -329,6 +334,73 @@ describe('POST /api/v1/auth/resend-verification', () => {
     expect(await isVerified(userId)).toBe(false);
     expect((await verify(app, { token: newToken })).status).toBe(200);
     expect(await isVerified(userId)).toBe(true);
+  });
+
+  describe('si el envío falla (Resend caído)', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    function flakyMailer() {
+      const sent: MailMessage[] = [];
+      const state = { failing: false };
+      const mailer: Mailer = async (message) => {
+        if (state.failing) throw new MailerError('Resend respondió 500');
+        sent.push(message);
+      };
+      return { sent, state, mailer };
+    }
+
+    it('responde 502 UPSTREAM_ERROR y deja el link anterior válido, sin reiniciar la espera ni gastar cupo', async () => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const { sent, state, mailer } = flakyMailer();
+      const app = createApp({ mailer });
+      const { userId, accessToken } = await registered(app);
+      const before = await tokenRows();
+      advance(61_000);
+
+      state.failing = true;
+      // Cinco fallos seguidos: sin espera nueva y sin gastar los 5 reenvíos por hora.
+      for (let i = 0; i < 5; i++) {
+        const res = await resend(app, accessToken);
+        expect(res.status).toBe(502);
+        expect(apiErrorSchema.parse(res.body).error).toMatchObject({
+          code: 'UPSTREAM_ERROR',
+          message: 'No se pudo enviar el email. Probá de nuevo.',
+        });
+      }
+      expect(await tokenRows()).toEqual(before);
+      expect(error).toHaveBeenCalledTimes(5);
+      expect(JSON.parse(String(error.mock.calls[0]![0]))).toEqual({
+        event: 'auth.verification.send_failed',
+        userId,
+        reason: 'Resend respondió 500',
+      });
+
+      // Con Resend de vuelta: se puede reenviar enseguida (la espera sigue contando desde el registro)
+      // y los cinco reenvíos por hora siguen disponibles.
+      state.failing = false;
+      for (let i = 0; i < 5; i++) {
+        expect((await resend(app, accessToken)).status).toBe(204);
+        advance(61_000);
+      }
+      expect((await resend(app, accessToken)).status).toBe(429);
+      expect(sent).toHaveLength(6);
+    });
+
+    it('el link anterior sigue sirviendo después del 502', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const { sent, state, mailer } = flakyMailer();
+      const app = createApp({ mailer });
+      const { userId, accessToken } = await registered(app);
+      advance(61_000);
+      state.failing = true;
+      expect((await resend(app, accessToken)).status).toBe(502);
+      expect((await verify(app, { token: tokenOf(sent[0]!) })).status).toBe(200);
+      expect(await isVerified(userId)).toBe(true);
+    });
   });
 
   it('con el email ya verificado → 204 sin enviar nada', async () => {

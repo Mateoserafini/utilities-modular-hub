@@ -27,13 +27,24 @@ export interface VerificationMailOptions {
 const INVALID_TOKEN = 'El link de verificación no es válido o venció. Pedí uno nuevo.';
 const MAILER_MISSING = 'El envío de emails no está configurado.';
 
-/** Emite un token nuevo (invalida los anteriores) y manda el mail con el link. */
-async function issueAndSend(
+/** Log de un envío fallido: solo evento, usuario y motivo; nunca el token ni el contenido del mail. */
+function logSendFailure(userId: string, err: unknown): void {
+  const reason = err instanceof MailerError ? err.message : (err as Error)?.name;
+  console.error(JSON.stringify({ event: 'auth.verification.send_failed', userId, reason }));
+}
+
+/**
+ * Manda el mail con un token nuevo y recién entonces lo guarda (invalida los anteriores):
+ * si el envío falla, el token anterior sigue válido y la espera de reenvío no se reinicia.
+ */
+async function sendAndIssue(
   mailer: Mailer,
   appUrl: string,
   user: { id: string; email: string; name: string },
 ): Promise<void> {
   const token = randomBytes(32).toString('base64url');
+  const link = `${appUrl}/verify-email?token=${token}`;
+  await mailer(verificationEmail(user, link));
   const now = Date.now();
   await getDb().transaction((tx) =>
     repo.replaceVerificationToken(tx, {
@@ -44,8 +55,6 @@ async function issueAndSend(
       expiresAt: new Date(now + VERIFICATION_TOKEN_TTL_MS),
     }),
   );
-  const link = `${appUrl}/verify-email?token=${token}`;
-  await mailer(verificationEmail(user, link));
 }
 
 /**
@@ -64,12 +73,9 @@ export async function sendVerificationAfterRegister(
     return;
   }
   try {
-    await issueAndSend(options.mailer, options.appUrl, user);
+    await sendAndIssue(options.mailer, options.appUrl, user);
   } catch (err) {
-    const reason = err instanceof MailerError ? err.message : (err as Error)?.name;
-    console.error(
-      JSON.stringify({ event: 'auth.verification.send_failed', userId: user.id, reason }),
-    );
+    logSendFailure(user.id, err);
   }
 }
 
@@ -82,12 +88,10 @@ export async function resendVerification(
   if (!user) throw new UnauthorizedError();
   if (user.emailVerified) return;
   try {
-    await issueAndSend(options.mailer, options.appUrl, user);
+    await sendAndIssue(options.mailer, options.appUrl, user);
   } catch (err) {
     if (!(err instanceof MailerError)) throw err;
-    console.error(
-      JSON.stringify({ event: 'auth.verification.send_failed', userId, reason: err.message }),
-    );
+    logSendFailure(userId, err);
     throw new UpstreamError('No se pudo enviar el email. Probá de nuevo.');
   }
 }

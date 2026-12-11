@@ -7,14 +7,31 @@ import rateLimit, {
   type Store,
 } from 'express-rate-limit';
 import { getDb } from '../../config/db';
-import { AppError } from '../errors/app-error';
+import { AppError, ServiceUnavailableError } from '../errors/app-error';
 
-/** Store de express-rate-limit sobre Postgres: el contador sobrevive entre instancias serverless. */
+const STORE_UNAVAILABLE = 'No se pudo procesar el pedido. Probá de nuevo en unos minutos.';
+
+/**
+ * Store de express-rate-limit sobre Postgres: el contador sobrevive entre instancias serverless.
+ * Si la base falla, loguea el evento (sin IP, usuario ni email) y, según `failClosed`, corta con 503
+ * o deja pasar la request sin contarla.
+ */
 class PostgresStore implements Store {
   private windowMs = 60_000;
   readonly localKeys = false;
 
-  constructor(readonly prefix: string) {}
+  constructor(
+    readonly name: string,
+    private readonly failClosed: boolean,
+  ) {}
+
+  get prefix(): string {
+    return `auth:${this.name}`;
+  }
+
+  private logStoreError(): void {
+    console.warn(JSON.stringify({ event: 'auth.rate_limit.store_error', name: this.name }));
+  }
 
   init(options: Options): void {
     this.windowMs = options.windowMs;
@@ -25,6 +42,16 @@ class PostgresStore implements Store {
   }
 
   async increment(key: string): Promise<ClientRateLimitInfo> {
+    try {
+      return await this.incrementInDb(key);
+    } catch {
+      this.logStoreError();
+      if (this.failClosed) throw new ServiceUnavailableError(STORE_UNAVAILABLE);
+      return { totalHits: 0, resetTime: undefined };
+    }
+  }
+
+  private async incrementInDb(key: string): Promise<ClientRateLimitInfo> {
     const resetAt = new Date(Date.now() + this.windowMs);
     const result = await getDb().execute<{ hits: number; reset_at: Date | string }>(sql`
       insert into rate_limits (key, hits, reset_at)
@@ -39,9 +66,13 @@ class PostgresStore implements Store {
   }
 
   async decrement(key: string): Promise<void> {
-    await getDb().execute(
-      sql`update rate_limits set hits = greatest(hits - 1, 0) where key = ${this.key(key)}`,
-    );
+    try {
+      await getDb().execute(
+        sql`update rate_limits set hits = greatest(hits - 1, 0) where key = ${this.key(key)}`,
+      );
+    } catch {
+      this.logStoreError();
+    }
   }
 
   async resetKey(key: string): Promise<void> {
@@ -51,15 +82,21 @@ class PostgresStore implements Store {
 
 const WINDOW_MS = 15 * 60 * 1000;
 
-export function authRateLimit(name: string, max: number): RateLimitRequestHandler {
+/**
+ * `failClosed`: para endpoints que mandan mails. Si la base del limitador falla, responde 503
+ * sin ejecutar el handler (en vez de dejar pasar sin límite).
+ */
+export function authRateLimit(
+  name: string,
+  max: number,
+  options: { failClosed?: boolean } = {},
+): RateLimitRequestHandler {
   return rateLimit({
     windowMs: WINDOW_MS,
     limit: max,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
-    store: new PostgresStore(`auth:${name}`),
-    // Si la DB del limitador falla, no bloqueamos el login: la request sigue y falla o no por sí misma.
-    passOnStoreError: true,
+    store: new PostgresStore(name, options.failClosed ?? false),
     handler: (_req, _res, next) => {
       next(
         new AppError(429, 'RATE_LIMITED', 'Demasiados intentos. Probá de nuevo en unos minutos.'),
@@ -78,18 +115,22 @@ export function userRateLimit(options: {
   max: number;
   message: string;
   skip?: (req: Request) => Promise<boolean>;
+  failClosed?: boolean;
+  /** Las respuestas de error (>= 400) no cuentan para el tope. */
+  skipFailedRequests?: boolean;
 }): RateLimitRequestHandler {
   return rateLimit({
     windowMs: options.windowMs,
     limit: options.max,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
-    store: new PostgresStore(`auth:${options.name}`),
+    store: new PostgresStore(options.name, options.failClosed ?? false),
+    // Un reenvío fallido no gasta cupo: se devuelve el conteo cuando la respuesta es un error.
+    skipFailedRequests: options.skipFailedRequests ?? false,
     // Va después de requireAuth: sin userId no hay a quién contar (no debería pasar).
     keyGenerator: (req) => req.userId ?? 'anonymous',
     validate: { keyGeneratorIpFallback: false },
     ...(options.skip ? { skip: options.skip } : {}),
-    passOnStoreError: true,
     handler: (_req, _res, next) => {
       next(new AppError(429, 'RATE_LIMITED', options.message));
     },

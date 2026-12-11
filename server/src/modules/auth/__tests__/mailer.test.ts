@@ -40,6 +40,20 @@ describe('createResendMailer', () => {
     expect(init?.signal).toBeInstanceOf(AbortSignal);
   });
 
+  it('usa un timeout de 5 s por defecto y permite configurarlo', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    const fetchMock = vi.fn<typeof fetch>(async () => jsonResponse(200, { id: 'email-1' }));
+    await createResendMailer({ apiKey: API_KEY, from: FROM, fetch: fetchMock })(message);
+    expect(timeout).toHaveBeenLastCalledWith(5_000);
+    await createResendMailer({
+      apiKey: API_KEY,
+      from: FROM,
+      fetch: fetchMock,
+      timeoutMs: 1_500,
+    })(message);
+    expect(timeout).toHaveBeenLastCalledWith(1_500);
+  });
+
   it('una respuesta que no es 2xx → error sin la API key', async () => {
     const fetchMock = vi.fn<typeof fetch>(async () =>
       jsonResponse(422, { name: 'validation_error', message: 'Invalid `from` field.' }),

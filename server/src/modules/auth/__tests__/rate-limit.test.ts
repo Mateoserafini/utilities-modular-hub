@@ -1,15 +1,97 @@
 import request from 'supertest';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { apiErrorSchema } from '@hub/shared';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { apiErrorSchema, authResponseSchema } from '@hub/shared';
 import { createApp } from '../../../app';
-import { closeDb } from '../../../config/db';
+import { closeDb, getDb } from '../../../config/db';
 import { resetDb } from '../../../test/db';
+import { validRegistration } from '../../../test/auth-helpers';
+import type { MailMessage, Mailer } from '../mailer';
 
 beforeEach(resetDb);
 afterAll(closeDb);
 
 const badLogin = (app: ReturnType<typeof createApp>) =>
   request(app).post('/api/v1/auth/login').send({ email: 'x@example.com', password: 'nope' });
+
+describe('si falla la base del limitador', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  async function setup() {
+    const sent: MailMessage[] = [];
+    const mailer: Mailer = async (message) => {
+      sent.push(message);
+    };
+    const app = createApp({ mailer });
+    const reg = await request(app).post('/api/v1/auth/register').send(validRegistration);
+    const { data } = authResponseSchema.parse(reg.body);
+    sent.length = 0;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(getDb(), 'execute').mockRejectedValue(new Error('db caída con ana@example.com'));
+    return { app, sent, warn, error, accessToken: data.accessToken };
+  }
+
+  const loggedEvents = (spy: { mock: { calls: unknown[][] } }) =>
+    spy.mock.calls.map(([line]) => JSON.parse(String(line)) as unknown);
+
+  it('reenviar verificación responde 503 sin mandar el mail y loguea sin datos personales', async () => {
+    const { app, sent, warn, error, accessToken } = await setup();
+    const res = await request(app)
+      .post('/api/v1/auth/resend-verification')
+      .set('Authorization', `Bearer ${accessToken}`);
+    expect(res.status).toBe(503);
+    expect(apiErrorSchema.parse(res.body).error).toMatchObject({
+      code: 'SERVICE_UNAVAILABLE',
+      message: 'No se pudo procesar el pedido. Probá de nuevo en unos minutos.',
+    });
+    expect(sent).toHaveLength(0);
+    expect(loggedEvents(warn)).toEqual([{ event: 'auth.rate_limit.store_error', name: 'resend' }]);
+    expect(JSON.stringify([warn.mock.calls, error.mock.calls])).not.toContain('ana@example.com');
+  });
+
+  it('el límite por usuario también corta: 503 sin mail', async () => {
+    const { app, sent, accessToken } = await setup();
+    const real = getDb().execute as unknown as ReturnType<typeof vi.fn>;
+    // El límite por IP ('resend') pasa; falla solo el contador por usuario.
+    let calls = 0;
+    real.mockImplementation(async () => {
+      if (++calls === 1) return { rows: [{ hits: 1, reset_at: new Date(Date.now() + 60_000) }] };
+      throw new Error('db caída');
+    });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(Date.now() + 61_000));
+    try {
+      const res = await request(app)
+        .post('/api/v1/auth/resend-verification')
+        .set('Authorization', `Bearer ${accessToken}`);
+      expect(res.status).toBe(503);
+      expect(sent).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('login sigue funcionando y deja el log de la falla', async () => {
+    const { app, warn } = await setup();
+    const res = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: validRegistration.email, password: validRegistration.password });
+    expect(res.status).toBe(200);
+    expect(loggedEvents(warn)).toEqual([{ event: 'auth.rate_limit.store_error', name: 'login' }]);
+  });
+
+  it('al dejar pasar, la librería no loguea errores de validación', async () => {
+    const { app } = await setup();
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await request(app)
+      .post('/api/v1/auth/register')
+      .send({ ...validRegistration, email: 'otra@example.com' });
+    expect(res.status).toBe(201);
+    expect(error.mock.calls.flat().join(' ')).not.toMatch(/ERR_ERL/);
+  });
+});
 
 describe('rate limiting de auth', () => {
   it('superado el máximo, login responde 429 RATE_LIMITED con formato estándar', async () => {

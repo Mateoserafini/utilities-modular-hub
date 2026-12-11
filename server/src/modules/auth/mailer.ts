@@ -19,7 +19,7 @@ export class MailerError extends Error {
 }
 
 const RESEND_URL = 'https://api.resend.com/emails';
-const TIMEOUT_MS = 10_000;
+const DEFAULT_TIMEOUT_MS = 5_000;
 
 const resendResponseSchema = z.object({ id: z.string().min(1) });
 
@@ -28,6 +28,8 @@ export function createResendMailer(options: {
   apiKey: string;
   from: string;
   fetch?: typeof fetch;
+  /** Tope de espera a Resend; el registro lo aguarda dentro de la request. */
+  timeoutMs?: number;
 }): Mailer {
   const fetchImpl = options.fetch ?? fetch;
   return async ({ to, subject, html, text }) => {
@@ -35,7 +37,7 @@ export function createResendMailer(options: {
     try {
       res = await fetchImpl(RESEND_URL, {
         method: 'POST',
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS),
         headers: {
           Authorization: `Bearer ${options.apiKey}`,
           'Content-Type': 'application/json',

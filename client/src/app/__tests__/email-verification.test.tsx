@@ -112,6 +112,32 @@ describe('pantalla "Revisá tu correo"', () => {
     expect(screen.getByRole('heading', { name: 'Revisá tu correo' })).toBeInTheDocument();
   });
 
+  it('"Ya verifiqué" vuelve a consultar la sesión y, si ya está verificado, entra al Hub', async () => {
+    let calls = 0;
+    const api = mockApi({
+      '/auth/refresh': () => [200, ++calls === 1 ? unverifiedOk : authOk],
+      ...hubData,
+    });
+    renderAt('/');
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Ya verifiqué' }));
+    expect(await screen.findByRole('heading', { name: 'Resumen' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Revisá tu correo' })).not.toBeInTheDocument();
+    const refresh = callsTo(api, '/auth/refresh');
+    expect(refresh).toHaveLength(2);
+    expect(refresh[1]![1]!.method).toBe('POST');
+  });
+
+  it('"Ya verifiqué" con el email todavía sin verificar avisa y se queda en la pantalla', async () => {
+    const api = mockApi({ '/auth/refresh': () => [200, unverifiedOk] });
+    renderAt('/');
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Ya verifiqué' }));
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Todavía no verificaste tu email. Abrí el link del mail.',
+    );
+    expect(screen.getByRole('heading', { name: 'Revisá tu correo' })).toBeInTheDocument();
+    expect(callsTo(api, '/auth/refresh')).toHaveLength(2);
+  });
+
   it('"Cerrar sesión" vuelve al login', async () => {
     const api = mockApi({
       '/auth/refresh': () => [200, unverifiedOk],

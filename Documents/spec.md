@@ -15,7 +15,7 @@
 - **Media:** **Cloudinary** para fotos de perfil (y futuras imágenes).
 - **Email:** **Resend** (API HTTP vía `fetch`, sin SDK) para el mail de verificación de cuentas con contraseña.
 - **Testing:** **Vitest** (+ Supertest) para tests unitarios e integración modulares, y **Playwright** para tests End-to-End en navegador real (Desktop y Mobile).
-- **Despliegue:** cada push a la rama `production` publica solo (Vercel ignora `develop` y `main`). Las migraciones no corren en el deploy: se aplican a Neon a mano, con la URL directa, antes de publicar. Vercel instala con `NODE_ENV=development` (con `production`, pnpm omite las devDependencies) y la app exige `NODE_ENV=production` en sus variables.
+- **Despliegue:** cada push a la rama `production` publica solo (Vercel ignora `develop` y `main`). Las migraciones no corren en el deploy: se aplican a Neon a mano, con la URL directa, antes de publicar. Vercel instala con `NODE_ENV=development` (con `production`, pnpm omite las devDependencies) y la app exige `NODE_ENV=production` en sus variables: con `VERCEL` definida y `NODE_ENV` ausente o vacío, `parseEnv` lanza un error que nombra `NODE_ENV` y la función no arranca (la entrada `server/src/vercel.ts` lo muestra como falla de inicio); en local, sin `NODE_ENV`, el default sigue siendo `development`.
 
 ### 1.2. Estructura Modular de Carpetas
 
@@ -251,7 +251,7 @@ Un usuario tiene a lo sumo un token vigente: emitir uno nuevo borra los anterior
   - **Contraseñas:** hasheadas con **`bcryptjs`** (implementación JS pura, sin binarios nativos, apta para Vercel Serverless) con cost >= 12; `password_hash` nunca se serializa en respuestas ni logs.
   - **CORS estricto:** allowlist explícita mediante `CORS_ALLOWED_ORIGINS` (en desarrollo solo el origen/puerto específico del cliente, ej. `http://localhost:5173`; en producción solo el dominio exacto de producción, `https://modular-hub.matuserafini.com`). Además, un middleware (`origin-guard`) responde `403 FORBIDDEN_ORIGIN` a todo pedido con `Origin` fuera de la lista que tampoco sea el propio origen de la API (protocolo + `Host`, que depende de `trust proxy`); los pedidos sin `Origin` pasan. Sin esto `cors` solo omitiría los headers y la request se ejecutaría igual.
   - **Validación estricta de payloads:** todos los `body`, `query` y `params` pasan por esquemas **Zod** que descartan propiedades desconocidas, junto con límite de tamaño en `express.json({ limit: '100kb' })`.
-  - **Protección adicional:** `helmet` para headers de seguridad HTTP y rate limiting en rutas de autenticación (`/auth/login`, `/auth/register`, `/auth/google`, `/auth/refresh`, `/auth/verify-email`, `/auth/resend-verification`): `AUTH_RATE_LIMIT_MAX` (default 20) pedidos cada 15 min por IP y por ruta (`/auth/refresh` tolera 10 veces más, porque el client lo llama en cada carga de página), con contadores en la tabla `rate_limits`. Si la base del limitador falla, el pedido sigue (`passOnStoreError`). Excedido: `429 RATE_LIMITED`.
+  - **Protección adicional:** `helmet` para headers de seguridad HTTP y rate limiting en rutas de autenticación (`/auth/login`, `/auth/register`, `/auth/google`, `/auth/refresh`, `/auth/verify-email`, `/auth/resend-verification`): `AUTH_RATE_LIMIT_MAX` (default 20) pedidos cada 15 min por IP y por ruta (`/auth/refresh` tolera 10 veces más, porque el client lo llama en cada carga de página), con contadores en la tabla `rate_limits`. Si la base del limitador falla, cada falla se loguea como JSON `{ "event": "auth.rate_limit.store_error", "name": "<limitador>" }` (sin IP, usuario ni email) y, en los limitadores que mandan mails (`/auth/resend-verification`, tanto el de IP como el tope por usuario, y el pedido de recuperación de contraseña), el pedido se corta con `503 SERVICE_UNAVAILABLE` ("No se pudo procesar el pedido. Probá de nuevo en unos minutos.") sin enviar nada (opción `failClosed`); en los demás (login, registro, Google, refresh, verify-email) el pedido sigue sin contarse. Excedido: `429 RATE_LIMITED`.
   - **Proxy:** `trust proxy` activado (en Vercel la IP real llega por `X-Forwarded-For`).
 
 ### Endpoints
@@ -265,7 +265,7 @@ Un usuario tiene a lo sumo un token vigente: emitir uno nuevo borra los anterior
 | **Auth** | `POST /api/v1/auth/refresh` | Lee el Refresh Token de la cookie, lo rota y emite nuevo Access Token. Un token rotado hace menos de 30 s se acepta otra vez y emite otra sesión (respuesta abortada por navegación, dos pestañas); reusarlo después se trata como robo y borra todos los refresh tokens del usuario. Si la fila desaparece mientras se rota (un logout simultáneo la borró), responde 401 sin cerrar las demás sesiones. El uso de la ventana de gracia y la detección de robo dejan un aviso en los logs (JSON con `event` y `userId`, nunca el token). |
 | **Auth** | `POST /api/v1/auth/logout` | Borra el Refresh Token actual y la cookie; responde `204` (un token cerrado nunca entra en la ventana de gracia). |
 | **Auth** | `POST /api/v1/auth/verify-email` | Público (sin access token), con rate limit. Body `{ token }`. Token válido → marca `email_verified = true`, borra el token y responde `200 { data: { emailVerified: true } }`. Desconocido, usado o vencido → `400 INVALID_TOKEN` ("El link de verificación no es válido o venció. Pedí uno nuevo.") sin cambiar nada. |
-| **Auth** | `POST /api/v1/auth/resend-verification` | Requiere access token (se chequea antes de cualquier límite: sin token → `401` sin consumir cupo). Límites por usuario: 60 s desde el último mail enviado (registro o reenvío) y 5 reenvíos por hora; excedido → `429 RATE_LIMITED` con header `Retry-After` (segundos que faltan), sin emitir ni enviar nada. Sin verificar → emite un token nuevo (invalida el anterior), envía el mail y responde `204`. Ya verificado → `204` sin enviar. Sin mailer configurado (sin `RESEND_API_KEY` fuera de desarrollo) → `503 SERVICE_UNAVAILABLE` ("El envío de emails no está configurado."). |
+| **Auth** | `POST /api/v1/auth/resend-verification` | Requiere access token (se chequea antes de cualquier límite: sin token → `401` sin consumir cupo). Límites por usuario: 60 s desde el último mail enviado (registro o reenvío) y 5 reenvíos por hora; excedido → `429 RATE_LIMITED` con header `Retry-After` (segundos que faltan), sin emitir ni enviar nada. Sin verificar → envía el mail con un token nuevo y, solo si el envío salió, lo guarda (invalida el anterior) y responde `204`. Si Resend falla → `502 UPSTREAM_ERROR` ("No se pudo enviar el email. Probá de nuevo."): el link anterior sigue válido, la espera de 60 s no se reinicia y el intento no gasta uno de los 5 reenvíos por hora. Ya verificado → `204` sin enviar. Sin mailer configurado (sin `RESEND_API_KEY` fuera de desarrollo) → `503 SERVICE_UNAVAILABLE` ("El envío de emails no está configurado."). |
 | **Users** | `GET /api/v1/users/me` | Obtiene perfil, preferencias (`baseCurrency`, `timezone`, `theme`, `cardPaymentMode`, `iibbRate`) y módulos activos. |
 | **Users** | `PATCH /api/v1/users/me` | Actualiza nombre, `baseCurrency`, `timezone`, `theme`, `cardPaymentMode`, `iibbRate`. |
 | **Users** | `POST /api/v1/users/me/avatar` | Sube foto de perfil a Cloudinary (máx. 2 MB, `413` si la supera; PNG, JPEG o WebP, el tipo se detecta por los primeros bytes y no por el `Content-Type`) y guarda `avatarUrl`. Sin `CLOUDINARY_URL`, o con un valor inválido (se ignora con un aviso que no muestra el valor), responde 503; el resto de la API funciona igual. |
@@ -314,11 +314,11 @@ Un usuario tiene a lo sumo un token vigente: emitir uno nuevo borra los anterior
      - Inserta `user_modules` (`expenses = true`, `habits = true`).
      - Siembra las categorías iniciales atómicas en `expense_categories` (gastos e ingresos) asignadas a ese `user_id`.
   4. Genera Access Token + Refresh Token (guardando `token_hash` en `refresh_tokens`) y retorna los datos del usuario (`emailVerified: false`).
-  5. Después de confirmar la transacción, emite un token de verificación (vence en 1 hora) y envía con Resend, dentro de la misma request, el mail con el link `${APP_URL}/verify-email?token=<token>` (CU-12).
+  5. Después de confirmar la transacción, genera un token de verificación (vence en 1 hora), envía con Resend (timeout de 5 s), dentro de la misma request, el mail con el link `${APP_URL}/verify-email?token=<token>` y recién entonces guarda el token (CU-12).
 - **Flujos alternativos / Excepciones:**
   - *Email ya registrado:* retorna `409 Conflict` con mensaje claro.
   - *Contraseña débil o email inválido:* retorna `400 Validation Error`.
-  - *Falla el envío del mail:* el registro igual responde `201`; el error se loguea sin el token y el usuario puede pedir otro mail (CU-12).
+  - *Falla el envío del mail:* el registro igual responde `201`; el error se loguea como JSON `{ event: "auth.verification.send_failed", userId, reason }` (igual que en el reenvío, sin el token ni el contenido del mail), no queda token y el usuario puede pedir otro mail (CU-12).
   - *Sin `RESEND_API_KEY`:* en desarrollo el link se loguea con `console.info` para probar localmente; en producción se loguea un aviso sin el link.
 - **Postcondiciones:** Usuario autenticado pero con el email sin verificar: solo ve la pantalla "Revisá tu correo" y los endpoints privados responden `403 EMAIL_NOT_VERIFIED` hasta que verifique (CU-12). Sus categorías editables quedan listas para cuando lo haga.
 
@@ -438,14 +438,20 @@ Un usuario tiene a lo sumo un token vigente: emitir uno nuevo borra los anterior
   3. El backend busca el SHA-256 del token en `email_verification_tokens`; si existe y no venció, marca `users.email_verified = true` y borra el token (un solo uso).
   4. Responde `200 { data: { emailVerified: true } }`; el cliente muestra el éxito y, si hay sesión abierta, actualiza el usuario y habilita el Hub.
 - **Flujo alternativo (reenviar):**
-  1. Desde la pantalla "Revisá tu correo" (que muestra su email, "Reenviar email" y "Cerrar sesión"), el usuario pide otro mail. El botón queda deshabilitado con una cuenta regresiva ("Reenviar en m:ss") durante los 60 s posteriores al último envío.
+  1. Desde la pantalla "Revisá tu correo" (que muestra su email, "Ya verifiqué", "Reenviar email" y "Cerrar sesión"), el usuario pide otro mail. El botón queda deshabilitado con una cuenta regresiva ("Reenviar en m:ss") durante los 60 s posteriores al último envío.
   2. El cliente envía `POST /api/v1/auth/resend-verification` con su access token.
-  3. El backend borra los tokens anteriores del usuario, emite uno nuevo, envía el mail y responde `204`. Si la cuenta ya está verificada responde `204` sin enviar nada.
+  3. El backend envía el mail con un token nuevo y, solo después de que el envío salió, borra los anteriores del usuario, guarda el nuevo y responde `204`. Si la cuenta ya está verificada responde `204` sin enviar nada.
+- **Flujo alternativo ("Ya verifiqué"):**
+  1. El usuario verificó desde otra pestaña o dispositivo y toca "Ya verifiqué" en la pantalla "Revisá tu correo".
+  2. El cliente envía `POST /api/v1/auth/refresh` (devuelve el usuario de la sesión; `/users/me` responde `403` a una cuenta sin verificar).
+  3. Si el usuario ya está verificado, el cliente lo actualiza y aparece el Hub. Si no, muestra "Todavía no verificaste tu email. Abrí el link del mail." y se queda en la pantalla.
 - **Excepciones:**
   - *Link inválido, ya usado o vencido:* `400 INVALID_TOKEN` ("El link de verificación no es válido o venció. Pedí uno nuevo."), sin cambiar nada; el cliente muestra ese mensaje.
   - *Demasiados pedidos de verificación o reenvío:* `429 RATE_LIMITED`; en el reenvío, con `Retry-After` y por usuario (60 s entre envíos, 5 por hora).
   - *Link ya usado con la sesión abierta y el email ya verificado:* el cliente muestra "Tu email ya está verificado." y ofrece ir al Hub, en vez del error.
   - *Envío de emails no configurado:* el reenvío responde `503 SERVICE_UNAVAILABLE`.
+  - *Resend falla en el reenvío:* `502 UPSTREAM_ERROR`; se conserva el link anterior, no se reinicia la espera ni se consume cupo.
+  - *Falla la base del limitador:* el reenvío responde `503 SERVICE_UNAVAILABLE` ("No se pudo procesar el pedido. Probá de nuevo en unos minutos.") sin enviar el mail.
 - **Postcondiciones:** `users.email_verified = true`, sin tokens de verificación pendientes para el usuario y acceso completo a los endpoints privados.
 
 ---
