@@ -26,7 +26,7 @@ await build({
   bundle: true,
   platform: 'node',
   format: 'esm',
-  target: 'node24',
+  target: 'node26',
   // pg lo carga solo si se pide el driver nativo, que no se usa.
   external: ['pg-native'],
   // Las dependencias CommonJS empaquetadas en ESM necesitan un `require` real.
@@ -40,7 +40,7 @@ writeFileSync(
   `${funcDir}/.vc-config.json`,
   JSON.stringify(
     {
-      runtime: 'nodejs24.x',
+      runtime: 'nodejs26.x',
       handler: 'index.mjs',
       launcherType: 'Nodejs',
       shouldAddHelpers: false,

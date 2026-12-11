@@ -13,7 +13,7 @@ Hub de utilidades personales: **Gestor de Gastos** (con dólares e impuestos de 
 
 ### Requisitos
 
-- **Node 24+** y **pnpm 12** (`npm i -g pnpm` si no lo tenés).
+- **Node 26 (LTS)** y **pnpm 12** (`npm i -g pnpm` si no lo tenés).
 - **Docker Desktop** corriendo (la base de datos local es un Postgres en un contenedor).
 
 ### Primera vez
