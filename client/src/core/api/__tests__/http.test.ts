@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   ApiRequestError,
   apiRequest,
+  onEmailNotVerified,
   onSessionExpired,
   setAccessToken,
   getAccessToken,
@@ -27,7 +28,7 @@ const authBody = (accessToken: string) => ({
       baseCurrency: 'ARS',
       timezone: 'America/Argentina/Buenos_Aires',
       theme: 'light',
-      emailVerified: false,
+      emailVerified: true,
       cardPaymentMode: 'pesos',
       iibbRate: '2.00',
     },
@@ -235,6 +236,42 @@ describe('apiRequest', () => {
     expect(err).toMatchObject({ status: 401, message: 'Sesión vencida' });
     expect(getAccessToken()).toBeNull();
     expect(expired).toHaveBeenCalledOnce();
+    off();
+  });
+
+  it('un 403 EMAIL_NOT_VERIFIED avisa, conserva la sesión y lanza el error', async () => {
+    setAccessToken('A1');
+    const notVerified = vi.fn();
+    const off = onEmailNotVerified(notVerified);
+    const fetchMock = mockFetch(() =>
+      json(403, {
+        error: {
+          code: 'EMAIL_NOT_VERIFIED',
+          message: 'Verificá tu email para continuar.',
+          details: [],
+        },
+      }),
+    );
+    const err = (await apiRequest('/api/v1/x', { schema: okSchema }).catch(
+      (e: unknown) => e,
+    )) as ApiRequestError;
+    expect(err).toMatchObject({
+      status: 403,
+      code: 'EMAIL_NOT_VERIFIED',
+      message: 'Verificá tu email para continuar.',
+    });
+    expect(notVerified).toHaveBeenCalledOnce();
+    expect(getAccessToken()).toBe('A1');
+    expect(fetchMock).toHaveBeenCalledOnce();
+    off();
+  });
+
+  it('otro 403 no avisa que falta verificar el email', async () => {
+    const notVerified = vi.fn();
+    const off = onEmailNotVerified(notVerified);
+    mockFetch(() => json(403, { error: { code: 'FORBIDDEN', message: 'No', details: [] } }));
+    await apiRequest('/api/v1/x', { schema: okSchema }).catch(() => undefined);
+    expect(notVerified).not.toHaveBeenCalled();
     off();
   });
 });

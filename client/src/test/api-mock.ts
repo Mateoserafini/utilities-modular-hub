@@ -9,7 +9,7 @@ export const user = {
   baseCurrency: 'ARS',
   timezone: 'America/Argentina/Buenos_Aires',
   theme: 'light',
-  emailVerified: false,
+  emailVerified: true,
   cardPaymentMode: 'pesos',
   iibbRate: '2.00',
 };

@@ -2,7 +2,12 @@ import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { LoginInput, PublicUser, RegisterInput } from '@hub/shared';
 import * as authApi from '../../features/auth/api';
-import { onSessionExpired, refreshSession, setAccessToken } from '../../core/api/http';
+import {
+  onEmailNotVerified,
+  onSessionExpired,
+  refreshSession,
+  setAccessToken,
+} from '../../core/api/http';
 
 type AuthState =
   | { status: 'loading'; user: null }
@@ -48,9 +53,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       );
     });
     const off = onSessionExpired(() => setState({ status: 'anonymous', user: null }));
+    // El servidor es la fuente de verdad: si dice que falta verificar, se muestra "Revisá tu correo".
+    const offNotVerified = onEmailNotVerified(() =>
+      setState((prev) =>
+        prev.status === 'authenticated' && prev.user.emailVerified
+          ? { status: 'authenticated', user: { ...prev.user, emailVerified: false } }
+          : prev,
+      ),
+    );
     return () => {
       active = false;
       off();
+      offNotVerified();
     };
   }, []);
 

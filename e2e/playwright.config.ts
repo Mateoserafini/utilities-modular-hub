@@ -30,7 +30,14 @@ export default defineConfig({
       command:
         'pnpm --filter server db:migrate:test && pnpm --filter server db:seed:e2e && pnpm --filter server exec tsx src/main.ts',
       url: 'http://localhost:3000/api/v1/health',
-      env: { DATABASE_URL: TEST_DATABASE_URL, PORT: '3000', AUTH_RATE_LIMIT_MAX: '10000' },
+      env: {
+        DATABASE_URL: TEST_DATABASE_URL,
+        PORT: '3000',
+        AUTH_RATE_LIMIT_MAX: '10000',
+        E2E_HOOKS: '1',
+        // Sin API key nunca se manda un mail real; en desarrollo el link va a la consola.
+        RESEND_API_KEY: '',
+      },
       reuseExistingServer: !process.env.CI,
       cwd: '..',
     },

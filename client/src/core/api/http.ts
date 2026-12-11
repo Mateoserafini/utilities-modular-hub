@@ -16,6 +16,7 @@ export class ApiRequestError extends Error {
 // El access token vive solo en memoria; el refresh token, en una cookie httpOnly.
 let accessToken: string | null = null;
 const expiredListeners = new Set<() => void>();
+const notVerifiedListeners = new Set<() => void>();
 
 export function getAccessToken(): string | null {
   return accessToken;
@@ -28,6 +29,12 @@ export function setAccessToken(token: string | null): void {
 export function onSessionExpired(listener: () => void): () => void {
   expiredListeners.add(listener);
   return () => expiredListeners.delete(listener);
+}
+
+/** Avisa cuando el servidor responde 403 EMAIL_NOT_VERIFIED: la cuenta todavía no verificó su email. */
+export function onEmailNotVerified(listener: () => void): () => void {
+  notVerifiedListeners.add(listener);
+  return () => notVerifiedListeners.delete(listener);
 }
 
 interface RequestOptions<T> {
@@ -113,7 +120,13 @@ export async function apiRequest<T>(path: string, options: RequestOptions<T> = {
     res = await send(path, method, options.body);
   }
 
-  if (!res.ok) throw await toError(res);
+  if (!res.ok) {
+    const error = await toError(res);
+    if (error.status === 403 && error.code === 'EMAIL_NOT_VERIFIED') {
+      notVerifiedListeners.forEach((listener) => listener());
+    }
+    throw error;
+  }
   if (!options.schema || res.status === 204) return undefined as T;
 
   const parsed = options.schema.safeParse(await res.json());

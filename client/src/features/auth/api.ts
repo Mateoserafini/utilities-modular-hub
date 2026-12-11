@@ -3,6 +3,8 @@ import {
   type AuthResponse,
   type LoginInput,
   type RegisterInput,
+  type VerifyEmailInput,
+  verifyEmailResponseSchema,
 } from '@hub/shared';
 import { apiRequest } from '../../core/api/http';
 
@@ -40,4 +42,17 @@ export async function loginWithGoogle(input: {
     schema: authResponseSchema,
   });
   return res.data;
+}
+
+export async function verifyEmail(token: string): Promise<void> {
+  const body: VerifyEmailInput = { token };
+  await apiRequest('/api/v1/auth/verify-email', {
+    method: 'POST',
+    body,
+    schema: verifyEmailResponseSchema,
+  });
+}
+
+export async function resendVerification(): Promise<void> {
+  await apiRequest('/api/v1/auth/resend-verification', { method: 'POST' });
 }

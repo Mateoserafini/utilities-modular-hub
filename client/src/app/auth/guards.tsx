@@ -1,4 +1,5 @@
 import { Navigate, Outlet, useLocation } from 'react-router';
+import { CheckEmailPage } from '../../features/auth/CheckEmailPage';
 import { useAuth } from './useAuth';
 
 function Splash() {
@@ -15,6 +16,8 @@ export function RequireAuth() {
   if (state.status === 'loading') return <Splash />;
   if (state.status === 'anonymous')
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  // Sin email verificado no hay Hub: solo la pantalla para revisar el correo.
+  if (!state.user.emailVerified) return <CheckEmailPage email={state.user.email} />;
   return <Outlet />;
 }
 

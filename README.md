@@ -24,7 +24,7 @@ Sin internet la app abre, pero no carga ni guarda datos: todo vive en el servido
 - **Para publicar:** trabajar en `develop` y, cuando esté listo, llevar `develop` a `production` (fast-forward) y pushear. `main` se iguala después.
 - **Build:** `pnpm build:vercel` compila el client con Vite y empaqueta la API con esbuild ([`scripts/build-vercel.mjs`](scripts/build-vercel.mjs)) en el formato *Build Output API* de Vercel (`.vercel/output/`, no se sube a git).
 - **Migraciones:** no corren en el deploy. Si un cambio trae migraciones nuevas, hay que aplicarlas a Neon (con la URL *directa*, no la pooled) **antes** de publicar.
-- **Variables de producción** (se cargan en Vercel → Settings → Environment Variables): `DATABASE_URL`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `CORS_ALLOWED_ORIGINS` (`https://modular-hub.matuserafini.com`), `NODE_ENV=production`, `AUTH_RATE_LIMIT_MAX`, `GOOGLE_CLIENT_ID`, `VITE_GOOGLE_CLIENT_ID` y `CLOUDINARY_URL`. Si cambia el dominio, hay que actualizar `CORS_ALLOWED_ORIGINS` y los orígenes autorizados del cliente OAuth en Google Cloud.
+- **Variables de producción** (se cargan en Vercel → Settings → Environment Variables): `DATABASE_URL`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `CORS_ALLOWED_ORIGINS` (`https://modular-hub.matuserafini.com`), `NODE_ENV=production`, `AUTH_RATE_LIMIT_MAX`, `GOOGLE_CLIENT_ID`, `VITE_GOOGLE_CLIENT_ID`, `CLOUDINARY_URL`, `RESEND_API_KEY` (envío del email de verificación) y `APP_URL` (`https://modular-hub.matuserafini.com`, base del link del email; si falta, se usa el primer origen de `CORS_ALLOWED_ORIGINS`). `MAIL_FROM` es opcional (por defecto `Modular Hub <no-reply@matuserafini.com>`). Si cambia el dominio, hay que actualizar `CORS_ALLOWED_ORIGINS`, `APP_URL` y los orígenes autorizados del cliente OAuth en Google Cloud.
 
 ---
 
@@ -69,7 +69,7 @@ Abre el server en `http://localhost:3000` y la app en **http://localhost:5173**.
 
 ### Qué probar en la app
 
-1. **Registro / login**: crear cuenta, recargar (la sesión sigue), cerrar sesión desde el pie del sidebar.
+1. **Registro / login**: crear cuenta; la app muestra "Revisá tu correo" hasta verificar el email. Sin `RESEND_API_KEY` en `.env`, el link de verificación se imprime en la consola del server (`pnpm dev`): abrilo en el navegador. Después: recargar (la sesión sigue), cerrar sesión desde el pie del sidebar.
 2. **Resumen (Hub)**: balance del mes y hábitos de hoy con check de un toque. En Mobile, el botón flotante **+** abre "Nuevo movimiento" o "Marcar hábitos".
 3. **Sidebar**: fijo en Desktop; en Mobile se abre con el botón de menú y se cierra con `Escape`, tocando afuera o al navegar.
 4. **Perfil** (tu nombre al pie del sidebar): nombre, moneda base, zona horaria, tema claro/oscuro, foto, y "Compras en dólares" (modo de pago del resumen + IIBB).

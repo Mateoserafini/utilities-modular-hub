@@ -6,12 +6,31 @@ export function uniqueEmail(prefix = 'e2e'): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`;
 }
 
-export async function registerViaUi(page: Page, name: string, email: string): Promise<void> {
+/** Completa el registro; la cuenta queda sin verificar, en la pantalla "Revisá tu correo". */
+export async function registerUnverifiedViaUi(
+  page: Page,
+  name: string,
+  email: string,
+): Promise<void> {
   await page.goto('/register');
   await page.getByLabel('Nombre').fill(name);
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Contraseña').fill(PASSWORD);
   await page.getByRole('button', { name: 'Crear cuenta' }).click();
+  await expect(page.getByRole('heading', { name: 'Revisá tu correo' })).toBeVisible();
+}
+
+/** Marca el email como verificado con el hook de E2E (el test no puede leer el mail). */
+export async function verifyEmailViaHook(page: Page, email: string): Promise<void> {
+  const res = await page.request.post('/api/v1/__e2e/verify-email', { data: { email } });
+  expect(res.status()).toBe(204);
+}
+
+/** Registra, verifica el email y deja al usuario en el Hub. */
+export async function registerViaUi(page: Page, name: string, email: string): Promise<void> {
+  await registerUnverifiedViaUi(page, name, email);
+  await verifyEmailViaHook(page, email);
+  await page.reload();
   await expect(page.getByRole('heading', { name: 'Resumen' })).toBeVisible();
 }
 

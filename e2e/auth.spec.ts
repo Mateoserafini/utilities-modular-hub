@@ -1,9 +1,33 @@
 import { expect, test } from '@playwright/test';
-import { PASSWORD, openMenuIfMobile, registerViaUi, uniqueEmail } from './helpers';
+import {
+  PASSWORD,
+  openMenuIfMobile,
+  registerUnverifiedViaUi,
+  registerViaUi,
+  uniqueEmail,
+  verifyEmailViaHook,
+} from './helpers';
 
-test('registro, sesión persistente, logout y login', async ({ page, isMobile }) => {
+test('registro, verificación de email, sesión persistente, logout y login', async ({
+  page,
+  isMobile,
+}) => {
   const email = uniqueEmail('auth');
-  await registerViaUi(page, 'Ana E2E', email);
+  await registerUnverifiedViaUi(page, 'Ana E2E', email);
+
+  // Sin verificar solo ve "Revisá tu correo", también en las rutas privadas.
+  await expect(page.getByText(email)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Resumen' })).toHaveCount(0);
+  await page.goto('/habits');
+  await expect(page.getByRole('heading', { name: 'Revisá tu correo' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Hábitos' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Reenviar email' }).click();
+  await expect(page.getByRole('status')).toHaveText('Listo, te enviamos un email nuevo.');
+
+  await verifyEmailViaHook(page, email);
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Resumen' })).toBeVisible();
   await expect(page.getByText('Hola, Ana E2E')).toBeVisible();
 
   await page.reload();
@@ -45,6 +69,15 @@ test('registrar un email que ya existe muestra el error y no abre sesión', asyn
   await expect(page.getByRole('alert')).toHaveText('Ya existe una cuenta con ese email.');
   await expect(page).toHaveURL(/\/register$/);
   await expect(page.getByRole('heading', { name: 'Resumen' })).toHaveCount(0);
+});
+
+test('un link de verificación inválido muestra el error', async ({ page }) => {
+  await page.goto('/verify-email?token=no-existe');
+  await expect(page.getByRole('alert')).toHaveText(
+    'El link de verificación no es válido o venció. Pedí uno nuevo.',
+  );
+  await page.getByRole('link', { name: 'Iniciar sesión' }).click();
+  await expect(page.getByRole('heading', { name: 'Iniciar sesión' })).toBeVisible();
 });
 
 test('sin sesión, una ruta privada redirige al login', async ({ page }) => {
