@@ -287,7 +287,7 @@ Misma regla que la verificación de email: a lo sumo un token vigente por usuari
 | **Users** | `PATCH /api/v1/users/me/modules/:moduleKey` | Activa o desactiva un módulo (`expenses`, `habits`). |
 | **Gastos** | `GET /api/v1/expenses/categories` | Lista categorías activas del usuario (filtrable por `type=expense\|income`). |
 | **Gastos** | `POST /api/v1/expenses/categories` | Crea categoría personalizada (`name`, `type`, `icon`, `color`, `description?`). |
-| **Gastos** | `PATCH /api/v1/expenses/categories/:id` | Edita **cualquier** categoría del usuario (`name`, `icon`, `color`, `description?`). |
+| **Gastos** | `PATCH /api/v1/expenses/categories/:id` | Edita **cualquier** categoría del usuario, también las archivadas (`name`, `icon`, `color`, `description?`). |
 | **Gastos** | `DELETE /api/v1/expenses/categories/:id` | Elimina si no tiene movimientos; archiva (`archived_at`) si ya tiene historial. |
 | **Gastos** | `GET /api/v1/expenses/transactions` | Lista movimientos filtrables por `month=YYYY-MM`, `type`, `categoryId`. |
 | **Gastos** | `POST /api/v1/expenses/transactions` | Registra gasto o ingreso; si `currency !== baseCurrency` (solo USD con base ARS), aplica cotización oficial + impuestos de tarjeta (o tasa manual) y guarda snapshot con desglose. Un monto convertido que no entra en `NUMERIC(14, 2)` responde `400 VALIDATION_ERROR` (al crear y al editar). |
@@ -384,6 +384,7 @@ Misma regla que la verificación de email: a lo sumo un token vigente por usuari
   2. Modifica su nombre, descripción (opcional/nullable), **ícono** SVG y/o **color**.
   3. El frontend envía `PATCH /api/v1/expenses/categories/:id`.
   4. El backend verifica estrictamente que `category.user_id === req.user.id`, valida los nuevos campos con Zod y actualiza el registro.
+  5. También se pueden editar las categorías archivadas (siguen archivadas y fuera del listado activo); borrarlas sigue respondiendo 404.
 - **Excepciones:** Categoría inexistente o perteneciente a otro usuario → `404 Not Found` (protección contra IDOR).
 - **Postcondiciones:** Todos los movimientos pasados y futuros asociados a esa categoría reflejan inmediatamente el nuevo nombre, ícono y color sin alterar otros usuarios.
 

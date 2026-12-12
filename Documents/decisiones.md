@@ -4,6 +4,81 @@
 
 ---
 
+## Sesión 5 — 2026-12-11
+
+### Resumen
+
+Se ejecutó el plan de la sesión 5 (bloques A a D) y quedó **publicado**: robustez de la verificación de email, **recuperación de contraseña por email**, limpieza de lo que quedó de la auditoría de la sesión 2 (preview sin float, categorías archivadas editables, tablas que crecen), **CI en GitHub Actions** y el script `pnpm db:migrate:prod`. Las tareas de servicios (M1 a M5) las hiciste vos; solo queda **M7**: probar la recuperación de contraseña en producción con un mail real.
+
+Gate final: typecheck y lint pasan; tests unitarios shared 82, client 157, server 366; E2E 58/58 (Desktop + Mobile).
+
+### Qué se hizo
+
+| Commit                  | Qué cambió                                                                                                                                                                                                                                                                                                                          |
+| :---------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `4aad1dd` fix(auth)     | Bloque A: un reenvío fallido no borra el token anterior ni gasta cupo (el token nuevo se guarda solo si el mail salió); test del 502; timeout de Resend del registro de 10 s a 5 s; log de falla de envío unificado; botón "Ya verifiqué" (D1); `NODE_ENV` obligatorio en Vercel (D8); rate limit mixto con log de cada falla (D7). |
+| `224e95b` fix(expenses) | Bloque C: la vista previa del formulario de movimientos usa aritmética exacta de `shared` (`convertAmount`) y las categorías archivadas se pueden editar (D6).                                                                                                                                                                      |
+| `73384e2` ci            | Bloque D: workflow de GitHub Actions que corre `pnpm gate` con Postgres en cada push a `develop`, y script `pnpm db:migrate:prod` (respaldo en Neon + migraciones con la URL directa sin mostrarla).                                                                                                                                |
+| `fc01039` ci            | Tras la review: `neonctl` fijado en 9.15.5 y el workflow con permisos `contents: read`.                                                                                                                                                                                                                                             |
+| `6b81e4f` feat(auth)    | Bloque B, server: recuperación de contraseña (CU-13), tabla `password_reset_tokens` y migración `0006`, `forgot-password` y `reset-password`, y limpieza oportunista de tablas que crecen (refresh tokens vencidos y filas vencidas de `rate_limits`). Incluye `spec.md` y E2E.                                                     |
+| `5755ee8` feat(client)  | Bloque B, client: pantallas "¿Olvidaste tu contraseña?" y nueva contraseña, y `catch` de red en `CheckEmailPage`.                                                                                                                                                                                                                   |
+| Este cierre             | Docs: `decisiones.md`, `pendientes.md` y `spec.md` (CU-06 con categorías archivadas).                                                                                                                                                                                                                                               |
+
+### Pendientes resueltos en esta sesión
+
+| Pendiente                                                   | Resolución                                                                                                                                       |
+| :---------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Botón "Ya verifiqué" (D1)                                   | 2026-12-11, `4aad1dd`                                                                                                                            |
+| Un reenvío fallido borraba el token anterior y gastaba cupo | 2026-12-11, `4aad1dd`                                                                                                                            |
+| El registro esperaba a Resend hasta 10 s (timeout)          | 2026-12-11, `4aad1dd` (5 s)                                                                                                                      |
+| Log de error de envío duplicado entre registro y reenvío    | 2026-12-11, `4aad1dd`                                                                                                                            |
+| `FormData` vacío en `CheckEmailPage`                        | 2026-12-11, `4aad1dd`                                                                                                                            |
+| Sin test del 502 del reenvío                                | 2026-12-11, `4aad1dd`                                                                                                                            |
+| Default de `NODE_ENV` (D8)                                  | 2026-12-11, `4aad1dd`                                                                                                                            |
+| Rate limit con la base caída (D7)                           | 2026-12-11, `4aad1dd`                                                                                                                            |
+| Preview del formulario de movimientos con float             | 2026-12-11, `224e95b`                                                                                                                            |
+| Categorías archivadas no se podían editar (D6)              | 2026-12-11, `224e95b`                                                                                                                            |
+| Recuperación de contraseña (D2 a D5)                        | 2026-12-11, `6b81e4f` + `5755ee8`                                                                                                                |
+| Tablas que crecen (`refresh_tokens`, `rate_limits`)         | 2026-12-11, `6b81e4f`                                                                                                                            |
+| Migraciones manuales antes de publicar                      | 2026-12-11, `73384e2` (script `pnpm db:migrate:prod`)                                                                                            |
+| Sin CI                                                      | 2026-12-11, `73384e2` (`.github/workflows/gate.yml`)                                                                                             |
+| Tareas de servicios M1 a M5 (hechas por vos)                | 2026-12-11: rotación de la contraseña de `hub_owner` y de los secretos JWT, orígenes de Google, Cloudinary y rama `backup-pre-0005` borrada (M5) |
+
+### Publicación e infraestructura
+
+- **Migración `0006`:** se aplicó con `pnpm db:migrate:prod`, su **primera corrida real**. Creó la rama de respaldo `backup-pre-migrate-20261211-2055` en Neon (sigue pendiente borrarla cuando producción esté estable; ver `pendientes.md`).
+- **Incidente tras rotar la contraseña de `hub_owner`:** producción respondió brevemente "db down" porque el deployment en ejecución era anterior al cambio (usaba la contraseña vieja). Un redeploy lo arregló y `/health` volvió a `ok`. **Lección:** rotar en Neon → actualizar `DATABASE_URL` en Vercel → redeploy.
+- **Primer run del CI:** el gate pasó en GitHub Actions al pushear a `develop` (run `48901916561`, 5 min 12 s). GitHub avisa que `actions/checkout@v4`, `actions/setup-node@v4` y `pnpm/action-setup@v4` apuntan al runtime Node.js 20, deprecado (pasó a `pendientes.md`, Baja).
+- **Pruebas de humo en producción tras el deploy:** `/health` responde `ok`; `forgot-password` responde 202 y solo trae los headers `RateLimit` del limitador por IP; un token de reseteo inválido da 400; el hook de E2E (`/__e2e`) da 404; `/forgot-password` y `/reset-password` sirven la app (200).
+- **Rama de respaldo `backup-pre-0005`:** borrada por el asistente después de que confirmaste que producción andaba bien (M5).
+
+### Decisiones que tomaste vos
+
+- **D1 a D8:** las decisiones del plan (botón "Ya verifiqué", link de recuperación de 30 min y de un solo uso, cierre de todas las sesiones, mismo mensaje siempre, cuentas de Google, categorías archivadas, rate limit mixto y `NODE_ENV` obligatorio) están en la Sesión 4, "Plan y decisiones para la sesión 5". Se ejecutaron tal cual.
+- **Arranque:** pediste arrancar directamente con la sesión 5 mientras hacías tu parte en paralelo.
+- **Servicios:** "Todo listo por mi lado, me falta solo el M7".
+
+### Decisiones que tomó el asistente
+
+- **Limpieza de tablas que crecen:** solo borra refresh tokens **vencidos**. Los rotados pero no vencidos se conservan, porque la detección de robo los necesita.
+- **Diferencia de tiempo en `forgot-password`:** se acepta que una cuenta existente tarde más que una inexistente (manda un mail). Queda como tapón en `pendientes.md`.
+- **Falla del limitador por cuenta en `forgot-password`:** responde el mismo 202 en silencio. Un 503 revelaría que la cuenta existe.
+- **`CheckEmailPage`:** se sacó el `catch` defensivo que se había pensado agregar, porque `refreshSession` ya atrapa los errores de red.
+- **Anti-enumeración (encontrado por el verificador, con test primero):** el limitador por cuenta de `forgot-password` no manda los headers `RateLimit` ni `Retry-After`; con ellos se distinguía una cuenta existente de una inexistente.
+- **CI:** `neonctl` quedó fijado en 9.15.5 y el workflow con permisos `contents: read`, después de la review.
+
+### Tests cambiados por cambio de requerimiento
+
+- `categories.test.ts`: "una categoría archivada se puede editar (sigue archivada) pero no borrar → 404". Antes esperaba 404 al editar una archivada. Cambió por D6 (CU-06 dice "cualquier categoría"). Se agregó además un test de IDOR para el caso. Ninguna otra aserción se relajó.
+
+### Review y verificación
+
+- `gentle-ai-verify` en los bloques A y B. El de B encontró el problema de los headers del limitador (ver arriba).
+- **Reviews nativas aprobadas:** `review-4660c75e1432ea54` (bloques A + C + D) y `review-8cc96d5e393fc5dc` (bloque B). Sus hallazgos no bloqueantes pasaron a [`pendientes.md`](./pendientes.md) ("Hallazgos de las reviews de la sesión 5").
+- **Gate final:** shared 82, client 157, server 366, E2E 58/58, typecheck y lint.
+
+---
+
 ## Sesión 4 — 2026-12-11
 
 ### Resumen
