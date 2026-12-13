@@ -4,6 +4,44 @@
 
 ---
 
+## Sesión 6 — 2026-12-13
+
+### Resumen
+
+Probaste en producción la recuperación de contraseña (M7) y funciona. Se agregó el módulo **"Dividir gastos"**: una calculadora instantánea, sin guardar nada, que reparte un total en partes iguales y dice quién le paga cuánto a quién, con un botón para copiar el mensaje y mandarlo al grupo.
+
+### Pendientes resueltos en esta sesión
+
+| Pendiente                                              | Resolución                  |
+| :----------------------------------------------------- | :-------------------------- |
+| M7: probar la recuperación de contraseña en producción | 2026-12-13, probado por vos |
+
+### Decisiones que tomaste vos
+
+1. **Sin guardar:** "me gustaría que sea estilo para el momento pero que te deje directamente un botoncito también para copiar [...] copias el mensaje y lo mandes y ya está". Cada visita arranca vacía; sin base, sin API y sin migración.
+2. **Carga:** un total por persona (vacío cuenta como $0).
+3. **Reparto:** partes iguales entre todos, incluidos los que no pusieron plata.
+4. **Moneda:** una sola por cálculo, ARS por defecto.
+
+### Decisiones que tomó el asistente
+
+- El cálculo vive en `shared/src/splits.ts` con centavos exactos: los centavos que sobran se reparten de a uno en el orden de carga; las transferencias salen de emparejar al que más debe con el que más tiene que cobrar (como mucho N−1).
+- Nombres obligatorios y sin repetir (en el mensaje no se distinguirían); una fila totalmente vacía se ignora; montos con `,` o `.` y hasta 2 decimales.
+- Módulo `splits` activable como los demás: un usuario sin fila en `user_modules` lo ve activado, así que no hizo falta migración.
+- El mensaje usa el formato de dinero de la app (`$ 10.000,00`).
+
+### Tests cambiados por cambio de requerimiento
+
+Sumar el módulo `splits` cambia la lista de módulos, así que cambiaron estas aserciones (sin relajarlas):
+
+- `shared/src/__tests__/api.test.ts`: `MODULE_KEYS` ahora es `['expenses','habits','splits']`.
+- `server/src/modules/users/__tests__/users.test.ts`: la lista de módulos de `GET /users/me` y la del toggle incluyen `{ key: 'splits', enabled: true }`.
+- `server/src/modules/auth/__tests__/register.test.ts`: el registro siembra también `splits`.
+- `server/src/modules/auth/__tests__/google.test.ts`: `user_modules` pasa de 2 a 3 filas.
+- `e2e/shell.spec.ts` y `e2e/profile.spec.ts`: el link "Gastos" se busca con nombre exacto, porque "Dividir gastos" también lo contenía.
+
+---
+
 ## Sesión 5 — 2026-12-11
 
 ### Resumen

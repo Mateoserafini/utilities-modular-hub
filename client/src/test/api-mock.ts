@@ -57,13 +57,19 @@ export const emptyReport = (month: string, currency = 'ARS'): { data: MonthlyRep
 });
 
 export const meOk = (
-  overrides: { habits?: boolean; expenses?: boolean; user?: Partial<typeof user> } = {},
+  overrides: {
+    habits?: boolean;
+    expenses?: boolean;
+    splits?: boolean;
+    user?: Partial<typeof user>;
+  } = {},
 ) => ({
   data: {
     user: { ...user, ...overrides.user },
     modules: [
       { key: 'expenses', enabled: overrides.expenses ?? true },
       { key: 'habits', enabled: overrides.habits ?? true },
+      { key: 'splits', enabled: overrides.splits ?? true },
     ],
   },
 });

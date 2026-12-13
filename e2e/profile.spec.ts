@@ -73,7 +73,7 @@ test('módulos: desactivar Hábitos lo saca del sidebar y persiste', async ({ pa
   );
   await openMenuIfMobile(page, isMobile);
   const nav = page.getByRole('navigation', { name: 'Principal' }).last();
-  await expect(nav.getByRole('link', { name: 'Gastos' })).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Gastos', exact: true })).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Hábitos' })).toHaveCount(0);
 
   await page.goto('/habits');

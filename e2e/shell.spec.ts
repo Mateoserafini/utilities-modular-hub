@@ -13,7 +13,7 @@ test(
     await expect(nav).toBeVisible();
     await expect(page.getByRole('button', { name: 'Abrir menú' })).toBeHidden();
     for (const section of ['Gastos', 'Hábitos', 'Módulos', 'Resumen']) {
-      await nav.getByRole('link', { name: section }).click();
+      await nav.getByRole('link', { name: section, exact: true }).click();
       await expect(page.getByRole('heading', { name: section })).toBeVisible();
     }
   },
@@ -43,7 +43,7 @@ test(
 
     for (const section of ['Gastos', 'Hábitos', 'Módulos', 'Resumen']) {
       await open.click();
-      await menu.getByRole('link', { name: section }).click();
+      await menu.getByRole('link', { name: section, exact: true }).click();
       await expect(menu).toBeHidden();
       await expect(page.getByRole('heading', { name: section })).toBeVisible();
     }

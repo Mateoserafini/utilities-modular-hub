@@ -12,6 +12,11 @@ const MODULES: { key: ModuleKey; label: string; description: string }[] = [
     description: 'Ingresos, gastos, categorías y reportes mensuales.',
   },
   { key: 'habits', label: 'Hábitos', description: 'Check-in diario y rachas.' },
+  {
+    key: 'splits',
+    label: 'Dividir gastos',
+    description: 'Calculá quién le debe a quién en un gasto compartido.',
+  },
 ];
 
 export function ModulesPage() {

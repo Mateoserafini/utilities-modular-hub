@@ -4,7 +4,7 @@
 >
 > Prioridad: **Alta** = antes de publicar lo último o riesgo de seguridad · **Media** = conviene antes de sumar módulos · **Baja** = cuando haya tiempo · **Futuro** = ideas y preparación, sin fecha.
 >
-> Última actualización: Sesión 5 (2026-12-11).
+> Última actualización: Sesión 6 (2026-12-13).
 
 ## Cómo retomar la próxima sesión
 
@@ -18,8 +18,8 @@
 
 ## Próximos pasos recomendados
 
-1. **Vos (M7):** probar la recuperación de contraseña en producción con un mail real.
-2. Borrar la rama de Neon `backup-pre-migrate-20261211-2055` cuando producción esté estable.
+1. Borrar la rama de Neon `backup-pre-migrate-20261211-2055` cuando producción esté estable.
+2. Probar "Dividir gastos" en producción (celular y escritorio) y ajustar textos si hace falta.
 3. Actualizar las actions del workflow a versiones con Node 24 (ver Baja); el primer run del CI ya pasó.
 4. Tomar los nuevos hallazgos de la review ("Hallazgos de las reviews de la sesión 5", en Media).
 5. Después, las deudas de prioridad Baja. _Motivo:_ conviene bajarlas antes de sumar módulos.
