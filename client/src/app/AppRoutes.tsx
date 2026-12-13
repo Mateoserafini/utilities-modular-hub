@@ -9,6 +9,7 @@ import { ExpensesPage } from '../features/expenses/ExpensesPage';
 import { HabitsPage } from '../features/habits/HabitsPage';
 import { HubPage } from '../features/hub/HubPage';
 import { ModulesPage } from '../features/modules/ModulesPage';
+import { PaymentsPage } from '../features/payments/PaymentsPage';
 import { SplitsPage } from '../features/splits/SplitsPage';
 import { ProfilePage } from '../features/profile/ProfilePage';
 import { RequireModule } from './auth/RequireModule';
@@ -37,6 +38,9 @@ export function AppRoutes() {
           </Route>
           <Route element={<RequireModule module="splits" />}>
             <Route path="/splits" element={<SplitsPage />} />
+          </Route>
+          <Route element={<RequireModule module="payments" />}>
+            <Route path="/payments" element={<PaymentsPage />} />
           </Route>
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/modules" element={<ModulesPage />} />

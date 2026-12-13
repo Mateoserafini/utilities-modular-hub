@@ -19,7 +19,7 @@
 ## Próximos pasos recomendados
 
 1. Borrar la rama de Neon `backup-pre-migrate-20261211-2055` cuando producción esté estable.
-2. Probar "Dividir gastos" en producción (celular y escritorio) y ajustar textos si hace falta.
+2. Probar "Cómo pagar" en producción (celular y escritorio) y ajustar textos si hace falta.
 3. Actualizar las actions del workflow a versiones con Node 24 (ver Baja); el primer run del CI ya pasó.
 4. Tomar los nuevos hallazgos de la review ("Hallazgos de las reviews de la sesión 5", en Media).
 5. Después, las deudas de prioridad Baja. _Motivo:_ conviene bajarlas antes de sumar módulos.

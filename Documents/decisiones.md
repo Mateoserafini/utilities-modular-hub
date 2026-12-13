@@ -30,6 +30,15 @@ Probaste en producción la recuperación de contraseña (M7) y funciona. Se agre
 - Módulo `splits` activable como los demás: un usuario sin fila en `user_modules` lo ve activado, así que no hizo falta migración.
 - El mensaje usa el formato de dinero de la app (`$ 10.000,00`).
 
+### Módulo "Cómo pagar"
+
+Comparador de formas de pago (efectivo, transferencia, débito y varios planes de cuotas) que lleva todo al valor de hoy con tu tasa anual y recomienda la más barata. Calculadora instantánea, sin guardar nada, como "Dividir gastos".
+
+- **Tus decisiones:** la tasa la escribís vos (% anual); se comparan varios planes a la vez; cada plan se carga por total, valor de cuota o % de recargo; sin botón de copiar.
+- **Método (propuesto por el asistente):** tasa mensual = (1 + anual)^(1/12) − 1; la primera cuota se paga al mes siguiente; el contado se paga hoy. Muestra ranking, ahorro frente a la siguiente opción, tasa anual implícita de cada plan y el punto de equilibrio. Tu ejemplo (contado $ 100.000, 6 cuotas +10 %, 50 % anual) da un valor de hoy de $ 97.893,88: conviene pagar en cuotas.
+- **Decisiones del asistente:** los montos tienen que ser mayores a 0 (un precio 0 rompe el recargo y la tasa implícita); el precio de lista solo sirve de referencia para el recargo; la tasa implícita se busca hasta 100.000 % anual.
+- **Tests cambiados por cambio de requerimiento:** las mismas listas de módulos que con `splits` ahora incluyen `payments` (`api.test.ts`, `users.test.ts`, `register.test.ts`, `google.test.ts`: de 3 a 4 filas).
+
 ### Tests cambiados por cambio de requerimiento
 
 Sumar el módulo `splits` cambia la lista de módulos, así que cambiaron estas aserciones (sin relajarlas):

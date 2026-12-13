@@ -17,6 +17,11 @@ const MODULES: { key: ModuleKey; label: string; description: string }[] = [
     label: 'Dividir gastos',
     description: 'Calculá quién le debe a quién en un gasto compartido.',
   },
+  {
+    key: 'payments',
+    label: 'Cómo pagar',
+    description: 'Compará contado y cuotas para ver cuál te conviene.',
+  },
 ];
 
 export function ModulesPage() {
