@@ -1,6 +1,6 @@
 # Utilities Modular Hub
 
-Hub de utilidades personales: **Gestor de Gastos** (con dólares e impuestos de tarjeta) y **Habit Tracker**, en una sola app web responsive (Desktop + Mobile). Multi-usuario, con los datos de cada uno aislados.
+Hub de utilidades personales: **Gestor de Gastos** (con dólares e impuestos de tarjeta), **Habit Tracker** y dos calculadoras instantáneas, **Dividir gastos** y **Cómo pagar**, en una sola app web responsive (Desktop + Mobile). Multi-usuario, con los datos de cada uno aislados.
 
 - Visión y alcance: [`Documents/intent.md`](Documents/intent.md)
 - Especificación técnica (modelo de datos, API, casos de uso): [`Documents/spec.md`](Documents/spec.md)
@@ -74,10 +74,12 @@ Abre el server en `http://localhost:3000` y la app en **http://localhost:5173**.
 2. **Resumen (Hub)**: balance del mes y hábitos de hoy con check de un toque. En Mobile, el botón flotante **+** abre "Nuevo movimiento" o "Marcar hábitos".
 3. **Sidebar**: fijo en Desktop; en Mobile se abre con el botón de menú y se cierra con `Escape`, tocando afuera o al navegar.
 4. **Perfil** (tu nombre al pie del sidebar): nombre, moneda base, zona horaria, tema claro/oscuro, foto, y "Compras en dólares" (modo de pago del resumen + IIBB).
-5. **Módulos**: desactivar Gastos o Hábitos los saca del sidebar sin borrar datos.
+5. **Módulos**: desactivar cualquiera (Gastos, Hábitos, Dividir gastos, Cómo pagar) lo saca del sidebar sin borrar datos.
 6. **Gastos → Categorías**: las 11 prearmadas, crear, editar (nombre, ícono, color), eliminar/archivar.
 7. **Gastos**: cargar gastos e ingresos en ARS; cargar uno en **USD** y ver el desglose tipo impuestito (oficial + IVA + IIBB + Ganancias según el modo de pago); resumen del mes con balance y barras por categoría; navegar meses.
 8. **Hábitos**: crear (diario o días específicos), marcar hoy en un toque, tildar días anteriores en la matriz, ver rachas.
+9. **Dividir gastos**: cargar personas con lo que puso cada una (vacío cuenta como $ 0); aparece al instante cuánto le paga cada una a quién; **Copiar mensaje** deja el texto listo para mandar al grupo. No guarda nada: al recargar vuelve vacía.
+10. **Cómo pagar**: poner tu tasa anual, el precio de contado y uno o varios planes de cuotas (por total, valor de cuota o % de recargo). Ranking al valor de hoy y recomendación; ejemplo: contado $ 100.000, 6 cuotas con 10 % de recargo y 50 % anual → conviene pagar en cuotas. No guarda nada.
 
 > **Login con Google y foto de perfil** necesitan credenciales reales en `.env` (`GOOGLE_CLIENT_ID`, `VITE_GOOGLE_CLIENT_ID`, `CLOUDINARY_URL`). Sin ellas el botón de Google no aparece y subir foto responde "no está configurado"; el resto funciona igual.
 >
@@ -90,7 +92,7 @@ Abre el server en `http://localhost:3000` y la app en **http://localhost:5173**.
 | Comando | Qué hace |
 | :--- | :--- |
 | `pnpm test` | Tests unitarios e integración de `shared`, `server` y `client` (Vitest). Necesita `pnpm db:up`. |
-| `pnpm e2e` | Tests en navegador real con Playwright, en Desktop (1440×900) y Mobile (390×844). Levanta server y client solos contra `hub_test`. |
+| `pnpm e2e` | Tests en navegador real con Playwright, en Desktop (1440×900) y Mobile (390×844). Levanta server y client solos contra `hub_test`. Parar `pnpm dev` antes: si hay algo en `:3000`/`:5173`, Playwright lo reusa y fallan. |
 | `pnpm typecheck` | TypeScript estricto en todos los paquetes. |
 | `pnpm lint` | ESLint. |
 | `pnpm gate` | Todo lo anterior junto. Es el "gate" obligatorio antes de dar un módulo por terminado. |
@@ -126,7 +128,7 @@ utilities-modular-hub/
 
 ### Por qué cada cosa
 
-- **`shared/`**: el server valida cada request con Zod y el client usa **los mismos** esquemas para validar formularios y respuestas. También vive acá el cálculo del dólar con impuestos (con aritmética exacta), los catálogos de íconos y las fechas por zona horaria. Si estuviera duplicado en client y server, tarde o temprano dirían cosas distintas. Es un paquete del monorepo (`@hub/shared`) que los otros dos importan.
+- **`shared/`**: el server valida cada request con Zod y el client usa **los mismos** esquemas para validar formularios y respuestas. También vive acá el cálculo del dólar con impuestos y los de Dividir gastos (`splits.ts`) y Cómo pagar (`payments.ts`) (todos con aritmética exacta), los módulos disponibles, los catálogos de íconos y las fechas por zona horaria. Si estuviera duplicado en client y server, tarde o temprano dirían cosas distintas. Es un paquete del monorepo (`@hub/shared`) que los otros dos importan.
 - **`e2e/`**: los tests de Playwright prueban client + server + base de datos juntos, así que no pertenecen a ninguno de los dos. Por eso tienen su carpeta.
 - **`scripts/`**: `build-vercel.mjs` arma lo que se publica en Vercel (el client compilado + la API empaquetada en un solo archivo, cuya entrada es `server/src/vercel.ts`). `render-icons.mjs` se corre a mano y genera los PNG de la PWA desde `client/public/icon.svg`.
 - **`docker/` + `docker-compose.yml`**: base de datos local sin instalar nada más que Docker, y una base separada para tests que se puede borrar sin miedo.
@@ -146,6 +148,7 @@ modules/       un módulo por dominio, cada uno con routes, service, repository 
   expenses/        categorías, movimientos, reporte mensual
   exchange-rates/  cache de cotización y cliente de DolarApi
   habits/          hábitos, check-ins y cálculo de rachas
+                   (Dividir gastos y Cómo pagar no tienen módulo en el server: son calculadoras solo del client)
 app.ts         arma la app (sin abrir puertos: sirve para tests y para Vercel)
 main.ts        la levanta en el puerto 3000 en local
 vercel.ts      entrada de la función de Vercel (exporta la app)
@@ -155,7 +158,7 @@ vercel.ts      entrada de la función de Vercel (exporta la app)
 
 ```text
 app/        router, sesión (AuthProvider), shell con sidebar, tema
-features/   una carpeta por pantalla: auth, hub, expenses, habits, modules, profile
+features/   una carpeta por pantalla: auth, hub, expenses, habits, splits, payments, modules, profile
 core/       cliente HTTP (con refresh automático), componentes, utilidades de formato
 test/       helpers de tests
 ```

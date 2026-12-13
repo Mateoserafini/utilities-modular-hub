@@ -4,7 +4,7 @@
 >
 > Prioridad: **Alta** = antes de publicar lo último o riesgo de seguridad · **Media** = conviene antes de sumar módulos · **Baja** = cuando haya tiempo · **Futuro** = ideas y preparación, sin fecha.
 >
-> Última actualización: Sesión 6 (2026-12-13).
+> Última actualización: Sesión 6, cierre (2026-12-13).
 
 ## Cómo retomar la próxima sesión
 
@@ -15,11 +15,12 @@
 5. Neon y Vercel: las CLIs por `npx` (`neonctl`, `vercel`) ya tienen la sesión iniciada en esta máquina.
 6. Para publicar, en este orden: (1) migraciones nuevas a Neon con `pnpm db:migrate:prod` (crea el respaldo y usa la URL **directa** sin mostrarla); (2) variables nuevas en Vercel; (3) `develop` → `production` por fast-forward y push; (4) igualar `main`.
 7. El CI de GitHub Actions corre `pnpm gate` en cada push a `develop`.
+8. Estado al cierre de la Sesión 6: `develop`, `production` y `main` publicados con los módulos "Dividir gastos" y "Cómo pagar" (calculadoras solo del client, sin migraciones). Gate: shared 156, client 177, server 368, E2E 66. Para sumar otro módulo, seguir el checklist "Agregar un módulo" de `CLAUDE.md`.
 
 ## Próximos pasos recomendados
 
 1. Borrar la rama de Neon `backup-pre-migrate-20261211-2055` cuando producción esté estable.
-2. Probar "Cómo pagar" en producción (celular y escritorio) y ajustar textos si hace falta.
+2. Probar "Dividir gastos" y "Cómo pagar" en producción (celular y escritorio) y ajustar textos si hace falta.
 3. Actualizar las actions del workflow a versiones con Node 24 (ver Baja); el primer run del CI ya pasó.
 4. Tomar los nuevos hallazgos de la review ("Hallazgos de las reviews de la sesión 5", en Media).
 5. Después, las deudas de prioridad Baja. _Motivo:_ conviene bajarlas antes de sumar módulos.
@@ -142,6 +143,9 @@ Cosas que se dejaron a propósito de una forma "suficiente por ahora". No son er
   2. **Compatibilidad de la API:** una vez publicada la app, no renombrar ni quitar campos de `/api/v1`; los cambios incompatibles van a `/v2`.
   3. **Monorepo:** agregar un paquete `mobile/` (por ejemplo Expo) que importe `@hub/shared`. Metro necesita configuración para pnpm workspaces.
   4. **`shared/` tiene que seguir siendo TypeScript puro:** sin APIs del navegador ni de Node.
+- **Ideas ofrecidas para los módulos nuevos, sin decidir** (se ofrecieron como opcionales en la Sesión 6; no se pidieron):
+  - _Cómo pagar:_ sumar impuestos de tarjeta (como en Gastos) y planes en cuotas en dólares.
+  - _Dividir gastos:_ ponerle un título al reparto.
 - **Captura por voz o texto con IA** (`intent.md` §5.3): puede necesitar una cola o un worker por los límites de las funciones serverless.
 - **Nuevos módulos** (`intent.md` §5.2): anotador relámpago, contador de rachas ("días desde que dejé X") y otros de utilidad personal.
 - **Capacidades SaaS / Freemium** (`intent.md` §5.4): planes, límites de uso, módulos premium y facturación.

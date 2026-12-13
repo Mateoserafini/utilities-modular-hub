@@ -1,6 +1,6 @@
 # Especificación Técnica y Casos de Uso (`spec.md`) — Utilities Modular Hub v1
 
-> **Estado:** v1 implementada y publicada en https://modular-hub.matuserafini.com (al cierre de la Sesión 4, 2026-12-11)  
+> **Estado:** v1 implementada y publicada en https://modular-hub.matuserafini.com (al cierre de la Sesión 6, 2026-12-13; incluye los módulos "Dividir gastos" y "Cómo pagar")  
 > **Documentos relacionados:** [intent.md](./intent.md) · [CLAUDE.md](../CLAUDE.md)
 
 ---
@@ -39,7 +39,7 @@ server/
       habits/               # habits CRUD, logs, cálculo de rachas, __tests__
     db/
       schema/               # definiciones Drizzle por dominio
-      migrations/           # migraciones SQL versionadas (0000 a 0005)
+      migrations/           # migraciones SQL versionadas (0000 a 0006)
       migrate.ts, migrate-test.ts
       seed-e2e.ts           # siembra la cotización fija que usan los E2E
     test/                   # helpers de tests (DB de test, usuarios ya verificados)
@@ -288,7 +288,7 @@ Un módulo sin fila para el usuario se considera **activo** (así los usuarios a
 | **Users** | `GET /api/v1/users/me` | Obtiene perfil, preferencias (`baseCurrency`, `timezone`, `theme`, `cardPaymentMode`, `iibbRate`) y módulos activos. |
 | **Users** | `PATCH /api/v1/users/me` | Actualiza nombre, `baseCurrency`, `timezone`, `theme`, `cardPaymentMode`, `iibbRate`. |
 | **Users** | `POST /api/v1/users/me/avatar` | Sube foto de perfil a Cloudinary (máx. 2 MB, `413` si la supera; PNG, JPEG o WebP, el tipo se detecta por los primeros bytes y no por el `Content-Type`) y guarda `avatarUrl`. Sin `CLOUDINARY_URL`, o con un valor inválido (se ignora con un aviso que no muestra el valor), responde 503; el resto de la API funciona igual. |
-| **Users** | `PATCH /api/v1/users/me/modules/:moduleKey` | Activa o desactiva un módulo (`expenses`, `habits`). |
+| **Users** | `PATCH /api/v1/users/me/modules/:moduleKey` | Activa o desactiva un módulo (`expenses`, `habits`, `splits`, `payments`). |
 | **Gastos** | `GET /api/v1/expenses/categories` | Lista categorías activas del usuario (filtrable por `type=expense\|income`). |
 | **Gastos** | `POST /api/v1/expenses/categories` | Crea categoría personalizada (`name`, `type`, `icon`, `color`, `description?`). |
 | **Gastos** | `PATCH /api/v1/expenses/categories/:id` | Edita **cualquier** categoría del usuario, también las archivadas (`name`, `icon`, `color`, `description?`). |
@@ -592,9 +592,9 @@ Suite E2E (`pnpm e2e`, en `e2e/`) ejecutable en Chromium real (`Desktop 1440×90
 5. **Responsive + Sidebar Mobile:** verificar en viewport `390×844` que no hay overflow horizontal, abrir y cerrar el sidebar mobile, y navegar entre Resumen, Gastos, Hábitos y Módulos.
 6. **Perfil y módulos:** guardar preferencias (tema, modo de pago e IIBB) y que persistan; desactivar un módulo lo saca del sidebar y conserva sus datos (CU-04).
 7. **Recuperar contraseña:** registrarse, cerrar sesión, pedir el link desde "¿Olvidaste tu contraseña?", abrir el link (token del hook de E2E `POST /api/v1/__e2e/password-reset-link`, que emite el token sin enviar mail) y poner una contraseña nueva; iniciar sesión con la nueva funciona y con la vieja no (CU-13).
-9. **Hub y PWA:** el Resumen muestra el balance y los hábitos de hoy con check de un toque (acción rápida en Mobile); el manifest es válido, los íconos accesibles y están los meta tags de iOS.
-10. **Dividir gastos (CU-14):** "Dividir gastos" aparece en el sidebar; cargar personas y montos muestra los pagos al instante, "Copiar mensaje" muestra "Copiado" y deja el texto en el portapapeles, y al recargar la pantalla vuelve vacía.
-11. **Cómo pagar (CU-15):** "Cómo pagar" aparece en el sidebar; cargar contado $ 100.000, un plan de 6 cuotas con 10 % de recargo y 50 % anual recomienda pagar en cuotas (con el valor presente y el ahorro), y al recargar la pantalla vuelve vacía.
+8. **Hub y PWA:** el Resumen muestra el balance y los hábitos de hoy con check de un toque (acción rápida en Mobile); el manifest es válido, los íconos accesibles y están los meta tags de iOS.
+9. **Dividir gastos (CU-14):** "Dividir gastos" aparece en el sidebar; cargar personas y montos muestra los pagos al instante, "Copiar mensaje" muestra "Copiado" y deja el texto en el portapapeles, y al recargar la pantalla vuelve vacía.
+10. **Cómo pagar (CU-15):** "Cómo pagar" aparece en el sidebar; cargar contado $ 100.000, un plan de 6 cuotas con 10 % de recargo y 50 % anual recomienda pagar en cuotas (con el valor presente y el ahorro), y al recargar la pantalla vuelve vacía.
 
 ### 6.3. Reglas Innegociables de Calidad y Entrega
 1. **Inmutabilidad de tests:** Una vez escrito y validado un test, **no puede modificarse, relajarse ni saltearse** para hacerlo pasar. Si un test falla tras un cambio, debe corregirse el código de producción. Solo se puede modificar un test si el requerimiento cambió explícitamente y se documentó/justificó previamente.

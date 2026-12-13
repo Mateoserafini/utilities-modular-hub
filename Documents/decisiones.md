@@ -8,7 +8,25 @@
 
 ### Resumen
 
-Probaste en producción la recuperación de contraseña (M7) y funciona. Se agregó el módulo **"Dividir gastos"**: una calculadora instantánea, sin guardar nada, que reparte un total en partes iguales y dice quién le paga cuánto a quién, con un botón para copiar el mensaje y mandarlo al grupo.
+Probaste en producción la recuperación de contraseña (M7) y funciona. Se sumaron dos módulos, ambos **calculadoras instantáneas solo del client** (sin base, sin API, sin migración, sin guardar nada): **"Dividir gastos"** (`splits`, CU-14), que reparte un total en partes iguales, dice quién le paga cuánto a quién y deja copiar el mensaje para el grupo, y **"Cómo pagar"** (`payments`, CU-15), que compara contado y cuotas al valor de hoy con tu tasa anual y recomienda la opción más barata. Ambos quedaron **publicados en producción** y el CI pasó en verde. Al cierre se repasó toda la documentación (README, `CLAUDE.md` con un checklist para agregar módulos, `intent.md`, `spec.md`, `pendientes.md`) para poder retomar en otra sesión.
+
+Gate al cierre: typecheck y lint pasan; tests unitarios shared 156, client 177, server 368; E2E 66/66 (Desktop + Mobile).
+
+### Qué se hizo
+
+| Commit                 | Qué cambió                                                                                                                                   |
+| :--------------------- | :------------------------------------------------------------------------------------------------------------------------------------------- |
+| `2707a5c` feat(shared) | Cálculo de "Dividir gastos" (`splits.ts`, centavos exactos) y la clave de módulo `splits`. Incluye `spec.md` (CU-14) y los tests de módulos. |
+| `e19192a` feat(client) | Pantalla "Dividir gastos" (ruta `/splits`, sidebar, módulos) y E2E.                                                                          |
+| `709d326` feat(shared) | Comparador de formas de pago por valor presente (`payments.ts`) y la clave `payments`. Incluye `spec.md` (CU-15) y los tests de módulos.     |
+| `799cc27` feat(client) | Pantalla "Cómo pagar" (ruta `/payments`, sidebar, módulos) y E2E.                                                                            |
+| Este cierre            | Docs: `README.md`, `CLAUDE.md`, `intent.md`, `spec.md`, `decisiones.md` y `pendientes.md`.                                                   |
+
+### Publicación
+
+- Los dos módulos se publicaron a producción (`develop` → `production`). No hubo migraciones: no hizo falta `pnpm db:migrate:prod`.
+- Chequeos después del deploy: `/health` ok, `/splits` y `/payments` responden 200 y el bundle contiene los textos de ambos módulos.
+- CI de GitHub Actions (`pnpm gate`) en verde.
 
 ### Pendientes resueltos en esta sesión
 

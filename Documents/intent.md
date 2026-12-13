@@ -1,6 +1,6 @@
 # Intent — Hub Modular de Utilidades (Nombre por definir)
 
-> **Estado:** v1 implementada y publicada (al cierre de la Sesión 4, 2026-12-11)  
+> **Estado:** v1 implementada y publicada (al cierre de la Sesión 6, 2026-12-13)  
 > **Propósito de este documento:** Definir la visión, el alcance, el stack tecnológico, los principios de UX y la hoja de ruta del proyecto antes de bajar al detalle técnico (`spec.md`, casos de uso e implementación).
 
 ---
@@ -35,7 +35,7 @@ Construir una aplicación web (con proyección a app mobile nativa) que funcione
 | **Media / Archivos** | **Cloudinary** | Fotos de perfil y futuras imágenes. |
 | **Hosting (inicial)** | **Vercel** | Despliegue de frontend y backend (la API como una única función serverless), en https://modular-hub.matuserafini.com. Cada push a la rama `production` publica solo. |
 | **Autenticación** | Email/contraseña + Google OAuth (**JWT**) | Access + Refresh tokens. |
-| **Email transaccional** | **Resend** | Mail de verificación de cuentas con contraseña (dominio propio `matuserafini.com`). La recuperación de contraseña queda para después. |
+| **Email transaccional** | **Resend** | Mail de verificación de cuentas con contraseña (dominio propio `matuserafini.com`). También envía el mail de recuperación de contraseña. |
 
 ---
 
@@ -74,13 +74,18 @@ Construir una aplicación web (con proyección a app mobile nativa) que funcione
 - Seguimiento de **racha actual**, **mejor racha** y vista de progreso semanal/mensual (calculados siempre respecto a la **zona horaria del usuario** para evitar cortes incorrectos a medianoche UTC).
 - *(El alcance fino de tipos de hábitos —solo sí/no vs metas numéricas— se terminará de detallar en `spec.md`.)*
 
+### 4.4. Módulos 3 y 4: calculadoras instantáneas (agregados tras la v1)
+Además de Gastos y Hábitos, el hub tiene dos módulos que son **calculadoras sin persistencia**: viven solo en el client, no guardan nada (cada visita arranca vacía) y se activan o desactivan como los demás.
+- **Dividir gastos:** reparte un total en partes iguales entre varias personas, dice quién le paga cuánto a quién y deja copiar el mensaje para mandarlo al grupo (CU-14).
+- **Cómo pagar:** compara contado, transferencia, débito y planes de cuotas llevándolos al valor de hoy con la tasa anual del usuario, y recomienda la opción más barata (CU-15).
+
 ---
 
 ## 5. Visión a Futuro (Fuera de v1 / Post-MVP)
 
 Estos elementos **no** forman parte de la v1, pero la arquitectura debe tenerlos presentes para no cerrarse puertas:
 
-1. **Recuperación de contraseña:** reutilizar Resend (la verificación de email ya forma parte de v1).
+1. **Recuperación de contraseña:** ya implementada (Sesión 5) reutilizando Resend.
 2. **Nuevos módulos:**
    - *Anotador relámpago* (captura inmediata de notas/ideas).
    - *Contador de rachas* ("días desde que dejé X" o "días consecutivos haciendo Y").
@@ -110,6 +115,6 @@ Estos elementos **no** forman parte de la v1, pero la arquitectura debe tenerlos
 | **Fase 2: Gestor de Gastos** | Primer módulo completo y usable en el día a día. | CRUD de categorías (ícono + color), CRUD de ingresos y gastos, multimoneda + API de cotización, dashboard y reporte mensual. |
 | **Fase 3: Habit Tracker** | Segundo módulo integrado al Hub modular. | CRUD de hábitos, check-in diario, cálculo de rachas, vista semanal/mensual e integración al dashboard del Hub. |
 | **Fase 4: Pulido v1 y Deploy** | Dejar la v1 estable para uso diario y compartir con amigos. | Testing de flujos críticos, optimización mobile/PWA en iOS y Android, despliegue estable en Vercel. |
-| **Fase 5+: Evolución** | Crecimiento del producto. | Recuperación de contraseña, nuevos módulos, captura por texto/audio con IA, monetización SaaS, app mobile nativa. |
+| **Fase 5+: Evolución** | Crecimiento del producto. | Nuevos módulos (ya se sumaron "Dividir gastos" y "Cómo pagar"), captura por texto/audio con IA, monetización SaaS, app mobile nativa. |
 
-**Estado:** las Fases 0 a 4 están completas y la v1 está publicada, con verificación de email (Resend) incluida. Lo que sigue abierto vive en [`pendientes.md`](./pendientes.md).
+**Estado:** las Fases 0 a 4 están completas y la v1 está publicada, con verificación de email (Resend) incluida. De la Fase 5+ ya están hechas la recuperación de contraseña y los módulos "Dividir gastos" y "Cómo pagar". Lo que sigue abierto vive en [`pendientes.md`](./pendientes.md).
