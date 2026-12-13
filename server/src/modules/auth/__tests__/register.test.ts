@@ -89,13 +89,14 @@ describe('POST /api/v1/auth/register', () => {
     }
   });
 
-  it('activa los módulos expenses y habits', async () => {
+  it('activa los módulos expenses, habits y splits', async () => {
     const res = await register(app);
     const userId = authResponseSchema.parse(res.body).data.user.id;
     const mods = await getDb().select().from(userModules).where(eq(userModules.userId, userId));
     expect(mods.map((m) => [m.moduleKey, m.enabled]).sort()).toEqual([
       ['expenses', true],
       ['habits', true],
+      ['splits', true],
     ]);
   });
 

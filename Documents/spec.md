@@ -57,6 +57,7 @@ client/
       expenses/             # composer inline, listado, gestión de categorías, reporte mensual
       habits/               # listado, check-in táctil, matriz semanal, rachas
       modules/              # pantalla de activar/desactivar módulos
+      splits/               # calculadora "Dividir gastos" (solo client: sin API ni persistencia)
       profile/              # perfil, foto, preferencias de tarjeta (modo de pago e IIBB)
     styles/                 # tokens y base del diseño
     test/                   # mock estricto de la API y setup de tests
@@ -146,10 +147,12 @@ Misma regla que la verificación de email: a lo sumo un token vigente por usuari
 | :--- | :--- | :--- |
 | `id` | `UUID` | PK |
 | `user_id` | `UUID` | FK → `users.id` (`ON DELETE CASCADE`) |
-| `module_key` | `VARCHAR(40)` | `NOT NULL` (`expenses` \| `habits`) |
+| `module_key` | `VARCHAR(40)` | `NOT NULL` (`expenses` \| `habits` \| `splits`) |
 | `enabled` | `BOOLEAN` | `NOT NULL DEFAULT true` |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
 | *Constraint* | `UNIQUE(user_id, module_key)` | Un estado por módulo y usuario |
+
+Un módulo sin fila para el usuario se considera **activo** (así los usuarios anteriores a un módulo nuevo lo ven sin migración de datos): `GET /users/me` lo lista como `enabled: true` y la fila se crea recién cuando el usuario lo cambia con `PATCH /users/me/modules/:moduleKey`.
 
 ---
 
@@ -313,6 +316,7 @@ Misma regla que la verificación de email: a lo sumo un token vigente por usuari
 5. **HU-05:** Como usuario, quiero ver mi balance rápido, distribución por categorías y reporte mensual para entender en qué se va mi dinero.
 6. **HU-06:** Como usuario, quiero crear hábitos, tildar mi cumplimiento diario en un toque y ver mis rachas reales según mi zona horaria.
 7. **HU-07:** Como usuario, quiero activar o desactivar módulos según lo que necesite y navegar con un sidebar consistente tanto en escritorio como en mobile.
+8. **HU-08:** Como usuario, quiero cargar cuánto gastó cada persona de un grupo y ver al instante quién le debe cuánto a quién, con un mensaje para copiar y pasar al grupo, sin guardar nada.
 
 ---
 
@@ -326,7 +330,7 @@ Misma regla que la verificación de email: a lo sumo un token vigente por usuari
   2. El backend valida los datos con Zod y verifica que el email no exista.
   3. Hashea la contraseña con `bcryptjs` e inicia una **transacción DB**:
      - Crea el registro en `users` (`email_verified = false`, `base_currency = 'ARS'`).
-     - Inserta `user_modules` (`expenses = true`, `habits = true`).
+     - Inserta `user_modules` (`expenses = true`, `habits = true`, `splits = true`).
      - Siembra las categorías iniciales atómicas en `expense_categories` (gastos e ingresos) asignadas a ese `user_id`.
   4. Genera Access Token + Refresh Token (guardando `token_hash` en `refresh_tokens`) y retorna los datos del usuario (`emailVerified: false`).
   5. Después de confirmar la transacción, genera un token de verificación (vence en 1 hora), envía con Resend (timeout de 5 s), dentro de la misma request, el mail con el link `${APP_URL}/verify-email?token=<token>` y recién entonces guarda el token (CU-12).
@@ -362,7 +366,7 @@ Misma regla que la verificación de email: a lo sumo un token vigente por usuari
 - **Precondiciones:** Sesión activa.
 - **Flujo principal:**
   1. El usuario accede a "Gestionar módulos" en el sidebar.
-  2. Activa o desactiva el switch de `Gastos` o `Hábitos`.
+  2. Activa o desactiva el switch de `Gastos`, `Hábitos` o `Dividir gastos`.
   3. El sistema llama a `PATCH /api/v1/users/me/modules/:moduleKey`.
   4. El sidebar y el Hub reflejan inmediatamente solo los módulos habilitados, sin borrar datos históricos de módulos desactivados.
 
@@ -446,6 +450,30 @@ Misma regla que la verificación de email: a lo sumo un token vigente por usuari
      - **Mejor racha (`bestStreak`):** máxima secuencia histórica del hábito.
   4. La UI actualiza el estado y la racha al instante.
 
+#### CU-14 — Dividir Gastos entre Varias Personas
+- **Actor:** Usuario autenticado (email verificado).
+- **Precondiciones:** Módulo `splits` activo (ruta `/splits`, entrada "Dividir gastos" en el sidebar). Es una calculadora **solo del client**: no hay endpoint, tabla ni persistencia (ni `localStorage`); cada visita empieza vacía y al recargar se pierde todo.
+- **Flujo principal:**
+  1. La pantalla muestra una fila por persona (nombre + monto; arranca con 3 filas vacías, se pueden agregar y quitar) y un selector de moneda (`ARS` por defecto; `ARS`, `USD` o `EUR`, una sola moneda por cuenta).
+  2. El usuario escribe quién es cada persona y cuánto gastó en total (un monto por persona; vacío cuenta como 0, y una persona con 0 también participa del reparto).
+  3. El total se reparte en **partes iguales entre todas las personas con nombre**. Con aritmética exacta en centavos (nunca float): `parte = total / n`, y los centavos que sobran se reparten de a uno, en el orden de las filas, de modo que las partes suman exactamente el total. `saldo = gastado − parte`.
+  4. Mientras escribe, la pantalla muestra al instante el total, cuánto le toca a cada uno y la lista de pagos "X le paga $ N a Y". Los pagos salen del algoritmo voraz: el mayor deudor le paga al mayor acreedor hasta saldar (empate: el primero en el orden de las filas), con a lo sumo `n − 1` pagos y orden determinista.
+  5. "Copiar mensaje" copia al portapapeles un texto plano, por ejemplo:
+     ```text
+     Total: $ 30.000,00 · cada uno: $ 10.000,00
+     • Tomás le paga $ 7.000,00 a Mateo
+     • Juan le paga $ 10.000,00 a Mateo
+     ```
+     (montos con el formato de dinero del resto de la app para la moneda elegida). Si el reparto deja centavos sueltos, la línea dice `cada uno: aprox. $ …`. El botón muestra "Copiado" unos segundos como confirmación.
+- **Flujos alternativos / Excepciones:**
+  - *Menos de 2 personas con nombre:* sin resultado; se muestra "Agregá al menos 2 personas para dividir.".
+  - *Todos gastaron lo mismo (o el total es 0):* sin pagos; se muestra "No hay deudas: están todos a mano." (y el mensaje copiado lo dice).
+  - *Fila sin nombre pero con monto:* "Poné un nombre a cada persona.". Una fila totalmente vacía se ignora.
+  - *Nombres repetidos* (sin distinguir mayúsculas ni espacios de los bordes): "Hay nombres repetidos: cada persona necesita un nombre distinto." (no se calcula, para que el mensaje no sea ambiguo).
+  - *Monto inválido* (negativo, con letras, con más de 2 decimales o de más de 12 dígitos enteros): "El monto debe ser un número mayor o igual a 0, con hasta 2 decimales.". Se acepta coma o punto decimal.
+  - *Portapapeles no disponible o rechazado:* el mensaje queda en un campo de texto seleccionable, con el aviso "No se pudo copiar. Copialo a mano.".
+- **Postcondiciones:** Nada se guarda; ningún dato sale del navegador.
+
 #### CU-12 — Verificar Email
 - **Actor:** Usuario registrado con email y contraseña (con o sin sesión abierta).
 - **Precondiciones:** Cuenta con `email_verified = false` y un mail de verificación recibido (CU-01) o pedido de nuevo.
@@ -524,6 +552,7 @@ Reglas transversales de la suite:
   - Overflow de `base_amount` → `400` (aritmética exacta con BigInt).
 - **`exchange-rates`:** lectura desde cache dentro del TTL, refresco al expirar TTL, fallback ante fallo de API externa, cálculo exacto de la tasa efectiva con impuestos según modo de pago e IIBB, guardado del desglose y edición de snapshot; rechazo de multimoneda cuando la moneda base no es ARS.
 - **`habits`:** cálculo de `currentStreak` y `bestStreak` para hábitos diarios y semanales, borde de medianoche con `timezone` (ej. `America/Argentina/Buenos_Aires` a las 22:30 hs local vs UTC), rechazo de días futuros.
+- **`splits` (en `shared`, `splits.test.ts`):** reparto exacto en centavos (100 entre 3 → 33,34 / 33,33 / 33,33 en el orden de las filas), saldos, pagos voraces con a lo sumo `n − 1` transferencias, todos iguales → sin pagos, un solo pagador, validación del esquema (nombres obligatorios, recortados y únicos sin distinguir mayúsculas, montos ≥ 0 con ≤ 2 decimales, máximo de 12 dígitos enteros) y texto exacto del mensaje. El client prueba la pantalla con el mock estricto de la API (no hace ningún pedido propio), el copiado con y sin portapapeles y que no persiste nada. `users` y el registro comprueban que `splits` figura activo sin fila y se siembra para usuarios nuevos.
 - **`shared`:** esquemas Zod, cálculo exacto de la tasa efectiva y del desglose (reproduce USD 10 → $ 20.377,41), normalización de montos y fechas por zona horaria.
 
 ### 6.2. Tests End-to-End en Navegador Real (Playwright)
@@ -535,7 +564,8 @@ Suite E2E (`pnpm e2e`, en `e2e/`) ejecutable en Chromium real (`Desktop 1440×90
 5. **Responsive + Sidebar Mobile:** verificar en viewport `390×844` que no hay overflow horizontal, abrir y cerrar el sidebar mobile, y navegar entre Resumen, Gastos, Hábitos y Módulos.
 6. **Perfil y módulos:** guardar preferencias (tema, modo de pago e IIBB) y que persistan; desactivar un módulo lo saca del sidebar y conserva sus datos (CU-04).
 7. **Recuperar contraseña:** registrarse, cerrar sesión, pedir el link desde "¿Olvidaste tu contraseña?", abrir el link (token del hook de E2E `POST /api/v1/__e2e/password-reset-link`, que emite el token sin enviar mail) y poner una contraseña nueva; iniciar sesión con la nueva funciona y con la vieja no (CU-13).
-8. **Hub y PWA:** el Resumen muestra el balance y los hábitos de hoy con check de un toque (acción rápida en Mobile); el manifest es válido, los íconos accesibles y están los meta tags de iOS.
+9. **Hub y PWA:** el Resumen muestra el balance y los hábitos de hoy con check de un toque (acción rápida en Mobile); el manifest es válido, los íconos accesibles y están los meta tags de iOS.
+10. **Dividir gastos (CU-14):** "Dividir gastos" aparece en el sidebar; cargar personas y montos muestra los pagos al instante, "Copiar mensaje" muestra "Copiado" y deja el texto en el portapapeles, y al recargar la pantalla vuelve vacía.
 
 ### 6.3. Reglas Innegociables de Calidad y Entrega
 1. **Inmutabilidad de tests:** Una vez escrito y validado un test, **no puede modificarse, relajarse ni saltearse** para hacerlo pasar. Si un test falla tras un cambio, debe corregirse el código de producción. Solo se puede modificar un test si el requerimiento cambió explícitamente y se documentó/justificó previamente.

@@ -1,10 +1,10 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { apiErrorSchema, authResponseSchema, meResponseSchema } from '@hub/shared';
 import { createApp } from '../../../app';
 import { closeDb, getDb } from '../../../config/db';
-import { users } from '../../../db/schema';
+import { userModules, users } from '../../../db/schema';
 import { resetDb } from '../../../test/db';
 import { register } from '../../../test/auth-helpers';
 
@@ -54,6 +54,7 @@ describe('GET /api/v1/users/me', () => {
     expect(data.modules).toEqual([
       { key: 'expenses', enabled: true },
       { key: 'habits', enabled: true },
+      { key: 'splits', enabled: true },
     ]);
   });
 
@@ -151,10 +152,37 @@ describe('PATCH /api/v1/users/me/modules/:moduleKey', () => {
     expect(meResponseSchema.parse(off.body).data.modules).toEqual([
       { key: 'expenses', enabled: true },
       { key: 'habits', enabled: false },
+      { key: 'splits', enabled: true },
     ]);
     const on = await toggle(token, 'habits', true);
     expect(meResponseSchema.parse(on.body).data.modules).toContainEqual({
       key: 'habits',
+      enabled: true,
+    });
+  });
+
+  it('un usuario sin fila de splits lo ve activo y puede desactivarlo y reactivarlo', async () => {
+    const { token, userId } = await session();
+    await getDb()
+      .delete(userModules)
+      .where(and(eq(userModules.userId, userId), eq(userModules.moduleKey, 'splits')));
+    expect(meResponseSchema.parse((await getMe(token)).body).data.modules).toContainEqual({
+      key: 'splits',
+      enabled: true,
+    });
+    const off = await toggle(token, 'splits', false);
+    expect(off.status).toBe(200);
+    expect(meResponseSchema.parse(off.body).data.modules).toContainEqual({
+      key: 'splits',
+      enabled: false,
+    });
+    expect(meResponseSchema.parse((await getMe(token)).body).data.modules).toContainEqual({
+      key: 'splits',
+      enabled: false,
+    });
+    const on = await toggle(token, 'splits', true);
+    expect(meResponseSchema.parse(on.body).data.modules).toContainEqual({
+      key: 'splits',
       enabled: true,
     });
   });
