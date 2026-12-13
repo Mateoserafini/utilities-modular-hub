@@ -58,6 +58,7 @@ client/
       habits/               # listado, check-in táctil, matriz semanal, rachas
       modules/              # pantalla de activar/desactivar módulos
       splits/               # calculadora "Dividir gastos" (solo client: sin API ni persistencia)
+      payments/             # comparador "Cómo pagar" (solo client: sin API ni persistencia)
       profile/              # perfil, foto, preferencias de tarjeta (modo de pago e IIBB)
     styles/                 # tokens y base del diseño
     test/                   # mock estricto de la API y setup de tests
@@ -147,7 +148,7 @@ Misma regla que la verificación de email: a lo sumo un token vigente por usuari
 | :--- | :--- | :--- |
 | `id` | `UUID` | PK |
 | `user_id` | `UUID` | FK → `users.id` (`ON DELETE CASCADE`) |
-| `module_key` | `VARCHAR(40)` | `NOT NULL` (`expenses` \| `habits` \| `splits`) |
+| `module_key` | `VARCHAR(40)` | `NOT NULL` (`expenses` \| `habits` \| `splits` \| `payments`) |
 | `enabled` | `BOOLEAN` | `NOT NULL DEFAULT true` |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
 | *Constraint* | `UNIQUE(user_id, module_key)` | Un estado por módulo y usuario |
@@ -330,7 +331,7 @@ Un módulo sin fila para el usuario se considera **activo** (así los usuarios a
   2. El backend valida los datos con Zod y verifica que el email no exista.
   3. Hashea la contraseña con `bcryptjs` e inicia una **transacción DB**:
      - Crea el registro en `users` (`email_verified = false`, `base_currency = 'ARS'`).
-     - Inserta `user_modules` (`expenses = true`, `habits = true`, `splits = true`).
+     - Inserta `user_modules` (`expenses = true`, `habits = true`, `splits = true`, `payments = true`).
      - Siembra las categorías iniciales atómicas en `expense_categories` (gastos e ingresos) asignadas a ese `user_id`.
   4. Genera Access Token + Refresh Token (guardando `token_hash` en `refresh_tokens`) y retorna los datos del usuario (`emailVerified: false`).
   5. Después de confirmar la transacción, genera un token de verificación (vence en 1 hora), envía con Resend (timeout de 5 s), dentro de la misma request, el mail con el link `${APP_URL}/verify-email?token=<token>` y recién entonces guarda el token (CU-12).
@@ -366,7 +367,7 @@ Un módulo sin fila para el usuario se considera **activo** (así los usuarios a
 - **Precondiciones:** Sesión activa.
 - **Flujo principal:**
   1. El usuario accede a "Gestionar módulos" en el sidebar.
-  2. Activa o desactiva el switch de `Gastos`, `Hábitos` o `Dividir gastos`.
+  2. Activa o desactiva el switch de `Gastos`, `Hábitos`, `Dividir gastos` o `Cómo pagar`.
   3. El sistema llama a `PATCH /api/v1/users/me/modules/:moduleKey`.
   4. El sidebar y el Hub reflejan inmediatamente solo los módulos habilitados, sin borrar datos históricos de módulos desactivados.
 
@@ -474,6 +475,32 @@ Un módulo sin fila para el usuario se considera **activo** (así los usuarios a
   - *Portapapeles no disponible o rechazado:* el mensaje queda en un campo de texto seleccionable, con el aviso "No se pudo copiar. Copialo a mano.".
 - **Postcondiciones:** Nada se guarda; ningún dato sale del navegador.
 
+#### CU-15 — Comparar Cómo Pagar (Contado vs. Cuotas)
+- **Actor:** Usuario autenticado (email verificado).
+- **Precondiciones:** Módulo `payments` ("Cómo pagar", ruta `/payments`, entrada "Cómo pagar" en el sidebar; un usuario sin fila lo ve activo, sin migración). Es una calculadora **solo del client**: no hay endpoint, tabla ni persistencia (ni `localStorage`); cada visita empieza vacía.
+- **Entradas (todas opcionales salvo que se indique):**
+  - *Precio de lista:* precio del producto; solo sirve de referencia para calcular el recargo de un plan (no compite como opción).
+  - *Efectivo*, *Transferencia* y *Débito:* lo que cuesta pagar hoy con cada medio. Solo participan los que se completan.
+  - *Tasa anual:* "¿Cuánto rinde tu plata o cuánta inflación esperás? (% anual)", de 0 a 1000 con hasta 2 decimales (coma o punto). Vacía cuenta como 0 % y la pantalla lo avisa.
+  - *Planes en cuotas* (varios; se agregan y quitan; arranca con uno vacío): cantidad de cuotas (entero de 1 a 60) y cómo se carga el costo, a elección: **Total**, **Valor de cuota** o **% de recargo**, más el valor. La app deriva los otros dos: `total = cuotas × valor de cuota`, `cuota = total / cuotas` y `recargo % = (total − referencia) / referencia`. La referencia del recargo es el precio de lista y, si está vacío, el de efectivo; la pantalla dice cuál se usó. Un plan totalmente vacío se ignora.
+- **Método (valor presente):** tasa mensual `m = (1 + anual)^(1/12) − 1`. Efectivo, transferencia y débito se pagan hoy (valor presente = precio). Un plan paga `total / cuotas` cada mes, con la primera cuota un mes después de la compra: `VP = Σ (total / cuotas) / (1 + m)^k`, con `k = 1..cuotas`. Los montos se manejan en centavos exactos (BigInt) y todo monto mostrado se redondea half-up a centavos. Con 0 % el valor presente de un plan es su total.
+- **Salidas:**
+  1. *Ranking* por valor presente (menor primero). Desempate determinista: primero los medios de pago contado (efectivo, transferencia, débito) y luego los planes, en el orden cargado. La primera opción es la **recomendada**, con el **ahorro** frente a la siguiente (`VP siguiente − VP recomendada`; con una sola opción no hay ahorro).
+  2. Por plan: total, valor de cuota, recargo % (con su referencia) y **tasa anual implícita** (tipo CFT): la tasa anual que iguala el valor presente del plan con el precio contado más barato, resuelta numéricamente por bisección acotada (hasta 100.000 % anual; más que eso se muestra "más de 100.000 %"). Un plan sin interés da 0,00 %; un plan más barato que el contado no tiene tasa implícita y se muestra "Sale más barato que el contado".
+  3. *Punto de equilibrio:* "Con una tasa menor a X % anual conviene pagar de contado." (X = menor tasa implícita entre los planes). Si algún plan sale más barato que el contado: "Con cualquier tasa conviene más ese plan que pagar de contado.". Sin precio contado o sin planes no hay frase.
+  4. *Explicación* de una línea con el valor presente de la opción recomendada y su comparación.
+  5. *Supuestos* visibles: la primera cuota se paga el mes siguiente; los medios contado se pagan hoy; no se consideran impuestos ni comisiones extra.
+- **Flujos alternativos / Excepciones:**
+  - *Nada cargado:* "Cargá al menos un precio o un plan en cuotas.".
+  - *Monto inválido* (cero, negativo, con letras, con más de 2 decimales o de más de 12 dígitos enteros): "El monto debe ser un número mayor a 0, con hasta 2 decimales.".
+  - *Cuotas inválidas:* "Las cuotas deben ser un número entero entre 1 y 60.".
+  - *Tasa inválida:* "La tasa anual debe ser un número entre 0 y 1000, con hasta 2 decimales.".
+  - *Recargo inválido* (modo % recargo): "El recargo debe ser un número entre 0 y 1000, con hasta 2 decimales." (0 es válido: plan sin interés).
+  - *Plan incompleto:* "Completá la cantidad de cuotas y el valor de cada plan.".
+  - *Recargo sin referencia:* "Para calcular el recargo cargá el precio de lista o el de efectivo.".
+- **Ejemplo:** contado $ 100.000, un plan de 6 cuotas con 10 % de recargo (6 × $ 18.333,33 = $ 110.000) y 50 % anual → valor presente del plan $ 97.893,88 < $ 100.000: se recomienda pagar en cuotas (ahorro $ 2.106,12 frente al contado) y la tasa implícita del plan es 39,18 % anual.
+- **Postcondiciones:** Nada se guarda; ningún dato sale del navegador.
+
 #### CU-12 — Verificar Email
 - **Actor:** Usuario registrado con email y contraseña (con o sin sesión abierta).
 - **Precondiciones:** Cuenta con `email_verified = false` y un mail de verificación recibido (CU-01) o pedido de nuevo.
@@ -553,6 +580,7 @@ Reglas transversales de la suite:
 - **`exchange-rates`:** lectura desde cache dentro del TTL, refresco al expirar TTL, fallback ante fallo de API externa, cálculo exacto de la tasa efectiva con impuestos según modo de pago e IIBB, guardado del desglose y edición de snapshot; rechazo de multimoneda cuando la moneda base no es ARS.
 - **`habits`:** cálculo de `currentStreak` y `bestStreak` para hábitos diarios y semanales, borde de medianoche con `timezone` (ej. `America/Argentina/Buenos_Aires` a las 22:30 hs local vs UTC), rechazo de días futuros.
 - **`splits` (en `shared`, `splits.test.ts`):** reparto exacto en centavos (100 entre 3 → 33,34 / 33,33 / 33,33 en el orden de las filas), saldos, pagos voraces con a lo sumo `n − 1` transferencias, todos iguales → sin pagos, un solo pagador, validación del esquema (nombres obligatorios, recortados y únicos sin distinguir mayúsculas, montos ≥ 0 con ≤ 2 decimales, máximo de 12 dígitos enteros) y texto exacto del mensaje. El client prueba la pantalla con el mock estricto de la API (no hace ningún pedido propio), el copiado con y sin portapapeles y que no persiste nada. `users` y el registro comprueban que `splits` figura activo sin fila y se siembra para usuarios nuevos.
+- **`payments` (en `shared`, `payments.test.ts`):** derivación de total / cuota / recargo desde cualquiera de los tres (con ida y vuelta), valor presente exacto en centavos (110.000 en 6 cuotas a 50 % anual → 97.893,88; con 0 % → el total), tasa implícita por bisección (sin interés → 0 %, 1 cuota de 110.000 contra 100.000 → 213,84 %, plan más barato que el contado → sin tasa), punto de equilibrio, ranking con recomendación y ahorro (ejemplo del usuario, 0 % → gana el contado, varios planes, empates con contado primero y luego orden de carga), texto de la explicación y validación del esquema (montos > 0 con ≤ 2 decimales, cuotas 1 a 60, tasa 0 a 1000, plan incompleto, recargo sin referencia, nada cargado). El client prueba la pantalla con el mock estricto de la API (no hace ningún pedido propio), el ejemplo renderizado, los mensajes de validación y que no persiste nada. `users` y el registro comprueban que `payments` figura activo sin fila y se siembra para usuarios nuevos.
 - **`shared`:** esquemas Zod, cálculo exacto de la tasa efectiva y del desglose (reproduce USD 10 → $ 20.377,41), normalización de montos y fechas por zona horaria.
 
 ### 6.2. Tests End-to-End en Navegador Real (Playwright)
@@ -566,6 +594,7 @@ Suite E2E (`pnpm e2e`, en `e2e/`) ejecutable en Chromium real (`Desktop 1440×90
 7. **Recuperar contraseña:** registrarse, cerrar sesión, pedir el link desde "¿Olvidaste tu contraseña?", abrir el link (token del hook de E2E `POST /api/v1/__e2e/password-reset-link`, que emite el token sin enviar mail) y poner una contraseña nueva; iniciar sesión con la nueva funciona y con la vieja no (CU-13).
 9. **Hub y PWA:** el Resumen muestra el balance y los hábitos de hoy con check de un toque (acción rápida en Mobile); el manifest es válido, los íconos accesibles y están los meta tags de iOS.
 10. **Dividir gastos (CU-14):** "Dividir gastos" aparece en el sidebar; cargar personas y montos muestra los pagos al instante, "Copiar mensaje" muestra "Copiado" y deja el texto en el portapapeles, y al recargar la pantalla vuelve vacía.
+11. **Cómo pagar (CU-15):** "Cómo pagar" aparece en el sidebar; cargar contado $ 100.000, un plan de 6 cuotas con 10 % de recargo y 50 % anual recomienda pagar en cuotas (con el valor presente y el ahorro), y al recargar la pantalla vuelve vacía.
 
 ### 6.3. Reglas Innegociables de Calidad y Entrega
 1. **Inmutabilidad de tests:** Una vez escrito y validado un test, **no puede modificarse, relajarse ni saltearse** para hacerlo pasar. Si un test falla tras un cambio, debe corregirse el código de producción. Solo se puede modificar un test si el requerimiento cambió explícitamente y se documentó/justificó previamente.

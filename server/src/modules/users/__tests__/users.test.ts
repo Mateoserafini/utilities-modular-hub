@@ -55,6 +55,7 @@ describe('GET /api/v1/users/me', () => {
       { key: 'expenses', enabled: true },
       { key: 'habits', enabled: true },
       { key: 'splits', enabled: true },
+      { key: 'payments', enabled: true },
     ]);
   });
 
@@ -153,6 +154,7 @@ describe('PATCH /api/v1/users/me/modules/:moduleKey', () => {
       { key: 'expenses', enabled: true },
       { key: 'habits', enabled: false },
       { key: 'splits', enabled: true },
+      { key: 'payments', enabled: true },
     ]);
     const on = await toggle(token, 'habits', true);
     expect(meResponseSchema.parse(on.body).data.modules).toContainEqual({
@@ -183,6 +185,28 @@ describe('PATCH /api/v1/users/me/modules/:moduleKey', () => {
     const on = await toggle(token, 'splits', true);
     expect(meResponseSchema.parse(on.body).data.modules).toContainEqual({
       key: 'splits',
+      enabled: true,
+    });
+  });
+
+  it('un usuario sin fila de payments lo ve activo y puede desactivarlo y reactivarlo', async () => {
+    const { token, userId } = await session();
+    await getDb()
+      .delete(userModules)
+      .where(and(eq(userModules.userId, userId), eq(userModules.moduleKey, 'payments')));
+    expect(meResponseSchema.parse((await getMe(token)).body).data.modules).toContainEqual({
+      key: 'payments',
+      enabled: true,
+    });
+    const off = await toggle(token, 'payments', false);
+    expect(off.status).toBe(200);
+    expect(meResponseSchema.parse(off.body).data.modules).toContainEqual({
+      key: 'payments',
+      enabled: false,
+    });
+    const on = await toggle(token, 'payments', true);
+    expect(meResponseSchema.parse(on.body).data.modules).toContainEqual({
+      key: 'payments',
       enabled: true,
     });
   });

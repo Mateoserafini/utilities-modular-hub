@@ -56,7 +56,7 @@ describe('POST /api/v1/auth/google', () => {
       .select()
       .from(userModules)
       .where(eq(userModules.userId, data.user.id));
-    expect(mods).toHaveLength(3);
+    expect(mods).toHaveLength(4);
   });
 
   it('usuario existente por google_id: inicia sesión aunque cambie el email en Google', async () => {
