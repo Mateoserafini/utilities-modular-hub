@@ -30,7 +30,7 @@ Construir una aplicación web (con proyección a app mobile nativa) que funcione
 | Capa | Tecnología | Notas |
 | :--- | :--- | :--- |
 | **Frontend** | React + TypeScript + Tailwind CSS | Responsive (mobile-first) con soporte **PWA** (instalable en iOS y Android). |
-| **Backend** | Node.js + TypeScript + Express | API REST modular, ejecutada en modo **stateless** en Vercel Serverless (sin estado en memoria ni cron jobs internos). |
+| **Backend** | Node.js + TypeScript + Express | API REST modular, ejecutada en modo **stateless** en Vercel Serverless (sin estado en memoria ni cron jobs internos; las tareas programadas, como las notificaciones, las dispara Upstash QStash llamando a un endpoint firmado). |
 | **Base de Datos** | PostgreSQL en **Neon** | Relacional, aislamiento estricto por `user_id`, conexión con el driver `pg` y la URL **pooled** de Neon, y precisión exacta (`NUMERIC` / centavos) para montos de dinero. |
 | **Media / Archivos** | **Cloudinary** | Fotos de perfil y futuras imágenes. |
 | **Hosting (inicial)** | **Vercel** | Despliegue de frontend y backend (la API como una única función serverless), en https://modular-hub.matuserafini.com. Cada push a la rama `production` publica solo. |

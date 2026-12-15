@@ -19,6 +19,8 @@ export default defineConfig({
         // La API nunca se cachea: los datos siempre vienen del servidor.
         navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [],
+        // Manejadores de Web Push (push y notificationclick): archivo propio de public/ cargado por el sw.js generado.
+        importScripts: ['push-sw.js'],
       },
     }),
   ],

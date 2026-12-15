@@ -7,6 +7,7 @@ import { TextField } from '../../core/components/TextField';
 import { FormError } from '../auth/FormError';
 import { AvatarField } from './AvatarField';
 import { CardPreferences } from './CardPreferences';
+import { NotificationsSection } from './notifications/NotificationsSection';
 import { useMe, useUpdateMe } from './useMe';
 
 function timeZones(current: string): string[] {
@@ -134,6 +135,7 @@ export function ProfilePage() {
           <AvatarField user={data.user} />
           <ProfileForm me={data} />
           {data.user.baseCurrency === 'ARS' && <CardPreferences me={data} />}
+          <NotificationsSection />
         </>
       ) : (
         <p className="text-sm text-ink-muted" role="status">

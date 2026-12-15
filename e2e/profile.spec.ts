@@ -79,3 +79,17 @@ test('módulos: desactivar Hábitos lo saca del sidebar y persiste', async ({ pa
   await page.goto('/habits');
   await expect(page.getByRole('heading', { name: 'Módulos' })).toBeVisible();
 });
+
+test('notificaciones: Perfil muestra la sección con el botón para activarlas (CU-17)', async ({
+  page,
+}) => {
+  // Chromium sin cabeza informa siempre el permiso como rechazado (aunque se conceda): se simula el
+  // estado inicial de un navegador normal. No hace falta un servicio push real.
+  await page.addInitScript(() => {
+    Object.defineProperty(Notification, 'permission', { get: () => 'default' });
+  });
+  await page.goto('/profile');
+  const section = page.getByRole('region', { name: 'Notificaciones' });
+  await expect(section.getByRole('heading', { name: 'Notificaciones' })).toBeVisible();
+  await expect(section.getByRole('button', { name: 'Activar en este dispositivo' })).toBeVisible();
+});

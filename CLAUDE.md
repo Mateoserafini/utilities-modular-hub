@@ -24,10 +24,10 @@ Fuentes de verdad: `Documents/intent.md` (visión y alcance), `Documents/spec.md
 
 - Dinero siempre `NUMERIC` (nunca float); `userId` solo del JWT verificado, nunca del body/query.
 - Valida con Zod en todos los bordes (body, query, params, env, APIs externas).
-- Backend stateless (Vercel Serverless): sin estado en memoria ni cron jobs.
+- Backend stateless (Vercel Serverless): sin estado en memoria ni cron jobs propios. La planificación externa va solo por Upstash QStash llamando a endpoints firmados (`/api/v1/internal/...`, que verifican la firma sobre el cuerpo crudo y se montan fuera de `requireAuth`); siguen sin estado en memoria.
 - Fechas y "hoy" según `users.timezone`, no UTC.
 - Todo router privado nuevo se monta con `router.use(requireAuth, requireVerified)`: sin el segundo, un usuario con el email sin verificar podría usarlo.
-- Integraciones opcionales (Google, Cloudinary, Resend): si su variable falta o es inválida, se ignora con un aviso y esa función responde 503; nunca tiran abajo la API.
+- Integraciones opcionales (Google, Cloudinary, Resend, Web Push, QStash): si su variable falta o es inválida, se ignora con un aviso y esa función responde 503; nunca tiran abajo la API.
 - Ante contradicción entre código y `spec.md` sin decisión registrada, pregunta; no decidas en silencio. Lo decidido se anota en `Documents/decisiones.md` y se corrige el que estaba mal.
 
 ## Agregar un módulo
