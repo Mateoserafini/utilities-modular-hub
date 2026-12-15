@@ -49,6 +49,7 @@ function api(modules: { expenses?: boolean; habits?: boolean } = {}) {
       habitsStatus === 200
         ? [200, { data: habits, meta: { date: today } }]
         : [habitsStatus, serverError],
+    '/reminders': () => [200, { data: [], meta: { today } }],
     [`/habits/${HID}/toggle`]: () => {
       habits[0] = { ...habits[0]!, doneToday: true, currentStreak: 4 };
       return [200, { data: habits[0] }];

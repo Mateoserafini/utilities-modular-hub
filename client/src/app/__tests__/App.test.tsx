@@ -20,6 +20,7 @@ const hubData = {
   '/expenses/categories': () => [200, { data: [] }] as [number, unknown],
   '/expenses/transactions': () => [200, { data: [], meta: { month } }] as [number, unknown],
   '/habits': () => [200, { data: [], meta: { date: `${month}-01` } }] as [number, unknown],
+  '/reminders': () => [200, { data: [], meta: { today: `${month}-01` } }] as [number, unknown],
 };
 
 beforeEach(() => setAccessToken(null));
@@ -106,6 +107,7 @@ describe('errores de conexión y de sesión', () => {
       '/users/me': () => [401, unauthorized()],
       '/expenses/reports/monthly': () => [401, unauthorized()],
       '/habits': () => [401, unauthorized()],
+      '/reminders': () => [401, unauthorized()],
     });
     renderAt('/');
     expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument();

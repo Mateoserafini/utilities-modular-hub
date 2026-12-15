@@ -57,6 +57,7 @@ describe('login con Google', () => {
       '/users/me': () => [200, meOk()],
       '/expenses/reports/monthly': () => [200, emptyReport(month)],
       '/habits': () => [200, { data: [], meta: { date: `${month}-01` } }],
+      '/reminders': () => [200, { data: [], meta: { today: `${month}-01` } }],
     });
     renderAt('/login');
     const u = userEvent.setup();

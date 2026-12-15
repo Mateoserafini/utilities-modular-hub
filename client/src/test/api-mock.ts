@@ -62,6 +62,7 @@ export const meOk = (
     expenses?: boolean;
     splits?: boolean;
     payments?: boolean;
+    reminders?: boolean;
     user?: Partial<typeof user>;
   } = {},
 ) => ({
@@ -72,6 +73,7 @@ export const meOk = (
       { key: 'habits', enabled: overrides.habits ?? true },
       { key: 'splits', enabled: overrides.splits ?? true },
       { key: 'payments', enabled: overrides.payments ?? true },
+      { key: 'reminders', enabled: overrides.reminders ?? true },
     ],
   },
 });

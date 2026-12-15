@@ -20,6 +20,7 @@ const serverError = { error: { code: 'INTERNAL', message: 'Error interno.', deta
 const hubData = {
   '/expenses/reports/monthly': () => [200, emptyReport(month)] as [number, unknown],
   '/habits': () => [200, { data: [], meta: { date: `${month}-01` } }] as [number, unknown],
+  '/reminders': () => [200, { data: [], meta: { today: `${month}-01` } }] as [number, unknown],
 };
 
 beforeEach(() => {

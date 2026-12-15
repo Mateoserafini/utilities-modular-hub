@@ -13,6 +13,11 @@ const MODULES: { key: ModuleKey; label: string; description: string }[] = [
   },
   { key: 'habits', label: 'Hábitos', description: 'Check-in diario y rachas.' },
   {
+    key: 'reminders',
+    label: 'Recordatorios',
+    description: 'Anotá cosas con fecha y rutinas que se repiten.',
+  },
+  {
     key: 'splits',
     label: 'Dividir gastos',
     description: 'Calculá quién le debe a quién en un gasto compartido.',

@@ -1,11 +1,13 @@
 import { Check, Flame, Plus } from 'lucide-react';
 import { Link } from 'react-router';
-import { todayInTimeZone, type Habit } from '@hub/shared';
+import { classifyReminders, todayInTimeZone, type Habit } from '@hub/shared';
 import { useAuth } from '../../app/auth/useAuth';
 import { HabitIcon } from '../../core/components/HabitIcon';
 import { inkClass } from '../../core/utils/color';
 import { formatMoney, formatMonth } from '../../core/utils/money';
 import { useHabits, useToggleHabit } from '../habits/useHabits';
+import { ReminderCheck } from '../reminders/ReminderCheck';
+import { useReminders } from '../reminders/useReminders';
 import { useMe, useModuleEnabled } from '../profile/useMe';
 import { useMonthlyReport } from '../expenses/report/useMonthlyReport';
 
@@ -148,12 +150,79 @@ function HabitsToday() {
   );
 }
 
+function RemindersToday() {
+  const { data, isError } = useReminders();
+  const sections = data ? classifyReminders(data.reminders, data.today) : null;
+  const today = sections?.today ?? [];
+  const overdue = sections?.overdue.length ?? 0;
+  const done = today.filter((o) => o.done).length;
+  return (
+    <section
+      aria-label="Recordatorios de hoy"
+      className="card flex min-w-0 flex-col gap-2 p-6 sm:p-7"
+    >
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-lg">Recordatorios de hoy</h2>
+        {today.length > 0 && (
+          <p className="text-sm text-ink-muted tabular-nums">{`${done} de ${today.length} hechos`}</p>
+        )}
+      </div>
+      {!data && (
+        <p className="py-4 text-base text-ink-muted">
+          {isError ? 'No se pudieron cargar.' : 'Cargando…'}
+        </p>
+      )}
+      {data && today.length === 0 && (
+        <p className="py-4 text-base text-ink-muted">
+          {data.reminders.length === 0
+            ? 'Todavía no tenés recordatorios.'
+            : 'No tenés nada para hoy.'}
+        </p>
+      )}
+      {today.length > 0 && (
+        <ul className="flex flex-col divide-y divide-dashed divide-line">
+          {today.map(({ reminder, date, done: isDone }) => (
+            <li
+              key={reminder.id}
+              aria-label={reminder.title}
+              className="flex flex-wrap items-center gap-4 py-3"
+            >
+              <ReminderCheck reminder={reminder} date={date} done={isDone} size="lg" />
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span
+                  className={`truncate text-base font-semibold ${isDone ? 'line-through opacity-60' : ''}`}
+                >
+                  {reminder.title}
+                </span>
+                {reminder.time && (
+                  <span className="text-sm text-ink-muted tabular-nums">{reminder.time}</span>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-auto flex flex-wrap items-center gap-x-4 pt-2">
+        {overdue > 0 && (
+          <Link to="/reminders" className={`${quietLink} text-danger`}>
+            {`${overdue} ${overdue === 1 ? 'vencido' : 'vencidos'}`}
+          </Link>
+        )}
+        <Link to="/reminders" className={quietLink}>
+          {data?.reminders.length === 0 ? 'Crear un recordatorio' : 'Ver recordatorios'}
+        </Link>
+      </div>
+    </section>
+  );
+}
+
 export function HubPage() {
   const { state } = useAuth();
   const { data: me } = useMe();
   const user = me?.user ?? state.user;
   const expenses = useModuleEnabled('expenses');
   const habits = useModuleEnabled('habits');
+  const reminders = useModuleEnabled('reminders');
   const month = todayInTimeZone(user?.timezone ?? 'America/Argentina/Buenos_Aires').slice(0, 7);
 
   return (
@@ -162,10 +231,11 @@ export function HubPage() {
         <h1 className="text-3xl leading-[1.04] sm:text-4xl">Resumen</h1>
         {user && <p className="text-base text-ink-muted">{`Hola, ${user.name}`}</p>}
       </div>
-      {expenses || habits ? (
+      {expenses || habits || reminders ? (
         <div className="grid max-w-4xl grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,6fr)]">
           {expenses && <MonthSheet month={month} />}
           {habits && <HabitsToday />}
+          {reminders && <RemindersToday />}
         </div>
       ) : (
         <p className="text-base text-ink-muted">
