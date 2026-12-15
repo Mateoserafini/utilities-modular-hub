@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { todayInTimeZone, type Category, type Transaction } from '@hub/shared';
 import { App } from '../../../app/App';
 import { setAccessToken } from '../../../core/api/http';
@@ -34,10 +34,16 @@ const oficial = {
 let store: Transaction[];
 
 function api(
-  options: { rate?: () => [number, unknown?]; user?: object; categories?: Category[] } = {},
+  options: {
+    rate?: () => [number, unknown?];
+    user?: object;
+    categories?: Category[];
+    extra?: Record<string, (b: unknown, m: string) => [number, unknown?]>;
+  } = {},
 ) {
   const baseCurrency = (options.user as { baseCurrency?: string } | undefined)?.baseCurrency;
   return mockApi({
+    ...options.extra,
     '/auth/refresh': () => [200, authOk],
     '/users/me': () => [200, meOk({ user: options.user as never })],
     '/expenses/categories': () => [200, { data: options.categories ?? [subs] }],
@@ -204,6 +210,90 @@ describe('compositor en USD (base ARS)', () => {
       .getAllByRole('option')
       .map((o) => o.textContent);
     expect(options).toEqual(['ARS', 'USD']);
+  });
+});
+
+describe('editar un movimiento en USD', () => {
+  const manualTx: Transaction = {
+    id: '00000000-0000-4000-8000-000000000077',
+    type: 'expense',
+    category: { id: subs.id, name: subs.name, icon: subs.icon, color: subs.color, archived: false },
+    description: 'Hosting',
+    amount: '10.00',
+    currency: 'USD',
+    baseCurrency: 'ARS',
+    exchangeRate: '2050.0000',
+    exchangeRateSource: 'manual',
+    exchangeRateDetails: null,
+    baseAmount: '20500.00',
+    isRecurring: false,
+    occurredAt: today,
+  };
+
+  async function openEdit(tx: Transaction) {
+    store = [tx];
+    const fetchMock = api({
+      extra: {
+        [`/expenses/transactions/${tx.id}`]: (body) => [
+          200,
+          { data: { ...tx, ...(body as object) } },
+        ],
+      },
+    });
+    window.history.pushState({}, '', '/expenses');
+    render(<App />);
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole('button', { name: 'Editar Hosting' }));
+    const form = screen.getByRole('form', { name: 'Editar movimiento' });
+    return { fetchMock, u, form };
+  }
+  const patchBody = (fetchMock: ReturnType<typeof api>) => {
+    const call = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH')!;
+    return JSON.parse(String(call[1]!.body)) as Record<string, unknown>;
+  };
+
+  it('muestra la tasa guardada y su fuente (manual) en vez del desglose de hoy', async () => {
+    const { form } = await openEdit(manualTx);
+    expect(within(form).getByText('Tasa guardada (manual)')).toBeInTheDocument();
+    expect(within(form).getByText(ars('2050'))).toBeInTheDocument();
+    expect(within(form).queryByRole('table', { name: 'Desglose del precio en pesos' })).toBeNull();
+  });
+
+  it('editar solo el monto no envía tasa ni modo de pago: la tasa manual se conserva', async () => {
+    const { fetchMock, u, form } = await openEdit(manualTx);
+    const amount = within(form).getByLabelText('Monto');
+    await u.clear(amount);
+    await u.type(amount, '20');
+    await u.click(within(form).getByRole('button', { name: 'Guardar' }));
+    await vi.waitFor(() => expect(patchBody(fetchMock)).toMatchObject({ amount: '20.00' }));
+    const sent = patchBody(fetchMock);
+    expect(sent).not.toHaveProperty('exchangeRate');
+    expect(sent).not.toHaveProperty('paymentMode');
+    expect(sent).not.toHaveProperty('currency');
+  });
+
+  it('indica la fuente oficial + impuestos y desactualizada', async () => {
+    const official = {
+      ...manualTx,
+      exchangeRate: '2037.7410',
+      exchangeRateSource: 'dolarapi:oficial',
+      exchangeRateDetails: {
+        officialRate: '1656.7000',
+        ivaPct: '21',
+        iibbPct: '2',
+        gananciasPct: '0',
+        paymentMode: 'dollars' as const,
+      },
+    };
+    const { form } = await openEdit(official);
+    expect(within(form).getByText('Tasa guardada (oficial + impuestos)')).toBeInTheDocument();
+  });
+
+  it('cambiar el modo de pago sí lo envía (reemplaza la tasa guardada)', async () => {
+    const { fetchMock, u, form } = await openEdit(manualTx);
+    await u.click(within(form).getByRole('radio', { name: 'Con dólares' }));
+    await u.click(within(form).getByRole('button', { name: 'Guardar' }));
+    await vi.waitFor(() => expect(patchBody(fetchMock)).toMatchObject({ paymentMode: 'dollars' }));
   });
 });
 

@@ -249,6 +249,57 @@ describe('editar el snapshot', () => {
     });
   });
 
+  describe('movimiento con tasa manual', () => {
+    async function manualTx() {
+      const s = await session({ cardPaymentMode: 'dollars' });
+      return { ...s, tx: txOf(await usd(s, { exchangeRate: '2050' })) };
+    }
+
+    it('cambiar solo el monto conserva la tasa manual y recalcula base_amount = ROUND(monto × tasa, 2)', async () => {
+      const { auth, tx } = await manualTx();
+      fetcher.mockResolvedValue({ rate: '9999.0000', fetchedAt: NOW });
+      const res = await request(app).patch(`${BASE}/${tx.id}`).set(auth).send({ amount: '10.05' });
+      expect(txOf(res)).toMatchObject({
+        amount: '10.05',
+        exchangeRate: '2050.0000',
+        exchangeRateSource: 'manual',
+        exchangeRateDetails: null,
+        baseAmount: '20602.50',
+      });
+      expect(fetcher).toHaveBeenCalledTimes(0);
+    });
+
+    it('cambiar descripción, fecha o categoría conserva la tasa manual', async () => {
+      const { auth, tx } = await manualTx();
+      fetcher.mockResolvedValue({ rate: '9999.0000', fetchedAt: NOW });
+      const res = await request(app)
+        .patch(`${BASE}/${tx.id}`)
+        .set(auth)
+        .send({ description: 'Hosting', occurredAt: '2026-12-01' });
+      expect(txOf(res)).toMatchObject({
+        description: 'Hosting',
+        occurredAt: '2026-12-01',
+        exchangeRate: '2050.0000',
+        exchangeRateSource: 'manual',
+        baseAmount: '20500.00',
+      });
+    });
+
+    it('pedir un modo de pago es un cambio explícito: reemplaza la tasa manual por la automática', async () => {
+      const { auth, tx } = await manualTx();
+      const res = await request(app)
+        .patch(`${BASE}/${tx.id}`)
+        .set(auth)
+        .send({ paymentMode: 'pesos' });
+      expect(txOf(res)).toMatchObject({
+        exchangeRate: '2534.7510',
+        exchangeRateSource: 'dolarapi:oficial',
+        baseAmount: '25347.51',
+        exchangeRateDetails: { paymentMode: 'pesos' },
+      });
+    });
+  });
+
   it('tras cambiar la base del usuario a USD, editar un movimiento viejo conserva su base ARS', async () => {
     const { auth, tx } = await usdTx();
     await request(app).patch('/api/v1/users/me').set(auth).send({ baseCurrency: 'USD' });

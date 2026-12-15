@@ -206,6 +206,65 @@ describe('movimientos', () => {
     expect(JSON.parse(String(call[1]!.body))).toMatchObject({ amount: '1600.00' });
   });
 
+  it('editar solo el monto de un movimiento con categoría archivada no reasigna la categoría', async () => {
+    const archived: Category = {
+      id: '00000000-0000-4000-8000-000000000009',
+      name: 'Vieja',
+      description: null,
+      type: 'expense',
+      icon: 'utensils',
+      color: '#ef4444',
+      isDefaultSeed: false,
+    };
+    const target = tx({ type: 'expense', amount: '100.00', description: 'Antiguo' }, archived);
+    target.category.archived = true;
+    store = [target];
+    const fetchMock = api({
+      [`/expenses/transactions/${target.id}`]: (body) => {
+        Object.assign(target, body);
+        return [200, { data: target }];
+      },
+    });
+    renderAt('/expenses');
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole('button', { name: 'Editar Antiguo' }));
+    const form = screen.getByRole('form', { name: 'Editar movimiento' });
+    expect(within(form).getByLabelText('Categoría')).toHaveDisplayValue('Vieja (archivada)');
+    const amount = within(form).getByLabelText('Monto');
+    await u.clear(amount);
+    await u.type(amount, '250');
+    await u.click(within(form).getByRole('button', { name: 'Guardar' }));
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(true),
+    );
+    const call = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH')!;
+    const sent = JSON.parse(String(call[1]!.body)) as Record<string, unknown>;
+    expect(sent).toMatchObject({ amount: '250.00' });
+    expect(sent).not.toHaveProperty('categoryId');
+    expect(target.category.id).toBe(archived.id);
+  });
+
+  it('al editar se puede cambiar a una categoría activa y entonces sí se envía', async () => {
+    const target = store[0]!;
+    const fetchMock = api({
+      [`/expenses/transactions/${target.id}`]: (body) => [
+        200,
+        { data: { ...target, ...(body as object) } },
+      ],
+    });
+    renderAt('/expenses');
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole('button', { name: 'Editar Verdulería' }));
+    const form = screen.getByRole('form', { name: 'Editar movimiento' });
+    await u.selectOptions(within(form).getByLabelText('Categoría'), 'Luz');
+    await u.click(within(form).getByRole('button', { name: 'Guardar' }));
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(true),
+    );
+    const call = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH')!;
+    expect(JSON.parse(String(call[1]!.body))).toMatchObject({ categoryId: categories[1]!.id });
+  });
+
   it('elimina con confirmación', async () => {
     const target = store[0]!;
     const fetchMock = api({
@@ -256,10 +315,7 @@ describe('movimientos', () => {
       '/expenses/transactions': (_b, method, url) =>
         method === 'POST'
           ? [500, { error: { code: 'INTERNAL', message: 'Error interno.', details: [] } }]
-          : [
-              200,
-              { data: store, meta: { month: url.searchParams.get('month') ?? month } },
-            ],
+          : [200, { data: store, meta: { month: url.searchParams.get('month') ?? month } }],
     });
     renderAt('/expenses');
     const u = userEvent.setup();

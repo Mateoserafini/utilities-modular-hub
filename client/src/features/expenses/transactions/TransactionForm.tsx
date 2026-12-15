@@ -22,7 +22,8 @@ import { useExchangeRate } from './useExchangeRate';
 export interface TransactionFormValues {
   type: TransactionType;
   amount: string;
-  categoryId: string;
+  /** Al editar, solo si el usuario cambió la categoría (o el tipo). */
+  categoryId?: string;
   occurredAt: string;
   description: string | null;
   isRecurring: boolean;
@@ -34,7 +35,7 @@ export interface TransactionFormValues {
   paymentMode?: CardPaymentMode;
 }
 
-interface Props {
+interface BaseProps {
   title: string;
   categories: Category[];
   today: string;
@@ -43,12 +44,19 @@ interface Props {
   /** Preferencias de tarjeta del perfil. */
   cardPaymentMode: CardPaymentMode;
   iibbRate: string;
-  initial?: Transaction;
   pending: boolean;
   error: string | null;
-  onSubmit: (values: TransactionFormValues) => void;
   onCancel: () => void;
 }
+
+type Props = BaseProps &
+  (
+    | {
+        initial?: undefined;
+        onSubmit: (values: TransactionFormValues & { categoryId: string }) => void;
+      }
+    | { initial: Transaction; onSubmit: (values: TransactionFormValues) => void }
+  );
 
 const TYPES: { value: TransactionType; label: string }[] = [
   { value: 'expense', label: 'Gasto' },
@@ -62,6 +70,12 @@ const PAYMENT_MODES: { value: CardPaymentMode; label: string }[] = [
 
 const selectClass = 'field';
 const inputClass = `${selectClass} tabular-nums`;
+
+function rateSourceLabel(source: string | null): string {
+  if (source === 'manual') return 'manual';
+  if (source?.endsWith(':stale')) return 'oficial + impuestos, desactualizada';
+  return 'oficial + impuestos';
+}
 
 function Segmented<T extends string>(props: {
   label: string;
@@ -94,8 +108,7 @@ function Segmented<T extends string>(props: {
 }
 
 export function TransactionForm(props: Props) {
-  const { title, categories, today, baseCurrency, initial, pending, error, onSubmit, onCancel } =
-    props;
+  const { title, categories, today, baseCurrency, initial, pending, error, onCancel } = props;
   const categoryId = useId();
   const currencyId = useId();
   const rateId = useId();
@@ -113,8 +126,16 @@ export function TransactionForm(props: Props) {
   const [rateInput, setRateInput] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);
 
-  const options = categories.filter((c) => c.type === type);
-  // Si la categoría elegida no es del tipo actual (o está archivada), se usa la primera disponible.
+  // Al editar, la categoría actual se ofrece aunque esté archivada (si el tipo no cambió).
+  const current = initial?.category;
+  const options: { id: string; name: string }[] = categories.filter((c) => c.type === type);
+  if (current && initial.type === type && !options.some((c) => c.id === current.id)) {
+    options.unshift({
+      id: current.id,
+      name: current.archived ? `${current.name} (archivada)` : current.name,
+    });
+  }
+  // Si la categoría elegida no es del tipo actual, se usa la primera disponible.
   const selected = options.some((c) => c.id === category) ? category : (options[0]?.id ?? '');
 
   // v1: la multimoneda existe solo con base ARS, y la única moneda extra es USD.
@@ -130,6 +151,10 @@ export function TransactionForm(props: Props) {
         paymentMode,
       })
     : null;
+  const modeChanged = initial ? paymentMode !== initialMode : true;
+  const currencyChanged = initial ? currency !== initial.currency : foreign;
+  // Al editar sin tocar moneda, modo ni tasa, se muestra el snapshot guardado y no el de hoy.
+  const showStored = !!initial && foreign && !currencyChanged && !modeChanged && !manualRate;
   const breakdown = calc && normalizedAmount ? cardBreakdown(normalizedAmount, calc.details) : null;
   const manualTotal =
     manualRate && normalizedAmount
@@ -151,23 +176,28 @@ export function TransactionForm(props: Props) {
     if (foreign && rateInput.trim() && !manualRate) {
       return setLocalError('La cotización debe ser mayor a cero, con hasta 4 decimales.');
     }
-    const currencyChanged = initial ? currency !== initial.currency : foreign;
-    const modeChanged = initial ? paymentMode !== initialMode : true;
     if (foreign && auto.isError && !manualRate && (currencyChanged || modeChanged)) {
       return setLocalError('Ingresá la cotización manual.');
     }
     setLocalError(null);
-    onSubmit({
+    const values: TransactionFormValues = {
       type,
       amount: normalized,
-      categoryId: selected,
       occurredAt,
       description: description.trim() || null,
       isRecurring,
       ...(currencyChanged ? { currency } : {}),
       ...(foreign && manualRate ? { exchangeRate: manualRate } : {}),
       ...(foreign && !manualRate && (currencyChanged || modeChanged) ? { paymentMode } : {}),
-    });
+    };
+    // Al editar, la categoría solo se envía si el usuario la cambió.
+    if (props.initial) {
+      props.onSubmit(
+        selected === props.initial.category.id ? values : { ...values, categoryId: selected },
+      );
+    } else {
+      props.onSubmit({ ...values, categoryId: selected });
+    }
   }
 
   return (
@@ -255,7 +285,17 @@ export function TransactionForm(props: Props) {
           {pair && auto.isPending && <p className="text-sm text-ink-muted">Buscando cotización…</p>}
           {autoError && <p className="text-sm text-ink-muted">{autoError}</p>}
 
-          {calc && !manualRate && (
+          {showStored && initial && (
+            <div className="flex flex-col gap-1 text-sm tabular-nums">
+              <p className="font-medium">{`Tasa guardada (${rateSourceLabel(initial.exchangeRateSource)})`}</p>
+              <p>{money(initial.exchangeRate)}</p>
+              {normalizedAmount && (
+                <p className="font-semibold">{`Total a pagar: ${money(convertAmount(normalizedAmount, initial.exchangeRate))}`}</p>
+              )}
+            </div>
+          )}
+
+          {calc && !manualRate && !showStored && (
             <table
               aria-label="Desglose del precio en pesos"
               className="w-full text-sm tabular-nums"
