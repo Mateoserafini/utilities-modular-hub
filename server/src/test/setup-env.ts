@@ -17,3 +17,8 @@ delete process.env.RESEND_API_KEY;
 delete process.env.MAIL_FROM;
 delete process.env.APP_URL;
 delete process.env.E2E_HOOKS;
+delete process.env.VAPID_PUBLIC_KEY;
+delete process.env.VAPID_PRIVATE_KEY;
+delete process.env.VAPID_SUBJECT;
+delete process.env.QSTASH_CURRENT_SIGNING_KEY;
+delete process.env.QSTASH_NEXT_SIGNING_KEY;

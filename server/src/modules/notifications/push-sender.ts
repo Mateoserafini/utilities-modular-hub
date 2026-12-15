@@ -1,0 +1,49 @@
+export interface PushPayload {
+  title: string;
+  body: string;
+  /** Ruta de la app que abre el toque en la notificación. */
+  url: string;
+}
+
+/** Credenciales de envío de un dispositivo (nunca se loguean). */
+export interface PushTarget {
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+}
+
+/**
+ * `send` rechaza con un error que lleva `statusCode` cuando el servicio push respondió
+ * (404/410: la suscripción ya no existe).
+ */
+export interface PushSender {
+  publicKey: string;
+  send(target: PushTarget, payload: PushPayload): Promise<void>;
+}
+
+const SEND_TIMEOUT_MS = 10_000;
+const TTL_SECONDS = 60;
+
+/** La librería se importa recién en el primer envío: una falla de carga solo afecta a las notificaciones. */
+export function createWebPushSender(options: {
+  publicKey: string;
+  privateKey: string;
+  subject: string;
+}): PushSender {
+  const { publicKey, privateKey, subject } = options;
+  return {
+    publicKey,
+    async send(target, payload) {
+      const { default: webpush } = await import('web-push');
+      await webpush.sendNotification(
+        { endpoint: target.endpoint, keys: { p256dh: target.p256dh, auth: target.auth } },
+        JSON.stringify(payload),
+        {
+          vapidDetails: { subject, publicKey, privateKey },
+          TTL: TTL_SECONDS,
+          timeout: SEND_TIMEOUT_MS,
+        },
+      );
+    },
+  };
+}

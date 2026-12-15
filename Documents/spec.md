@@ -13,6 +13,7 @@
 - **Base de datos:** PostgreSQL 17 en **Neon** (región `aws-sa-east-1`; rama `production` para la app, rama `preview` para previews), conectado con el driver **`pg`** (node-postgres) en todos los entornos (en producción, con la URL *pooled* de Neon; el registro necesita transacciones de varios pasos, que el driver HTTP de Neon no soporta) y administrado con **Drizzle ORM** + migraciones SQL versionadas (`drizzle-kit`) + script `seed-e2e.ts` para los E2E.
 - **Validación:** **Zod** en todos los bordes (`body`, `query`, `params`, variables de entorno y respuestas de APIs externas).
 - **Media:** **Cloudinary** para fotos de perfil (y futuras imágenes).
+- **Notificaciones:** **Web Push** (paquete `web-push`, claves VAPID) para avisar a cada dispositivo, y **Upstash QStash** (`@upstash/qstash`) como despertador externo: llama cada pocos minutos a un endpoint firmado. El backend sigue stateless: no hay cron jobs ni estado en memoria dentro del server; solo QStash agenda, y el server verifica su firma.
 - **Email:** **Resend** (API HTTP vía `fetch`, sin SDK) para el mail de verificación de cuentas con contraseña.
 - **Testing:** **Vitest** (+ Supertest) para tests unitarios e integración modulares, y **Playwright** para tests End-to-End en navegador real (Desktop y Mobile).
 - **Despliegue:** cada push a la rama `production` publica solo (Vercel ignora `develop` y `main`). Las migraciones no corren en el deploy: se aplican a Neon a mano, con la URL directa, antes de publicar. Vercel instala con `NODE_ENV=development` (con `production`, pnpm omite las devDependencies) y la app exige `NODE_ENV=production` en sus variables: con `VERCEL` definida y `NODE_ENV` ausente o vacío, `parseEnv` lanza un error que nombra `NODE_ENV` y la función no arranca (la entrada `server/src/vercel.ts` lo muestra como falla de inicio); en local, sin `NODE_ENV`, el default sigue siendo `development`.
@@ -22,10 +23,10 @@
 ```text
 server/
   src/
-    app.ts                  # createApp() con dependencias inyectables (DB, reloj, Google, Cloudinary, DolarApi, mailer); no abre puertos
+    app.ts                  # createApp() con dependencias inyectables (DB, reloj, Google, Cloudinary, DolarApi, mailer, Web Push, verificador de QStash); no abre puertos
     main.ts                 # la levanta en el puerto 3000 (local)
     vercel.ts               # entrada de la función de Vercel (exporta la app)
-    config/                 # env.ts (validado con Zod; opcionales: GOOGLE_CLIENT_ID, CLOUDINARY_URL, RESEND_API_KEY, MAIL_FROM, APP_URL; solo E2E: E2E_HOOKS), db.ts (pool `pg`)
+    config/                 # env.ts (validado con Zod; opcionales: GOOGLE_CLIENT_ID, CLOUDINARY_URL, RESEND_API_KEY, MAIL_FROM, APP_URL, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT, QSTASH_CURRENT_SIGNING_KEY, QSTASH_NEXT_SIGNING_KEY; solo E2E: E2E_HOOKS), db.ts (pool `pg`)
     core/                   # base técnica del server (no confundir con el paquete shared/)
       errors/               # AppError y subclases (NotFound, Unauthorized, Forbidden, EmailNotVerified, Conflict, ServiceUnavailable, Upstream, Validation)
       middleware/           # auth-jwt (requireAuth), require-verified, validate (Zod), rate-limit (Postgres), origin-guard, not-found, error-handler
@@ -38,9 +39,10 @@ server/
       exchange-rates/       # cache en DB + cliente DolarApi, __tests__
       habits/               # habits CRUD, logs, cálculo de rachas, __tests__
       reminders/            # recordatorios CRUD, completar/deshacer ocurrencias, __tests__
+      notifications/        # suscripciones Web Push, prueba de envío, endpoint firmado de QStash (tick), __tests__
     db/
       schema/               # definiciones Drizzle por dominio
-      migrations/           # migraciones SQL versionadas (0000 a 0007)
+      migrations/           # migraciones SQL versionadas (0000 a 0008)
       migrate.ts, migrate-test.ts
       seed-e2e.ts           # siembra la cotización fija que usan los E2E
     test/                   # helpers de tests (DB de test, usuarios ya verificados)
@@ -62,7 +64,7 @@ client/
       modules/              # pantalla de activar/desactivar módulos
       splits/               # calculadora "Dividir gastos" (solo client: sin API ni persistencia)
       payments/             # comparador "Cómo pagar" (solo client: sin API ni persistencia)
-      profile/              # perfil, foto, preferencias de tarjeta (modo de pago e IIBB)
+      profile/              # perfil, foto, preferencias de tarjeta (modo de pago e IIBB), sección Notificaciones (permiso, suscripción Web Push)
     styles/                 # tokens y base del diseño
     test/                   # mock estricto de la API y setup de tests
 
@@ -276,6 +278,23 @@ Un módulo sin fila para el usuario se considera **activo** (así los usuarios a
 
 Borrar un recordatorio es físico y se lleva sus marcas (cascada). La migración `0007` solo crea las dos tablas; no toca datos. El modelo ya sirve a las fases siguientes (avisos y una vista de calendario): fecha y hora locales más una recurrencia que se expande a ocurrencias en cualquier rango.
 
+### 2.5. Tablas de Notificaciones
+
+#### `push_subscriptions`
+| Columna | Tipo | Restricciones / Notas |
+| :--- | :--- | :--- |
+| `id` | `UUID` | PK |
+| `user_id` | `UUID` | FK → `users.id` (`ON DELETE CASCADE`), indexado |
+| `endpoint` | `TEXT` | `NOT NULL UNIQUE`. URL `https` que entrega el servicio push del navegador; identifica al dispositivo. |
+| `p256dh` | `TEXT` | `NOT NULL`. Clave pública del navegador para cifrar el mensaje. |
+| `auth` | `TEXT` | `NOT NULL`. Secreto de autenticación del mensaje. |
+| `user_agent` | `VARCHAR(255)` | Nullable. `User-Agent` del navegador al suscribirse, recortado a 255 caracteres (solo para reconocer el dispositivo). |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
+| `last_success_at` | `TIMESTAMPTZ` | Nullable. Último envío aceptado por el servicio push. |
+| `failure_count` | `INTEGER` | `NOT NULL DEFAULT 0`. Envíos fallidos seguidos (vuelve a 0 con un envío aceptado o al volver a suscribirse). |
+
+Una fila por dispositivo. `endpoint`, `p256dh` y `auth` son credenciales de envío: nunca se devuelven por la API ni se escriben en los logs. La migración `0008` solo crea esta tabla; no toca datos.
+
 ---
 
 ## 3. Contratos de API REST (`/api/v1`)
@@ -296,7 +315,7 @@ Borrar un recordatorio es físico y se lleva sus marcas (cascada). La migración
 - Autenticación: Header `Authorization: Bearer <access_token>`. Todos los endpoints privados extraen `userId` únicamente del JWT verificado (nunca del body/query). El access token dura 15 min y el client lo guarda solo en memoria.
 - **Refresh token:** JWT con `jti` de 30 días que viaja en la cookie `refresh_token` (`httpOnly`, `SameSite=Lax`, `Secure` en producción, `path=/api/v1/auth`); el JS de la página nunca lo ve y no aparece en el body. Register, login, Google y refresh lo setean; logout y un refresh fallido lo borran. Client y API viven bajo el mismo dominio.
 - **Códigos de error** (`error.code`): `VALIDATION_ERROR` 400, `INVALID_JSON` 400, `INVALID_TOKEN` 400, `UNAUTHORIZED` 401, `EMAIL_NOT_VERIFIED` 403, `FORBIDDEN_ORIGIN` 403, `NOT_FOUND` 404 (también rutas inexistentes), `CONFLICT` 409, `PAYLOAD_TOO_LARGE` 413, `RATE_LIMITED` 429, `INTERNAL_ERROR` 500, `UPSTREAM_ERROR` 502, `SERVICE_UNAVAILABLE` 503 (integración no configurada), `RATE_UNAVAILABLE` 503 (sin cotización disponible).
-- **Email sin verificar:** los routers privados (`/users`, `/expenses`, `/habits`, `/reminders`, `/exchange-rates`) consultan `users.email_verified` en cada request (middleware `requireVerified`, después de `requireAuth`; no es un claim del JWT, así nunca queda desactualizado). Si es `false` responden `403` con `{ "error": { "code": "EMAIL_NOT_VERIFIED", "message": "Verificá tu email para continuar." } }`. Las rutas `/auth/*` no se ven afectadas: el usuario sin verificar inicia sesión y refresca normalmente.
+- **Email sin verificar:** los routers privados (`/users`, `/expenses`, `/habits`, `/reminders`, `/exchange-rates`, `/notifications`, salvo la clave pública) consultan `users.email_verified` en cada request (middleware `requireVerified`, después de `requireAuth`; no es un claim del JWT, así nunca queda desactualizado). Si es `false` responden `403` con `{ "error": { "code": "EMAIL_NOT_VERIFIED", "message": "Verificá tu email para continuar." } }`. Las rutas `/auth/*` no se ven afectadas: el usuario sin verificar inicia sesión y refresca normalmente.
 - **Hardening y seguridad HTTP (obligatorio en `server/`):**
   - **Contraseñas:** hasheadas con **`bcryptjs`** (implementación JS pura, sin binarios nativos, apta para Vercel Serverless) con cost >= 12; `password_hash` nunca se serializa en respuestas ni logs.
   - **CORS estricto:** allowlist explícita mediante `CORS_ALLOWED_ORIGINS` (en desarrollo solo el origen/puerto específico del cliente, ej. `http://localhost:5173`; en producción solo el dominio exacto de producción, `https://modular-hub.matuserafini.com`). Además, un middleware (`origin-guard`) responde `403 FORBIDDEN_ORIGIN` a todo pedido con `Origin` fuera de la lista que tampoco sea el propio origen de la API (protocolo + `Host`, que depende de `trust proxy`); los pedidos sin `Origin` pasan. Sin esto `cors` solo omitiría los headers y la request se ejecutaría igual.
@@ -343,6 +362,13 @@ Borrar un recordatorio es físico y se lleva sus marcas (cascada). La migración
 | **Recordatorios** | `DELETE /api/v1/reminders/:id` | Borrado físico con sus marcas. `204` sin cuerpo. |
 | **Recordatorios** | `POST /api/v1/reminders/:id/complete` | Body `{ date? }`. Marca hecha una ocurrencia (recurrente: `date` obligatoria, debe ser una ocurrencia y no futura) o el recordatorio único (la `date` se ignora). Idempotente: repetirlo no cambia nada. `200` con el recordatorio. |
 | **Recordatorios** | `DELETE /api/v1/reminders/:id/complete?date=YYYY-MM-DD` | Deshace la marca (recurrente: `date` obligatoria). Idempotente. `200` con el recordatorio. |
+| **Notificaciones** | `GET /api/v1/notifications/vapid-public-key` | Público (sin access token). `200 { data: { publicKey } }` con la clave pública VAPID, para que el client se suscriba; es la única fuente (el client no la lleva en una variable propia). Sin claves VAPID válidas → `503 SERVICE_UNAVAILABLE` ("Las notificaciones todavía no están configuradas en el servidor."). |
+| **Notificaciones** | `POST /api/v1/notifications/subscriptions` | Body = la `PushSubscription` del navegador (`{ endpoint, keys: { p256dh, auth } }`; `endpoint` es una URL `https`; las propiedades desconocidas, como `expirationTime`, se descartan). Guarda el dispositivo del usuario (upsert por `endpoint`: repetirlo no duplica; si el `endpoint` era de otro usuario, pasa al usuario actual y `failure_count` vuelve a 0) y responde `201 { data: { id } }`. Sin claves VAPID → `503`. |
+| **Notificaciones** | `DELETE /api/v1/notifications/subscriptions` | Body o query `{ endpoint }`. Borra solo la suscripción propia con ese `endpoint`; `204` siempre, exista o no o sea ajena (idempotente, no revela nada). Sin `endpoint` válido → `400 VALIDATION_ERROR`. Funciona aunque no haya claves VAPID. |
+| **Notificaciones** | `POST /api/v1/notifications/test` | Envía "Utilities Hub" / "¡Listo! Las notificaciones funcionan en este dispositivo." a todos los dispositivos del usuario y responde `200 { data: { sent, failed } }`. Un `404`/`410` del servicio push borra esa suscripción (cuenta como fallido); otro error suma 1 a `failure_count` y cuenta como fallido; un envío aceptado pone `failure_count = 0` y `last_success_at`. Límite: 5 pedidos cada 10 minutos por usuario (`429 RATE_LIMITED`). Sin claves VAPID → `503` (sin gastar cupo). Los logs (JSON) nunca llevan el `endpoint` ni las claves. |
+| **Notificaciones** | `POST /api/v1/internal/notifications/tick` | **Público, sin JWT**, solo para QStash. Exige la cabecera `Upstash-Signature` válida sobre el cuerpo crudo (`@upstash/qstash` `Receiver` con `QSTASH_CURRENT_SIGNING_KEY` y `QSTASH_NEXT_SIGNING_KEY`). Sin las dos claves → `503 SERVICE_UNAVAILABLE`; firma ausente o inválida → `401 UNAUTHORIZED` sin ejecutar nada. Firma válida → corre la lista de tareas de notificaciones (en la fase 2 está vacía), loguea `{ "event": "notifications.tick", "jobs": 0 }` y responde `200 { data: { ok: true } }`. Idempotente y sin estado: repetir la llamada no cambia nada. El cuerpo se lee crudo solo en esta ruta; el resto de la API sigue con `express.json`. |
+
+Variables de entorno de notificaciones (todas opcionales; si faltan o son inválidas se ignoran con un aviso que no muestra el valor, y esa función responde `503`): `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY` (par VAPID, en base64url; se necesitan las dos), `VAPID_SUBJECT` (`mailto:` o `https:`; por defecto `mailto:` con la dirección de `MAIL_FROM`, o `mailto:no-reply@matuserafini.com`), `QSTASH_CURRENT_SIGNING_KEY` y `QSTASH_NEXT_SIGNING_KEY` (claves de firma de QStash; se necesitan las dos).
 
 ---
 
@@ -612,6 +638,23 @@ Borrar un recordatorio es físico y se lleva sus marcas (cascada). La migración
   - *Sin conexión o error del server:* el check vuelve a su estado y se muestra el error.
 - **Postcondiciones:** nada se pierde al editar: las marcas y el estado "hecho" se conservan aunque cambie la recurrencia o la fecha. Eliminar borra el recordatorio y sus marcas.
 
+#### CU-17 — Activar notificaciones
+- **Actor:** Usuario autenticado (email verificado).
+- **Precondiciones:** Fase 2 de notificaciones: solo infraestructura. Todavía no hay avisos de recordatorios ni empujoncitos, ni preferencias u horario silencioso (fase 3); lo único que llega es la notificación de prueba. Funciona en navegadores de escritorio y Android; en iPhone solo con la app instalada como PWA (iOS 16.4 o más nuevo).
+- **Flujo principal:**
+  1. En Perfil hay una sección **Notificaciones** que muestra el estado de este dispositivo: sin soporte, permiso pendiente, bloqueado, o activo.
+  2. "Activar en este dispositivo" pide el permiso del navegador **en ese toque** (nunca al abrir la app), se suscribe con la clave pública de `GET /api/v1/notifications/vapid-public-key` y guarda la suscripción con `POST /api/v1/notifications/subscriptions`.
+  3. Con el dispositivo activo aparecen "Probar notificación" (`POST /api/v1/notifications/test`; muestra "Enviada a N dispositivo(s)." y la notificación llega) y "Desactivar en este dispositivo" (cancela la suscripción del navegador y `DELETE /api/v1/notifications/subscriptions`).
+  4. QStash llama cada 5 minutos a `POST /api/v1/internal/notifications/tick` (agenda creada a mano en la consola de Upstash); en esta fase el endpoint solo verifica la firma y responde `200`.
+- **Flujos alternativos / Excepciones:**
+  - *iPhone sin instalar (no está en modo `standalone`):* no hay botón; explica "En iPhone, primero instalá la app (Compartir → Agregar a pantalla de inicio) y abrila desde el ícono."
+  - *Navegador sin service worker, `PushManager` o `Notification`:* "Este navegador no permite notificaciones." y no hay botón.
+  - *Permiso rechazado (`denied`):* explica que hay que habilitar las notificaciones de este sitio en la configuración del navegador; el botón no se ofrece.
+  - *Servidor sin claves VAPID (`503`):* "Las notificaciones todavía no están configuradas en el servidor." y el botón queda deshabilitado.
+  - *Una suscripción que el servicio push da de baja (`404`/`410` al probar):* el server la borra y cuenta como fallida.
+  - *Tick sin firma o con firma inválida:* `401`, no ejecuta nada; sin claves de QStash: `503`.
+- **Postcondiciones:** `push_subscriptions` tiene una fila por dispositivo activo del usuario (un `endpoint` pertenece a un solo usuario); desactivar la borra. La API nunca devuelve ni loguea `endpoint` o claves.
+
 ---
 
 ## 5. Lineamientos UX / UI Aprobados para v1
@@ -619,7 +662,7 @@ Borrar un recordatorio es físico y se lleva sus marcas (cascada). La migración
 - **Navegación unificada Desktop + Mobile:** sidebar fijo en Desktop y sidebar off-canvas en Mobile (cierre por toque afuera o tecla `Escape`).
 - **Tema:** soporte Claro/Oscuro (`users.theme`).
 - **Carga rápida:** registrar movimientos y hábitos en 1–2 toques, inline en lugar de modales innecesarios.
-- **Landing pública:** `/` muestra una página de producto (qué hace cada módulo, cómo instalarla como app, "Crear cuenta" → `/register` e "Iniciar sesión" → `/login`) a quien **no tiene sesión** y nunca la tuvo en esa pestaña; no hace pedidos a la API salvo el refresh de sesión que ya existe. Con sesión, `/` es el Resumen. El resto de las rutas privadas siguen mandando a `/login` y **cerrar sesión (o que se venza) lleva a `/login`**, no a la landing. Login y registro tienen un enlace "Volver al inicio". No promete funciones que no existen (las notificaciones no están disponibles).
+- **Landing pública:** `/` muestra una página de producto (qué hace cada módulo, cómo instalarla como app, "Crear cuenta" → `/register` e "Iniciar sesión" → `/login`) a quien **no tiene sesión** y nunca la tuvo en esa pestaña; no hace pedidos a la API salvo el refresh de sesión que ya existe. Con sesión, `/` es el Resumen. El resto de las rutas privadas siguen mandando a `/login` y **cerrar sesión (o que se venza) lleva a `/login`**, no a la landing. Login y registro tienen un enlace "Volver al inicio". No promete funciones que no existen (no anuncia avisos de notificaciones: por ahora solo se activan y se prueban desde Perfil).
 - **PWA:** Manifest + meta tags iOS/Android para instalación en pantalla de inicio, y service worker que cachea solo la app (nunca la API; sin conexión la app abre pero no carga ni guarda datos). Probada en iPhone (Safari y app instalada); Android sin probar aún.
 - **Diseño:** tema "Hum" (papel crema, tinta azul-negra, tipografía Chillax cargada desde Fontshare, controles de cartulina; el modo oscuro es una hoja de tinta), con tokens en `client/src/styles/`. El color de tinta sobre cada color de categoría o hábito se calcula según su contraste real.
 
@@ -653,6 +696,10 @@ Reglas transversales de la suite:
   - En `shared` (`reminders.test.ts`): esquemas (título 1 a 120, notas, fecha real, hora `HH:MM`, recurrencia, días sin repetir y ordenados, mensajes en castellano) y la lógica de fechas: `occurrencesBetween` / `nextOccurrence` para `none`, diario, semanal con varios días y mensual (día 31 → último día del mes, febrero bisiesto y no bisiesto, vuelta al 31), y las secciones Vencidos / Hoy / Próximos / Sin fecha con sus reglas (ventana de 7 días, límite de 60 días solo para los que se repiten, hechos ocultos, orden).
   - En `server` (`reminders.test.ts`, por HTTP): `401` sin token en cada ruta, CRUD, validaciones (`400` con mensaje), IDOR (`404` en cada ruta con `:id` para el recordatorio de otro usuario, sin cambiarlo), tachar y destildar idempotentes, recurrente sin fecha, semanal sin días, ocurrencia inválida o futura, borrado físico que se lleva las marcas, el `PATCH` que conserva las marcas, y "hoy" por `users.timezone` en el borde de medianoche (22:30 en Buenos Aires = 01:30 UTC del día siguiente). `users` y el registro comprueban que `reminders` figura activo sin fila y se siembra para usuarios nuevos.
   - En `client`: la pantalla con el mock estricto de la API (secciones, estados vacíos, alta, check, edición, eliminación con confirmación, validación) y el bloque del Resumen (solo con el módulo activo).
+- **`notifications`:**
+  - En `shared` (`notifications.test.ts`): esquema de la suscripción (endpoint `https`, claves obligatorias, propiedades desconocidas descartadas).
+  - En `server` (`notifications.test.ts`, por HTTP, con el envío Web Push y el verificador de QStash inyectados como fakes): `401` sin token en las rutas privadas, `503` sin VAPID (clave pública, suscribir y probar) y que el resto de la API siga igual, suscribir (`201`), repetir sin duplicar, reasignar un `endpoint` ajeno, validación de la suscripción, borrar solo la propia (`204` idempotente), prueba con `sent`/`failed`, borrado de la suscripción con `410`/`404`, `failure_count` ante otros errores, rate limit de 5 cada 10 minutos, logs sin `endpoint` ni claves; el tick responde `503` sin claves de QStash, `401` sin firma o con firma inválida (sin ejecutar la lista de tareas) y `200` con firma válida sobre el cuerpo crudo, y que `express.json` siga funcionando en el resto de la API. `env.test.ts` cubre el parseo de las variables VAPID y QStash (faltantes o inválidas se ignoran con aviso).
+  - En `client`: los helpers de detección (sin soporte, iPhone sin instalar, permiso pendiente, rechazado, concedido; con `Notification`, `PushManager`, `navigator.serviceWorker` y `matchMedia` simulados), `urlBase64ToUint8Array`, la sección de Perfil en cada estado (incluido el `503`), activar, probar y desactivar con el mock estricto de la API, y los manejadores `push` / `notificationclick` del service worker (`public/push-sw.js`) ejecutados con un `self` simulado.
 - **`landing` (en `client`, `landing.test.tsx` y `App.test.tsx`):** sin sesión, `/` muestra la landing en lugar de redirigir al login; con sesión muestra el Resumen; las demás rutas privadas siguen yendo a `/login`; los botones llevan a `/register` y `/login`.
 - **`shared`:** esquemas Zod, cálculo exacto de la tasa efectiva y del desglose (reproduce USD 10 → $ 20.377,41), normalización de montos y fechas por zona horaria.
 
@@ -670,6 +717,7 @@ Suite E2E (`pnpm e2e`, en `e2e/`) ejecutable en Chromium real (`Desktop 1440×90
 10. **Cómo pagar (CU-15):** "Cómo pagar" aparece en el sidebar; cargar contado $ 100.000, un plan de 6 cuotas con 10 % de recargo y 50 % anual recomienda pagar en cuotas (con el valor presente y el ahorro), y al recargar la pantalla vuelve vacía.
 11. **Recordatorios (CU-16):** "Recordatorios" aparece en el sidebar; crear un recordatorio único para hoy y uno semanal, verlos en "Hoy" y "Próximos", tachar uno y verlo tachado en el bloque "Recordatorios de hoy" del Resumen, y eliminar otro con confirmación.
 12. **Landing pública:** sin sesión, `/` muestra la landing (título, un `h1` y una sección por módulo) sin redirigir al login; "Crear cuenta" lleva a `/register` y "Volver al inicio" regresa a `/`; la landing no desborda horizontalmente en 360 y 390 px.
+13. **Notificaciones (CU-17):** Perfil muestra la sección "Notificaciones" con su estado y el botón "Activar en este dispositivo" (o la explicación del estado); no se exige un servicio push real.
 
 ### 6.3. Reglas Innegociables de Calidad y Entrega
 1. **Inmutabilidad de tests:** Una vez escrito y validado un test, **no puede modificarse, relajarse ni saltearse** para hacerlo pasar. Si un test falla tras un cambio, debe corregirse el código de producción. Solo se puede modificar un test si el requerimiento cambió explícitamente y se documentó/justificó previamente.

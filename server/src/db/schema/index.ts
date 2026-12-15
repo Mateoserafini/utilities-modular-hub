@@ -6,3 +6,4 @@ export * from './habits';
 export * from './email-verification';
 export * from './password-reset';
 export * from './reminders';
+export * from './push-subscriptions';

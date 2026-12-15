@@ -1,0 +1,108 @@
+import { createHash } from 'node:crypto';
+import { SignJWT } from 'jose';
+import request from 'supertest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createApp } from '../../../app';
+import { createWebPushSender } from '../push-sender';
+import { createQstashVerifier } from '../qstash-verifier';
+
+const CURRENT = 'current-signing-secret-for-tests';
+const NEXT = 'next-signing-secret-for-tests';
+const URL_OF_TICK = 'https://modular-hub.matuserafini.com/api/v1/internal/notifications/tick';
+
+async function sign(body: string, opts: { secret?: string; url?: string; ttl?: number } = {}) {
+  const now = Math.floor(Date.now() / 1000);
+  return new SignJWT({ body: createHash('sha256').update(body).digest('base64url') })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setIssuer('Upstash')
+    .setSubject(opts.url ?? URL_OF_TICK)
+    .setIssuedAt(now)
+    .setNotBefore(now)
+    .setExpirationTime(now + (opts.ttl ?? 300))
+    .sign(new TextEncoder().encode(opts.secret ?? CURRENT));
+}
+
+const verifier = createQstashVerifier({
+  currentSigningKey: CURRENT,
+  nextSigningKey: NEXT,
+  url: URL_OF_TICK,
+});
+
+describe('createQstashVerifier (Receiver real de @upstash/qstash)', () => {
+  it('acepta una firma de la clave actual o de la siguiente sobre el mismo cuerpo', async () => {
+    const body = '{"a": 1}';
+    expect(await verifier({ signature: await sign(body), body })).toBe(true);
+    expect(await verifier({ signature: await sign(body, { secret: NEXT }), body })).toBe(true);
+  });
+
+  it('rechaza un cuerpo distinto, otra clave, otra URL, una firma vencida y basura', async () => {
+    const body = '{"a": 1}';
+    const signature = await sign(body);
+    expect(await verifier({ signature, body: '{"a": 2}' })).toBe(false);
+    expect(await verifier({ signature: await sign(body, { secret: 'otra-clave' }), body })).toBe(
+      false,
+    );
+    expect(
+      await verifier({
+        signature: await sign(body, { url: 'https://modular-hub.matuserafini.com/otro' }),
+        body,
+      }),
+    ).toBe(false);
+    expect(await verifier({ signature: await sign(body, { ttl: -600 }), body })).toBe(false);
+    expect(await verifier({ signature: 'no-es-un-jwt', body })).toBe(false);
+  });
+
+  it('de punta a punta por HTTP: cuerpo crudo con espacios y firma real', async () => {
+    const app = createApp({ qstashVerifier: verifier });
+    const body = '{ "x":   [1, 2] }\n';
+    const ok = await request(app)
+      .post('/api/v1/internal/notifications/tick')
+      .set('Content-Type', 'application/json')
+      .set('Upstash-Signature', await sign(body))
+      .send(body);
+    expect(ok.status).toBe(200);
+    const tampered = await request(app)
+      .post('/api/v1/internal/notifications/tick')
+      .set('Content-Type', 'application/json')
+      .set('Upstash-Signature', await sign(body))
+      .send('{"x":[1,2]}');
+    expect(tampered.status).toBe(401);
+  });
+});
+
+describe('createWebPushSender', () => {
+  afterEach(() => {
+    vi.doUnmock('web-push');
+    vi.resetModules();
+  });
+
+  it('manda el payload JSON con los detalles VAPID y propaga el error del servicio push', async () => {
+    const sendNotification = vi.fn(async (..._args: unknown[]) => ({}));
+    vi.resetModules();
+    vi.doMock('web-push', () => ({ default: { sendNotification } }));
+    const { createWebPushSender: create } = await import('../push-sender');
+    const sender = create({ publicKey: 'pub', privateKey: 'priv', subject: 'mailto:a@b.co' });
+    expect(sender.publicKey).toBe('pub');
+    const payload = { title: 'T', body: 'B', url: '/profile' };
+    const target = { endpoint: 'https://push.example.com/x', p256dh: 'k', auth: 'a' };
+    await sender.send(target, payload);
+    expect(sendNotification).toHaveBeenCalledWith(
+      { endpoint: target.endpoint, keys: { p256dh: 'k', auth: 'a' } },
+      JSON.stringify(payload),
+      expect.objectContaining({
+        vapidDetails: { subject: 'mailto:a@b.co', publicKey: 'pub', privateKey: 'priv' },
+      }),
+    );
+    sendNotification.mockRejectedValueOnce(Object.assign(new Error('gone'), { statusCode: 410 }));
+    await expect(sender.send(target, payload)).rejects.toMatchObject({ statusCode: 410 });
+  });
+
+  it('se crea sin cargar la librería', () => {
+    const sender = createWebPushSender({
+      publicKey: 'p',
+      privateKey: 'q',
+      subject: 'mailto:a@b.co',
+    });
+    expect(sender.publicKey).toBe('p');
+  });
+});

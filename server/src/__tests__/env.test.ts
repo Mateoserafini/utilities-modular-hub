@@ -118,3 +118,93 @@ describe('parseEnv', () => {
     );
   });
 });
+
+describe('parseEnv: notificaciones', () => {
+  const publicKey = Buffer.alloc(65, 4).toString('base64url');
+  const privateKey = Buffer.alloc(32, 7).toString('base64url');
+  const vapid = { VAPID_PUBLIC_KEY: publicKey, VAPID_PRIVATE_KEY: privateKey };
+
+  it('sin variables, todo queda sin configurar y el subject usa el remitente por defecto', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const env = parseEnv({ ...valid, VAPID_PUBLIC_KEY: '', QSTASH_CURRENT_SIGNING_KEY: '' });
+    expect(env.VAPID_PUBLIC_KEY).toBeUndefined();
+    expect(env.VAPID_PRIVATE_KEY).toBeUndefined();
+    expect(env.QSTASH_CURRENT_SIGNING_KEY).toBeUndefined();
+    expect(env.QSTASH_NEXT_SIGNING_KEY).toBeUndefined();
+    expect(env.VAPID_SUBJECT).toBe('mailto:no-reply@matuserafini.com');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('con claves VAPID válidas las conserva, sin avisos', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const env = parseEnv({ ...valid, ...vapid });
+    expect(env.VAPID_PUBLIC_KEY).toBe(publicKey);
+    expect(env.VAPID_PRIVATE_KEY).toBe(privateKey);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('el subject por defecto sale de la dirección de MAIL_FROM', () => {
+    expect(parseEnv({ ...valid, MAIL_FROM: 'Otro <otro@example.com>' }).VAPID_SUBJECT).toBe(
+      'mailto:otro@example.com',
+    );
+    expect(parseEnv({ ...valid, MAIL_FROM: 'solo@example.com' }).VAPID_SUBJECT).toBe(
+      'mailto:solo@example.com',
+    );
+  });
+
+  it('respeta un VAPID_SUBJECT mailto: o https:; uno inválido se ignora con aviso', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(parseEnv({ ...valid, VAPID_SUBJECT: 'mailto:yo@example.com' }).VAPID_SUBJECT).toBe(
+      'mailto:yo@example.com',
+    );
+    expect(parseEnv({ ...valid, VAPID_SUBJECT: 'https://example.com' }).VAPID_SUBJECT).toBe(
+      'https://example.com',
+    );
+    expect(warn).not.toHaveBeenCalled();
+    expect(parseEnv({ ...valid, VAPID_SUBJECT: 'yo@example.com' }).VAPID_SUBJECT).toBe(
+      'mailto:no-reply@matuserafini.com',
+    );
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls.flat().join(' ')).toMatch(/VAPID_SUBJECT/);
+  });
+
+  it('claves VAPID inválidas o incompletas se ignoran con aviso sin mostrar el valor', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    for (const bad of [
+      { VAPID_PUBLIC_KEY: publicKey },
+      { VAPID_PRIVATE_KEY: privateKey },
+      { VAPID_PUBLIC_KEY: 'S3cretoCorto', VAPID_PRIVATE_KEY: privateKey },
+      { VAPID_PUBLIC_KEY: publicKey, VAPID_PRIVATE_KEY: 'S3cretoCorto' },
+    ]) {
+      warn.mockClear();
+      const env = parseEnv({ ...valid, ...bad });
+      expect(env.VAPID_PUBLIC_KEY).toBeUndefined();
+      expect(env.VAPID_PRIVATE_KEY).toBeUndefined();
+      expect(warn).toHaveBeenCalledTimes(1);
+      const message = warn.mock.calls.flat().join(' ');
+      expect(message).toMatch(/VAPID/);
+      expect(message).not.toContain('S3cretoCorto');
+      expect(message).not.toContain(privateKey);
+    }
+  });
+
+  it('las dos claves de firma de QStash se conservan; con una sola se ignoran con aviso', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const both = parseEnv({
+      ...valid,
+      QSTASH_CURRENT_SIGNING_KEY: 'sig_current',
+      QSTASH_NEXT_SIGNING_KEY: 'sig_next',
+    });
+    expect(both.QSTASH_CURRENT_SIGNING_KEY).toBe('sig_current');
+    expect(both.QSTASH_NEXT_SIGNING_KEY).toBe('sig_next');
+    expect(warn).not.toHaveBeenCalled();
+
+    const one = parseEnv({ ...valid, QSTASH_CURRENT_SIGNING_KEY: 'sig_current' });
+    expect(one.QSTASH_CURRENT_SIGNING_KEY).toBeUndefined();
+    expect(one.QSTASH_NEXT_SIGNING_KEY).toBeUndefined();
+    expect(warn).toHaveBeenCalledTimes(1);
+    const message = warn.mock.calls.flat().join(' ');
+    expect(message).toMatch(/QSTASH/);
+    expect(message).not.toContain('sig_current');
+  });
+});

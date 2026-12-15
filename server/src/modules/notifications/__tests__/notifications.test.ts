@@ -1,0 +1,471 @@
+import { eq } from 'drizzle-orm';
+import request from 'supertest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { apiErrorSchema, authResponseSchema, testPushResponseSchema } from '@hub/shared';
+import { createApp } from '../../../app';
+import { closeDb, getDb } from '../../../config/db';
+import { pushSubscriptions, users } from '../../../db/schema';
+import { register } from '../../../test/auth-helpers';
+import { resetDb } from '../../../test/db';
+import type { PushSender } from '../push-sender';
+import type { QstashVerifier } from '../qstash-verifier';
+
+const PUBLIC_KEY = 'BPublicKeyForTests';
+const send = vi.fn<PushSender['send']>(async () => {});
+const sender: PushSender = { publicKey: PUBLIC_KEY, send };
+const verify = vi.fn<QstashVerifier>(async ({ signature }) => signature === 'valid-signature');
+const job = vi.fn(async () => {});
+
+const app = createApp({ pushSender: sender, qstashVerifier: verify, tickJobs: [job] });
+const unconfigured = createApp();
+
+const TICK = '/api/v1/internal/notifications/tick';
+const endpointA = 'https://push.example.com/send/device-a-secret-endpoint';
+const endpointB = 'https://push.example.com/send/device-b-secret-endpoint';
+const subscription = (endpoint = endpointA) => ({
+  endpoint,
+  keys: { p256dh: 'p256dh-secret-key', auth: 'auth-secret-key' },
+});
+
+beforeEach(async () => {
+  await resetDb();
+  send.mockReset();
+  send.mockImplementation(async () => {});
+  verify.mockClear();
+  job.mockClear();
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+afterAll(closeDb);
+
+async function login(email = 'ana@example.com', target = app) {
+  const res = await register(target, { email });
+  return authResponseSchema.parse(res.body).data.accessToken;
+}
+
+const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
+
+async function subscribe(t: string, body: object = subscription(), target = app) {
+  return request(target).post('/api/v1/notifications/subscriptions').set(auth(t)).send(body);
+}
+
+async function rows() {
+  return getDb().select().from(pushSubscriptions);
+}
+
+function errorCode(res: request.Response): string {
+  return apiErrorSchema.parse(res.body).error.code;
+}
+
+const gone = (statusCode: number) => Object.assign(new Error('push error'), { statusCode });
+
+describe('GET /api/v1/notifications/vapid-public-key', () => {
+  it('es público y devuelve la clave configurada', async () => {
+    const res = await request(app).get('/api/v1/notifications/vapid-public-key');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ data: { publicKey: PUBLIC_KEY } });
+  });
+
+  it('sin VAPID → 503 con mensaje claro', async () => {
+    const res = await request(unconfigured).get('/api/v1/notifications/vapid-public-key');
+    expect(res.status).toBe(503);
+    expect(errorCode(res)).toBe('SERVICE_UNAVAILABLE');
+    expect(res.body.error.message).toBe(
+      'Las notificaciones todavía no están configuradas en el servidor.',
+    );
+  });
+});
+
+describe('autenticación', () => {
+  it('las rutas privadas piden token (401)', async () => {
+    for (const [method, path] of [
+      ['post', '/api/v1/notifications/subscriptions'],
+      ['delete', '/api/v1/notifications/subscriptions'],
+      ['post', '/api/v1/notifications/test'],
+    ] as const) {
+      const res = await request(app)[method](path).send({});
+      expect(res.status, `${method} ${path}`).toBe(401);
+    }
+    expect(await rows()).toHaveLength(0);
+  });
+
+  it('un usuario sin verificar recibe 403 EMAIL_NOT_VERIFIED', async () => {
+    const reg = await request(app).post('/api/v1/auth/register').send({
+      name: 'Sin verificar',
+      email: 'nov@example.com',
+      password: 'secreta123',
+      timezone: 'America/Argentina/Buenos_Aires',
+    });
+    const t = authResponseSchema.parse(reg.body).data.accessToken;
+    const res = await subscribe(t);
+    expect(res.status).toBe(403);
+    expect(errorCode(res)).toBe('EMAIL_NOT_VERIFIED');
+    expect(await rows()).toHaveLength(0);
+  });
+});
+
+describe('POST /api/v1/notifications/subscriptions', () => {
+  it('guarda el dispositivo (201), con el user agent recortado, y no devuelve credenciales', async () => {
+    const t = await login();
+    const res = await request(app)
+      .post('/api/v1/notifications/subscriptions')
+      .set(auth(t))
+      .set('User-Agent', 'U'.repeat(400))
+      .send({ ...subscription(), expirationTime: null });
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual({ data: { id: expect.any(String) } });
+    expect(JSON.stringify(res.body)).not.toContain('secret');
+    const [row] = await rows();
+    expect(row).toMatchObject({
+      endpoint: endpointA,
+      p256dh: 'p256dh-secret-key',
+      auth: 'auth-secret-key',
+      failureCount: 0,
+      lastSuccessAt: null,
+    });
+    expect(row!.userAgent).toBe('U'.repeat(255));
+  });
+
+  it('repetir el mismo endpoint no duplica y actualiza las claves y el contador de fallas', async () => {
+    const t = await login();
+    const first = await subscribe(t);
+    await getDb().update(pushSubscriptions).set({ failureCount: 3 });
+    const res = await subscribe(t, {
+      endpoint: endpointA,
+      keys: { p256dh: 'otra-p256dh', auth: 'otra-auth' },
+    });
+    expect(res.status).toBe(201);
+    expect(res.body.data.id).toBe(first.body.data.id);
+    const all = await rows();
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({ p256dh: 'otra-p256dh', auth: 'otra-auth', failureCount: 0 });
+  });
+
+  it('un endpoint de otro usuario pasa al usuario actual', async () => {
+    const ana = await login('ana@example.com');
+    const beto = await login('beto@example.com');
+    await subscribe(ana);
+    const res = await subscribe(beto);
+    expect(res.status).toBe(201);
+    const all = await rows();
+    expect(all).toHaveLength(1);
+    const [betoRow] = await getDb().select().from(users).where(eq(users.email, 'beto@example.com'));
+    expect(all[0]!.userId).toBe(betoRow!.id);
+    // El anterior dueño ya no recibe nada en ese dispositivo.
+    const test = await request(app).post('/api/v1/notifications/test').set(auth(ana));
+    expect(testPushResponseSchema.parse(test.body).data).toEqual({ sent: 0, failed: 0 });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('valida la suscripción (400) sin guardar nada', async () => {
+    const t = await login();
+    const bad = [
+      {},
+      { endpoint: 'http://push.example.com/x', keys: { p256dh: 'a', auth: 'b' } },
+      { endpoint: 'no-es-url', keys: { p256dh: 'a', auth: 'b' } },
+      { endpoint: endpointA },
+      { endpoint: endpointA, keys: { p256dh: '', auth: 'b' } },
+      { endpoint: endpointA, keys: { p256dh: 'a' } },
+    ];
+    for (const body of bad) {
+      const res = await subscribe(t, body);
+      expect(res.status, JSON.stringify(body)).toBe(400);
+      expect(errorCode(res)).toBe('VALIDATION_ERROR');
+    }
+    expect(await rows()).toHaveLength(0);
+  });
+
+  it('sin VAPID → 503 y no guarda nada', async () => {
+    const t = await login('ana@example.com', unconfigured);
+    const res = await subscribe(t, subscription(), unconfigured);
+    expect(res.status).toBe(503);
+    expect(errorCode(res)).toBe('SERVICE_UNAVAILABLE');
+    expect(await rows()).toHaveLength(0);
+  });
+});
+
+describe('DELETE /api/v1/notifications/subscriptions', () => {
+  it('borra la propia por body y por query (204)', async () => {
+    const t = await login();
+    await subscribe(t, subscription(endpointA));
+    await subscribe(t, subscription(endpointB));
+    const byBody = await request(app)
+      .delete('/api/v1/notifications/subscriptions')
+      .set(auth(t))
+      .send({ endpoint: endpointA });
+    expect(byBody.status).toBe(204);
+    expect((await rows()).map((r) => r.endpoint)).toEqual([endpointB]);
+    const byQuery = await request(app)
+      .delete('/api/v1/notifications/subscriptions')
+      .set(auth(t))
+      .query({ endpoint: endpointB });
+    expect(byQuery.status).toBe(204);
+    expect(await rows()).toHaveLength(0);
+  });
+
+  it('es idempotente: un endpoint inexistente también da 204', async () => {
+    const t = await login();
+    const res = await request(app)
+      .delete('/api/v1/notifications/subscriptions')
+      .set(auth(t))
+      .send({ endpoint: endpointA });
+    expect(res.status).toBe(204);
+  });
+
+  it('no borra la de otro usuario (204 sin cambios)', async () => {
+    const ana = await login('ana@example.com');
+    const beto = await login('beto@example.com');
+    await subscribe(ana);
+    const res = await request(app)
+      .delete('/api/v1/notifications/subscriptions')
+      .set(auth(beto))
+      .send({ endpoint: endpointA });
+    expect(res.status).toBe(204);
+    expect(await rows()).toHaveLength(1);
+  });
+
+  it('sin endpoint o con uno inválido → 400', async () => {
+    const t = await login();
+    await subscribe(t);
+    for (const send of [{}, { endpoint: 'http://push.example.com/x' }]) {
+      const res = await request(app)
+        .delete('/api/v1/notifications/subscriptions')
+        .set(auth(t))
+        .send(send);
+      expect(res.status).toBe(400);
+      expect(errorCode(res)).toBe('VALIDATION_ERROR');
+    }
+    expect(await rows()).toHaveLength(1);
+  });
+
+  it('funciona aunque el server no tenga VAPID (para poder limpiar)', async () => {
+    const t = await login('ana@example.com', unconfigured);
+    const res = await request(unconfigured)
+      .delete('/api/v1/notifications/subscriptions')
+      .set(auth(t))
+      .send({ endpoint: endpointA });
+    expect(res.status).toBe(204);
+  });
+});
+
+describe('POST /api/v1/notifications/test', () => {
+  const testPush = (t: string, target = app) =>
+    request(target).post('/api/v1/notifications/test').set(auth(t));
+
+  it('envía el mensaje a todos los dispositivos del usuario y cuenta los envíos', async () => {
+    const ana = await login('ana@example.com');
+    const beto = await login('beto@example.com');
+    await subscribe(ana, subscription(endpointA));
+    await subscribe(ana, subscription(endpointB));
+    await subscribe(beto, subscription('https://push.example.com/send/beto'));
+    const res = await testPush(ana);
+    expect(res.status).toBe(200);
+    expect(testPushResponseSchema.parse(res.body).data).toEqual({ sent: 2, failed: 0 });
+    expect(send).toHaveBeenCalledTimes(2);
+    const targets = send.mock.calls.map(([target]) => target.endpoint).sort();
+    expect(targets).toEqual([endpointA, endpointB]);
+    expect(send.mock.calls[0]![0]).toMatchObject({
+      p256dh: 'p256dh-secret-key',
+      auth: 'auth-secret-key',
+    });
+    expect(send.mock.calls[0]![1]).toEqual({
+      title: 'Utilities Hub',
+      body: '¡Listo! Las notificaciones funcionan en este dispositivo.',
+      url: '/profile',
+    });
+    const all = await rows();
+    expect(all.filter((r) => r.lastSuccessAt !== null)).toHaveLength(2);
+  });
+
+  it('sin dispositivos devuelve 0 y 0', async () => {
+    const res = await testPush(await login());
+    expect(testPushResponseSchema.parse(res.body).data).toEqual({ sent: 0, failed: 0 });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('un 410 o 404 del servicio push borra esa suscripción y cuenta como fallido', async () => {
+    const t = await login();
+    await subscribe(t, subscription(endpointA));
+    await subscribe(t, subscription(endpointB));
+    send.mockImplementation(async (target) => {
+      if (target.endpoint === endpointA) throw gone(410);
+    });
+    const res = await testPush(t);
+    expect(testPushResponseSchema.parse(res.body).data).toEqual({ sent: 1, failed: 1 });
+    expect((await rows()).map((r) => r.endpoint)).toEqual([endpointB]);
+
+    send.mockImplementation(async () => {
+      throw gone(404);
+    });
+    const res2 = await testPush(t);
+    expect(testPushResponseSchema.parse(res2.body).data).toEqual({ sent: 0, failed: 1 });
+    expect(await rows()).toHaveLength(0);
+  });
+
+  it('otro error suma failure_count, conserva la suscripción y un envío bueno lo reinicia', async () => {
+    const t = await login();
+    await subscribe(t);
+    send.mockImplementation(async () => {
+      throw gone(500);
+    });
+    const res = await testPush(t);
+    expect(testPushResponseSchema.parse(res.body).data).toEqual({ sent: 0, failed: 1 });
+    await testPush(t);
+    expect((await rows())[0]).toMatchObject({ failureCount: 2, lastSuccessAt: null });
+
+    send.mockImplementation(async () => {});
+    const ok = await testPush(t);
+    expect(testPushResponseSchema.parse(ok.body).data).toEqual({ sent: 1, failed: 0 });
+    const [row] = await rows();
+    expect(row!.failureCount).toBe(0);
+    expect(row!.lastSuccessAt).not.toBeNull();
+  });
+
+  it('un error sin código de estado (red) también cuenta como fallido sin borrar', async () => {
+    const t = await login();
+    await subscribe(t);
+    send.mockRejectedValue(new Error('ECONNRESET'));
+    const res = await testPush(t);
+    expect(testPushResponseSchema.parse(res.body).data).toEqual({ sent: 0, failed: 1 });
+    expect((await rows())[0]!.failureCount).toBe(1);
+  });
+
+  it('tope de 5 pedidos cada 10 minutos por usuario (429 RATE_LIMITED); otro usuario no se ve afectado', async () => {
+    const t = await login('ana@example.com');
+    const other = await login('beto@example.com');
+    for (let i = 0; i < 5; i++) expect((await testPush(t)).status).toBe(200);
+    const res = await testPush(t);
+    expect(res.status).toBe(429);
+    expect(errorCode(res)).toBe('RATE_LIMITED');
+    expect((await testPush(other)).status).toBe(200);
+  });
+
+  it('sin VAPID → 503 sin gastar cupo del límite', async () => {
+    const t = await login('ana@example.com', unconfigured);
+    for (let i = 0; i < 6; i++) {
+      const res = await testPush(t, unconfigured);
+      expect(res.status).toBe(503);
+      expect(errorCode(res)).toBe('SERVICE_UNAVAILABLE');
+    }
+    // Con el server ya configurado, el mismo usuario conserva los 5 pedidos.
+    for (let i = 0; i < 5; i++) expect((await testPush(t)).status).toBe(200);
+  });
+
+  it('los logs no incluyen el endpoint ni las claves', async () => {
+    const spies = [
+      vi.spyOn(console, 'log').mockImplementation(() => {}),
+      vi.spyOn(console, 'warn').mockImplementation(() => {}),
+      vi.spyOn(console, 'error').mockImplementation(() => {}),
+    ];
+    const t = await login();
+    await subscribe(t);
+    send.mockRejectedValue(gone(500));
+    await testPush(t);
+    const logged = spies.flatMap((spy) => spy.mock.calls.flat()).join(' ');
+    expect(logged).toContain('notifications.push_failed');
+    for (const secret of [endpointA, 'device-a-secret', 'p256dh-secret-key', 'auth-secret-key']) {
+      expect(logged).not.toContain(secret);
+    }
+  });
+});
+
+describe('POST /api/v1/internal/notifications/tick', () => {
+  const tick = (signature?: string, body = '{"source":"qstash"}', type = 'application/json') => {
+    const req = request(app).post(TICK).set('Content-Type', type);
+    if (signature) req.set('Upstash-Signature', signature);
+    return req.send(body);
+  };
+
+  it('sin firma → 401 y no corre nada', async () => {
+    const res = await tick();
+    expect(res.status).toBe(401);
+    expect(errorCode(res)).toBe('UNAUTHORIZED');
+    expect(verify).not.toHaveBeenCalled();
+    expect(job).not.toHaveBeenCalled();
+  });
+
+  it('firma inválida → 401 y no corre nada', async () => {
+    const res = await tick('forged');
+    expect(res.status).toBe(401);
+    expect(errorCode(res)).toBe('UNAUTHORIZED');
+    expect(verify).toHaveBeenCalledTimes(1);
+    expect(job).not.toHaveBeenCalled();
+  });
+
+  it('firma válida → 200 { ok: true }, corre la lista de tareas y loguea sin datos sensibles', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const res = await tick('valid-signature');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ data: { ok: true } });
+    expect(job).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith(JSON.stringify({ event: 'notifications.tick', jobs: 1 }));
+  });
+
+  it('sin tareas registradas (fase 2) loguea jobs: 0 y responde 200', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const plain = createApp({ qstashVerifier: verify });
+    const res = await request(plain)
+      .post(TICK)
+      .set('Upstash-Signature', 'valid-signature')
+      .send('');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ data: { ok: true } });
+    expect(log).toHaveBeenCalledWith(JSON.stringify({ event: 'notifications.tick', jobs: 0 }));
+  });
+
+  it('es idempotente: repetir la llamada responde igual y no deja estado', async () => {
+    const first = await tick('valid-signature');
+    const second = await tick('valid-signature');
+    expect(second.status).toBe(first.status);
+    expect(second.body).toEqual(first.body);
+    expect(await rows()).toHaveLength(0);
+  });
+
+  it('el verificador recibe el cuerpo crudo exacto y la firma', async () => {
+    const raw = '{ "a":   1,\n "b": [1,2 ] }';
+    const res = await tick('valid-signature', raw);
+    expect(res.status).toBe(200);
+    expect(verify).toHaveBeenCalledWith({ signature: 'valid-signature', body: raw });
+  });
+
+  it('con otro Content-Type o un JSON inválido no falla por el parseo: verifica los bytes', async () => {
+    const text = await tick('valid-signature', 'texto plano ñ', 'text/plain');
+    expect(text.status).toBe(200);
+    expect(verify).toHaveBeenLastCalledWith({
+      signature: 'valid-signature',
+      body: 'texto plano ñ',
+    });
+    const broken = await tick('valid-signature', '{no es json');
+    expect(broken.status).toBe(200);
+    expect(verify).toHaveBeenLastCalledWith({ signature: 'valid-signature', body: '{no es json' });
+  });
+
+  it('sin claves de QStash → 503 y no corre nada', async () => {
+    const res = await request(unconfigured)
+      .post(TICK)
+      .set('Upstash-Signature', 'valid-signature')
+      .send('{}');
+    expect(res.status).toBe(503);
+    expect(errorCode(res)).toBe('SERVICE_UNAVAILABLE');
+  });
+
+  it('no usa JWT: un access token no reemplaza la firma', async () => {
+    const t = await login();
+    const res = await request(app).post(TICK).set(auth(t)).send('{}');
+    expect(res.status).toBe(401);
+  });
+
+  it('el resto de la API sigue leyendo JSON con express.json', async () => {
+    await tick('valid-signature');
+    const echo = await request(app).post('/api/v1/__echo').send({ hola: 'mundo' });
+    expect(echo.status).toBe(200);
+    expect(echo.body).toEqual({ data: { hola: 'mundo' } });
+    const invalid = await request(app)
+      .post('/api/v1/__echo')
+      .set('Content-Type', 'application/json')
+      .send('{no es json');
+    expect(invalid.status).toBe(400);
+    expect(errorCode(invalid)).toBe('INVALID_JSON');
+  });
+});

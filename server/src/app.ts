@@ -14,6 +14,13 @@ import { createUsersRouter } from './modules/users/users.routes';
 import { createExpensesRouter } from './modules/expenses/expenses.routes';
 import { createHabitsRouter } from './modules/habits/habits.routes';
 import { createRemindersRouter } from './modules/reminders/reminders.routes';
+import {
+  createInternalNotificationsRouter,
+  createNotificationsRouter,
+} from './modules/notifications/notifications.routes';
+import { tickJobs, type TickJob } from './modules/notifications/notifications.service';
+import { createWebPushSender, type PushSender } from './modules/notifications/push-sender';
+import { createQstashVerifier, type QstashVerifier } from './modules/notifications/qstash-verifier';
 import { createDolarApiFetcher, type RateFetcher } from './modules/exchange-rates/dolar-api';
 import { createExchangeRatesRouter } from './modules/exchange-rates/exchange-rates.routes';
 import { errorHandler } from './core/middleware/error-handler';
@@ -29,6 +36,12 @@ export interface AppDeps {
   now?: () => Date;
   rateFetcher?: RateFetcher;
   mailer?: Mailer;
+  /** Envío Web Push; sin él (y sin claves VAPID) las notificaciones responden 503. */
+  pushSender?: PushSender;
+  /** Verifica la firma de QStash en el tick; sin él (y sin claves) el tick responde 503. */
+  qstashVerifier?: QstashVerifier;
+  /** Tareas que corre cada tick; por defecto la lista del módulo (vacía en la fase 2). */
+  tickJobs?: TickJob[];
 }
 
 export function createApp(deps: AppDeps = {}): Express {
@@ -41,6 +54,22 @@ export function createApp(deps: AppDeps = {}): Express {
   app.use(helmet());
   app.use(rejectForeignOrigins(env.CORS_ALLOWED_ORIGINS));
   app.use(cors({ origin: env.CORS_ALLOWED_ORIGINS, credentials: true }));
+  // El tick de QStash firma el cuerpo crudo: su router lo lee con express.raw, así que va antes de express.json.
+  app.use(
+    '/api/v1/internal/notifications',
+    createInternalNotificationsRouter({
+      verifier:
+        deps.qstashVerifier ??
+        (env.QSTASH_CURRENT_SIGNING_KEY && env.QSTASH_NEXT_SIGNING_KEY
+          ? createQstashVerifier({
+              currentSigningKey: env.QSTASH_CURRENT_SIGNING_KEY,
+              nextSigningKey: env.QSTASH_NEXT_SIGNING_KEY,
+              url: `${env.APP_URL}/api/v1/internal/notifications/tick`,
+            })
+          : undefined),
+      jobs: deps.tickJobs ?? tickJobs,
+    }),
+  );
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
 
@@ -85,6 +114,20 @@ export function createApp(deps: AppDeps = {}): Express {
   api.use('/exchange-rates', createExchangeRatesRouter({ now, fetcher: rateFetcher }));
   api.use('/habits', createHabitsRouter({ now }));
   api.use('/reminders', createRemindersRouter({ now }));
+  api.use(
+    '/notifications',
+    createNotificationsRouter({
+      pushSender:
+        deps.pushSender ??
+        (env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY
+          ? createWebPushSender({
+              publicKey: env.VAPID_PUBLIC_KEY,
+              privateKey: env.VAPID_PRIVATE_KEY,
+              subject: env.VAPID_SUBJECT,
+            })
+          : undefined),
+    }),
+  );
   if (env.E2E_HOOKS === '1' && env.NODE_ENV !== 'production') {
     api.use('/__e2e', createE2eHooksRouter());
   }
