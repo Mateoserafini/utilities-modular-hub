@@ -37,6 +37,14 @@ Nada abierto con prioridad alta.
 
 ## Media
 
+### Review de los arreglos de la sesión 8 (`review-215931281a7534bb`, no bloquean)
+
+1. **Editar un USD cuyo modo de pago guardado difiere del de tu perfil podría mandar `paymentMode` sin que lo toques** (y re-tomar la tasa). Sin test para ese caso.
+   - Dónde: `client/src/features/expenses/transactions/TransactionForm.tsx:155-157` (`initialMode`, `modeChanged`, `showStored`).
+   - Propuesta: test con `exchangeRateDetails.paymentMode` distinto del perfil; si falla, tomar `initialMode` siempre del snapshot.
+2. **Sin test de la fuente "desactualizada"** (`dolarapi:oficial:stale`) en la etiqueta de tasa guardada. Dónde: `multicurrency.test.tsx:268-282`.
+3. **Legibilidad:** la región de validación está duplicada entre `SplitsPage` y `PaymentsPage` (extraer un componente); nombres `modeChanged`/`currencyChanged` ambiguos en el alta; la lista de calculadoras del Resumen usa claves `string` sin tipar.
+
 ### Hallazgos de las reviews de la sesión 5
 
 Reviews `review-4660c75e1432ea54` (bloques A + C + D) y `review-8cc96d5e393fc5dc` (bloque B). Ninguno bloquea.
