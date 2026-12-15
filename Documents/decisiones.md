@@ -4,6 +4,39 @@
 
 ---
 
+## Sesión 9 — 2026-12-15
+
+### Resumen
+
+Fase 2 de notificaciones: la infraestructura de Web Push y el "despertador" con Upstash QStash. Todavía no hay avisos (son la fase 3): se puede activar cada dispositivo desde Perfil → Notificaciones y mandar una notificación de prueba.
+
+### Qué se hizo
+
+| Commit                                                  | Qué cambió                                                                                                                                                                                                                                                                                                                |
+| :------------------------------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `a4d91d8` feat(server)                                  | Tabla `push_subscriptions` (migración 0008), endpoints para activar, desactivar y probar (con rate limit por usuario y limpieza de dispositivos que ya no existen), endpoint público del tick que solo corre con la firma de QStash para su URL exacta. Dependencias nuevas: `web-push` 4.0.0 y `@upstash/qstash` 2.13.0. |
+| `5b87df5` feat(client)                                  | Sección "Notificaciones" en Perfil (aviso para iPhone sin instalar, permiso pedido en el toque, probar y desactivar) y handlers `push`/`notificationclick` en el service worker (`push-sw.js`). README, `CLAUDE.md` (regla del despertador) e `intent.md`.                                                                |
+| "fix(server): accept only known push service endpoints" | La review encontró que se podía guardar cualquier URL https como endpoint y el server le haría POST (SSRF a ciegas): ahora solo se aceptan los servicios de push de los navegadores.                                                                                                                                      |
+
+### Decisiones
+
+- **Tuya:** usar Upstash QStash (sesión 7) y arrancar la fase 2 ("la infraestructura, no el módulo en sí").
+- **Del asistente:** la clave pública VAPID se sirve desde un endpoint (una sola fuente); el tick valida la firma contra `APP_URL` + `/api/v1/internal/notifications/tick`; en esta fase el tick no hace trabajo; el permiso se pide solo al tocar "Activar"; un endpoint que responde 404/410 se borra.
+- La regla "sin cron jobs" de `CLAUDE.md` pasa a "las tareas programadas las dispara QStash llamando a un endpoint firmado; nunca estado en memoria".
+
+### Publicación e infraestructura
+
+- Claves VAPID generadas y cargadas en Vercel por el asistente sin mostrarlas.
+- Migración 0008 con `pnpm db:migrate:prod`.
+- **Pendiente tuyo:** las dos signing keys de QStash en Vercel y el schedule cada 5 minutos en Upstash.
+
+### Review y verificación
+
+- `gentle-ai-verify`: S4–S10 cumplidos; probó el tick con el bundle real (sin firma, firma falsa, cuerpo alterado, otra URL o clave equivocada → 401; firma válida → 200).
+- Review nativa `review-e36bfb3f134802b8` (commit del server) aprobada; el hallazgo de SSRF se arregló antes de publicar; el otro (un job que falla frena el tick) queda para la fase 3.
+
+---
+
 ## Sesión 8 — 2026-12-15
 
 ### Resumen

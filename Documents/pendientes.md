@@ -4,7 +4,7 @@
 >
 > Prioridad: **Alta** = antes de publicar lo último o riesgo de seguridad · **Media** = conviene antes de sumar módulos · **Baja** = cuando haya tiempo · **Futuro** = ideas y preparación, sin fecha.
 >
-> Última actualización: Sesión 8 (2026-12-15).
+> Última actualización: Sesión 9 (2026-12-15).
 
 ## Cómo retomar la próxima sesión
 
@@ -19,8 +19,8 @@
 
 ## Próximos pasos recomendados
 
-1. **Vos:** confirmar la cuenta de Upstash (QStash) para la fase 2. No se cargan variables en Vercel hasta que se pida.
-2. Fase 2 de notificaciones (ver "Notificaciones y calendario (fases 2–4)").
+1. **Vos:** cargar en Vercel `QSTASH_CURRENT_SIGNING_KEY` y `QSTASH_NEXT_SIGNING_KEY`, crear en Upstash el schedule `*/5 * * * *` (POST a `https://modular-hub.matuserafini.com/api/v1/internal/notifications/tick`) y probar "Probar notificación" en el celular (iPhone: con la app instalada).
+2. Fase 3 de notificaciones (avisos de recordatorios y empujoncitos). Cuidar que un job que falla no frene a los demás en el tick y que cada aviso sea idempotente (review `review-e36bfb3f134802b8`).
 3. Los hallazgos de Media que quedan (reviews de la sesión 5, verificación de email, auditoría de la sesión 2) y después Baja.
 
 ## Recomendaciones
