@@ -4,6 +4,73 @@
 
 ---
 
+## Sesión 7 — 2026-12-14
+
+### Resumen
+
+Con producción estable, borré la rama de Neon `backup-pre-migrate-20261211-2055` (la confirmaste vos). Después me pasaste la idea de un anotador de cosas con avisos y un calendario: lo analicé en **4 fases** (recordatorios, notificaciones push, avisos y "empujoncitos", calendario) y arrancamos por la **fase 1: el módulo "Recordatorios"** (`reminders`, CU-16), que quedó construido y **publicado**. Mientras no estabas sumé una **landing pública** en `/` para quien no tiene sesión, y pasé una **revisión de solo lectura** por los módulos ya implementados (sus hallazgos están en [`pendientes.md`](./pendientes.md)). Las fases 2 a 4 quedaron descritas en `pendientes.md`.
+
+### Decisiones que tomaste vos
+
+1. **Un solo módulo:** "Un módulo; calendario = otra vista (recomendado)". El calendario va a ser otra vista sobre los mismos datos, no un módulo aparte.
+2. **Repetición:** "Sí: diario, semanal y mensual (recomendado)".
+3. **Despertador de la fase 2:** "Upstash QStash, gratis (recomendado)".
+4. **Por dónde arrancar:** "Sí, arrancá con la fase 1".
+5. **Landing sin registro:** "quiero que haya una página de inicio Que no sea necesario registrarse, que sea como si fuera una landing del producto, del proyecto este de acá Que muestre que hace y que cosas se hacen y describas más o menos todo eso".
+6. **Publicar solo:** "hagas todos los test [...] despliega automáticamente todo".
+
+### Decisiones que tomó el asistente
+
+- **Cuatro fases:** (1) Recordatorios sin avisos, (2) Web Push + despertador, (3) avisos de cada recordatorio y "empujoncitos", (4) vista de calendario.
+- **Un recordatorio único a futuro aparece siempre en "Próximos"** (el tope de 60 días vale solo para los que se repiten), así "médico en 2 meses" se ve desde el día uno.
+- **Uno único hecho cuyo día es hoy sigue tildado en "Hoy"** (en vez de desaparecer al instante).
+- **La hora exige fecha** (`CHECK` en la base).
+- **La landing vive en `/` solo para el visitante anónimo** que nunca tuvo sesión en esa pestaña: el resto de las rutas privadas siguen mandando a `/login`, y **cerrar sesión sigue llevando a `/login`** (no a la landing).
+
+### Qué se hizo
+
+| Commit                                  | Qué cambió                                                                                                                                                                                                                           |
+| :-------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `3666137` feat(server)                  | API de recordatorios (`/api/v1/reminders`), tablas `reminders` y `reminder_completions`, migración `0007` (4 `CHECK`), lógica de recurrencia en `shared` y CU-16 en `spec.md`.                                                       |
+| `53eea42` feat(client)                  | Pantalla "Recordatorios" (alta rápida, secciones Vencidos / Hoy / Próximos / Sin fecha), bloque "Recordatorios de hoy" en el Resumen y E2E.                                                                                          |
+| "feat(client): add public landing page" | Landing pública en `/` (qué hace cada módulo, cómo instalarla, botones de crear cuenta e iniciar sesión), cambio de `RequireAuth`, enlace "Volver al inicio" en login y registro, título y descripción de `index.html`, tests y E2E. |
+| "docs: close session 7"                 | Docs: `decisiones.md`, `pendientes.md`, `spec.md`, `README.md` y `CLAUDE.md`.                                                                                                                                                        |
+
+Gate al cerrar la fase 1 (antes de la landing): shared 200, server 404, client 202; E2E 68 (Desktop + Mobile). Gate final con la landing: shared 200, server 404, client 208; E2E 73 (Desktop + Mobile).
+
+### Tests cambiados por cambio de requerimiento
+
+Recordatorios (nueva clave de módulo `reminders`, registrada acá antes de tocar los tests):
+
+- `shared/src/__tests__/api.test.ts`: `MODULE_KEYS` incluye `reminders`.
+- `users.test.ts`, `register.test.ts` y `google.test.ts` del server: las listas de módulos incluyen `reminders` (una fila más).
+- `email-verification.test.ts`: `privateRoutes` suma `/reminders`.
+- Tests del Hub en el client: ahora mockean `GET /reminders`.
+
+Landing (pedido tuyo: sin registro, `/` muestra el producto):
+
+- `client/src/app/__tests__/App.test.tsx`: el caso de `/` sin sesión pasó a "sin sesión, / muestra la landing en lugar de redirigir al login".
+- `e2e/smoke.spec.ts`: el chequeo de overflow en mobile ahora entra directo a `/login` (antes entraba a `/` y esperaba la redirección).
+
+### Publicación
+
+- Migración `0007` aplicada a Neon con `pnpm db:migrate:prod`; respaldo `backup-pre-migrate-20261214-2319`.
+- Recordatorios publicado en producción.
+- **Review nativa:** el rango completo excedía el presupuesto de review, así que se revisó solo el commit riesgoso del server (migración y API); aprobada, `review-3a4263491404f268`. El verificador (`gentle-ai-verify`) pasó S1 a S8.
+
+### Revisión de módulos
+
+Revisión de solo lectura de los módulos ya implementados (gastos, hábitos, hub, calculadoras). No se cambió código: los 11 hallazgos (1 Alta, 5 Media, 5 Baja) y los avisos del verificador y de la review quedaron en [`pendientes.md`](./pendientes.md), sección "Revisión de módulos (sesión 7)".
+
+### Pendientes resueltos en esta sesión
+
+| Pendiente                                                 | Resolución                                    |
+| :-------------------------------------------------------- | :-------------------------------------------- |
+| Borrar la rama de Neon `backup-pre-migrate-20261211-2055` | 2026-12-14, borrada tras confirmar producción |
+| Anotador de cosas (de "Nuevos módulos", `intent.md` §5.2) | 2026-12-14, `3666137` y `53eea42` (fase 1)    |
+
+---
+
 ## Sesión 6 — 2026-12-13
 
 ### Resumen

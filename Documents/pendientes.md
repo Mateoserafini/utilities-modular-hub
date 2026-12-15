@@ -4,26 +4,26 @@
 >
 > Prioridad: **Alta** = antes de publicar lo último o riesgo de seguridad · **Media** = conviene antes de sumar módulos · **Baja** = cuando haya tiempo · **Futuro** = ideas y preparación, sin fecha.
 >
-> Última actualización: Sesión 6, cierre (2026-12-13).
+> Última actualización: Sesión 7 (2026-12-14).
 
 ## Cómo retomar la próxima sesión
 
 1. Leé `CLAUDE.md`, este archivo y la última sesión de [`decisiones.md`](./decisiones.md).
 2. `git pull` en `develop`.
-3. `pnpm install`, `pnpm db:up` y `pnpm --filter server db:migrate` (la base local `hub_dev` necesita las migraciones `0005` y `0006`).
+3. `pnpm install`, `pnpm db:up` y `pnpm --filter server db:migrate` (la base local `hub_dev` necesita las migraciones hasta la `0007`, la de recordatorios).
 4. Parar `pnpm dev` antes de correr `pnpm e2e`.
 5. Neon y Vercel: las CLIs por `npx` (`neonctl`, `vercel`) ya tienen la sesión iniciada en esta máquina.
 6. Para publicar, en este orden: (1) migraciones nuevas a Neon con `pnpm db:migrate:prod` (crea el respaldo y usa la URL **directa** sin mostrarla); (2) variables nuevas en Vercel; (3) `develop` → `production` por fast-forward y push; (4) igualar `main`.
 7. El CI de GitHub Actions corre `pnpm gate` en cada push a `develop`.
-8. Estado al cierre de la Sesión 6: `develop`, `production` y `main` publicados con los módulos "Dividir gastos" y "Cómo pagar" (calculadoras solo del client, sin migraciones). Gate: shared 156, client 177, server 368, E2E 66. Para sumar otro módulo, seguir el checklist "Agregar un módulo" de `CLAUDE.md`.
+8. Estado al cierre de la Sesión 7: `develop` con los Recordatorios (CU-16, migración `0007`) publicados en producción y la landing pública en `/`. Gate de la fase 1: shared 200, server 404, client 202, E2E 68 (la landing suma tests). Para sumar otro módulo, seguir el checklist "Agregar un módulo" de `CLAUDE.md`.
 
 ## Próximos pasos recomendados
 
-1. Borrar la rama de Neon `backup-pre-migrate-20261211-2055` cuando producción esté estable.
-2. Probar "Dividir gastos" y "Cómo pagar" en producción (celular y escritorio) y ajustar textos si hace falta.
-3. Actualizar las actions del workflow a versiones con Node 24 (ver Baja); el primer run del CI ya pasó.
-4. Tomar los nuevos hallazgos de la review ("Hallazgos de las reviews de la sesión 5", en Media).
-5. Después, las deudas de prioridad Baja. _Motivo:_ conviene bajarlas antes de sumar módulos.
+1. **Vos:** probar Recordatorios y la landing en producción (celular y escritorio) y ajustar textos si hace falta.
+2. **Vos:** crear la cuenta en Upstash (QStash) para la fase 2 y avisar. No se cargan variables en Vercel hasta que lo pidas.
+3. Borrar la rama de Neon `backup-pre-migrate-20261214-2319` cuando producción esté estable.
+4. Fase 2 de notificaciones (ver "Notificaciones y calendario (fases 2–4)").
+5. El hallazgo Alta de la revisión de módulos (editar un movimiento con categoría archivada la cambia en silencio).
 
 ## Recomendaciones
 
@@ -35,9 +35,34 @@
 
 ## Alta
 
-Nada abierto.
+### Revisión de módulos (sesión 7)
+
+Revisión de solo lectura sobre el commit `37c7784`.
+
+1. **Editar un movimiento cuya categoría está archivada la reasigna en silencio.**
+   - Dónde: `client/src/features/expenses/transactions/TransactionForm.tsx:118` (`selected` cae en `options[0]`; las opciones son solo categorías activas y el envío siempre manda `categoryId`). Sin test en el client.
+   - Propuesta: incluir la categoría inicial (archivada) en las opciones al editar y mandar `categoryId` solo si cambió; agregar el test.
 
 ## Media
+
+### Revisión de módulos (sesión 7)
+
+2. **Editar un movimiento en USD con tasa manual muestra el desglose de hoy, y cambiar el modo de pago reemplaza la tasa manual por la automática sin avisar.**
+   - Dónde: `TransactionForm.tsx:127` y `:155`; `updateTransaction` / recompute en `server/src/modules/expenses/transactions.service.ts`.
+   - Propuesta: mostrar la tasa y la fuente guardadas al editar; no recalcular una tasa manual salvo que se cambie a propósito.
+3. **El Resumen dice "No tenés módulos activos" si solo están activos Dividir gastos y/o Cómo pagar** (no tienen tarjeta de acceso).
+   - Dónde: `client/src/features/hub/HubPage.tsx:172`.
+   - Propuesta: calcular el estado vacío sobre todos los módulos, o sumar accesos directos a las calculadoras.
+4. **El estado vacío se muestra como error (`role="alert"`) y se anuncia en cada tecla.**
+   - Dónde: `client/src/features/splits/SplitsPage.tsx:42` y `client/src/features/payments/PaymentsPage.tsx:69` (`FormError`).
+   - Propuesta: texto neutro y atenuado mientras no hay datos; `aria-live="polite"` para la validación.
+5. **Montos cortados en mobile (probable).**
+   - Dónde: `MonthSummary.tsx:34` (`truncate`) y `:57` (`w-28 shrink-0`); el saldo grande de `HubPage.tsx:29` no hace wrap.
+   - Propuesta: sin `truncate` en dinero, con wrap o tamaño adaptable y el valor completo en el `title`.
+6. **La frase del punto de equilibrio "siempre" de Cómo pagar difiere del spec CU-15.**
+   - Dónde: `shared/src/payments.ts` (`buildBreakEvenSentence`) y `payments.test.ts:350`.
+   - Propuesta: decidir cuál vale y registrarlo (corregir el spec o el código).
+7. **Faltan tests:** editar un movimiento con categoría archivada, el Resumen con solo las calculadoras activas y editar un movimiento de tasa manual sin cambiar el modo de pago. Van junto con sus arreglos (puntos 1, 2 y 3).
 
 ### Hallazgos de las reviews de la sesión 5
 
@@ -136,6 +161,40 @@ Cosas que se dejaron a propósito de una forma "suficiente por ahora". No son er
   - Limpiar las cuentas `…@example.com` que quedaron en `hub_dev` y decidir si se borra la base extra `hub_e2e` (`drop database hub_e2e`).
   - Correr `pnpm exec prettier --check .` en tu máquina para confirmar el formato de todo el repo.
 
+### Revisión de módulos (sesión 7)
+
+- **Desglose de impuestos de tarjeta:** los componentes se redondean por separado y pueden diferir en 0,01 del total. Dónde: `shared/src/card-rate.ts:58-75`. _Propuesta:_ que el último componente sea el total menos la suma de los demás.
+- **Accesibilidad:** los `radiogroup` no se mueven con las flechas (`Segmented` de `TransactionForm`, `HabitForm`, `CategoryForm`); el grupo de días de `HabitForm` no tiene nombre; el `aria-label` del `li` en `PaymentsPage.tsx:263` oculta su contenido. _Propuesta:_ navegación con flechas, nombre al grupo y sacar el `aria-label` del `li`.
+- **Texto de ahorro en Cómo pagar:** "Ahorrás $X frente a Efectivo" debería decir "frente a pagar en efectivo". Dónde: `PaymentsPage.tsx:277` y el test `payments.test.tsx:74` (cambio de requerimiento a registrar antes de tocarlo).
+- **Módulos desactivados:** el server no bloquea las APIs de un módulo desactivado (CU-04 pide solo ocultarlo en la UI) y `useModuleEnabled` asume `true` mientras carga (`useMe.ts:49`), con parpadeo o redirección. _Propuesta:_ documentar la decisión en el spec y mostrar un estado de carga.
+- **Cotización:** DolarApi `venta` se parsea como float y luego `toFixed(4)`. Dónde: `server/src/modules/exchange-rates/dolar-api.ts:27`. _Propuesta:_ aceptar un decimal en texto o validar que tenga como mucho 4 decimales.
+- **Recordatorios, aviso del verificador:** una fila editada a mano con `weekdays` fuera de 0–6 podría colgar la generación de ocurrencias; la base no impone el rango 0–6 ni la unicidad. Dónde: `reminders.weekdays` (migración `0007`) y `occurrencesBetween` en `shared`. _Propuesta:_ `CHECK` del rango y de la unicidad, y filtrar valores inválidos en `occurrencesBetween`.
+- **Recordatorios, aviso de la review:** deshacer una marca no valida la fecha (a diferencia de marcar). Despreciable: borrar una marca que no existe no cambia nada. _Propuesta:_ validar igual que en `complete` si se toca el módulo.
+
+## Notificaciones y calendario (fases 2–4)
+
+Análisis de la Sesión 7. La fase 1 (Recordatorios, sin avisos) ya está publicada; el resto quedó definido así. Decisión tuya: el despertador es **Upstash QStash** (plan gratis).
+
+### Fase 2 — Notificaciones push
+
+- **Web Push** con claves **VAPID** (variables nuevas en Vercel) y tabla `push_subscriptions` (una fila por dispositivo del usuario).
+- **Service worker** con el manejador del evento `push` y del toque en la notificación.
+- **Permiso:** pedirlo con un botón explícito, nunca al abrir la app; explicar qué pasa si se rechaza.
+- **iPhone:** solo anda con la app **instalada como PWA** (iOS 16.4 o más nuevo); en Safari común no hay push. La pantalla tiene que explicarlo.
+- **Botón "Probar notificación"** para comprobar que llega en cada dispositivo.
+- **Preferencias** por usuario, con **horario silencioso**.
+- **Despertador:** Upstash QStash llama cada pocos minutos a un endpoint protegido con un secreto (firma de QStash) e **idempotente** (repetir la llamada no duplica avisos). Esto **cambia la regla de `CLAUDE.md` "sin cron jobs"**: se actualiza cuando se implemente. El backend sigue stateless.
+- Queda pendiente que crees la cuenta en Upstash y avises (ver "Próximos pasos").
+
+### Fase 3 — Avisos y empujoncitos
+
+- **Aviso de cada recordatorio** a su hora o con X de anticipación.
+- **Empujoncitos:** "¿gastaste algo hoy?" solo si no cargó nada hoy; "te faltan N hábitos" si quedan hábitos del día sin tildar. Todo según `users.timezone`.
+
+### Fase 4 — Calendario
+
+- Vista de calendario sobre los mismos recordatorios (no es un módulo aparte). Quizás sumar hábitos y gastos por día.
+
 ## Futuro
 
 - **Preparación para la app nativa** (`intent.md` §5):
@@ -147,6 +206,6 @@ Cosas que se dejaron a propósito de una forma "suficiente por ahora". No son er
   - _Cómo pagar:_ sumar impuestos de tarjeta (como en Gastos) y planes en cuotas en dólares.
   - _Dividir gastos:_ ponerle un título al reparto.
 - **Captura por voz o texto con IA** (`intent.md` §5.3): puede necesitar una cola o un worker por los límites de las funciones serverless.
-- **Nuevos módulos** (`intent.md` §5.2): anotador relámpago, contador de rachas ("días desde que dejé X") y otros de utilidad personal.
+- **Nuevos módulos** (`intent.md` §5.2): contador de rachas ("días desde que dejé X") y otros de utilidad personal.
 - **Capacidades SaaS / Freemium** (`intent.md` §5.4): planes, límites de uso, módulos premium y facturación.
 - **App mobile nativa** (`intent.md` §5.5): cliente (por ejemplo React Native) conectado a la misma API REST + JWT.

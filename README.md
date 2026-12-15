@@ -1,6 +1,6 @@
 # Utilities Modular Hub
 
-Hub de utilidades personales: **Gestor de Gastos** (con dólares e impuestos de tarjeta), **Habit Tracker** y dos calculadoras instantáneas, **Dividir gastos** y **Cómo pagar**, en una sola app web responsive (Desktop + Mobile). Multi-usuario, con los datos de cada uno aislados.
+Hub de utilidades personales: **Gestor de Gastos** (con dólares e impuestos de tarjeta), **Habit Tracker**, **Recordatorios** (cosas con fecha y rutinas que se repiten) y dos calculadoras instantáneas, **Dividir gastos** y **Cómo pagar**, en una sola app web responsive (Desktop + Mobile). Multi-usuario, con los datos de cada uno aislados.
 
 - Visión y alcance: [`Documents/intent.md`](Documents/intent.md)
 - Especificación técnica (modelo de datos, API, casos de uso): [`Documents/spec.md`](Documents/spec.md)
@@ -74,12 +74,14 @@ Abre el server en `http://localhost:3000` y la app en **http://localhost:5173**.
 2. **Resumen (Hub)**: balance del mes y hábitos de hoy con check de un toque. En Mobile, el botón flotante **+** abre "Nuevo movimiento" o "Marcar hábitos".
 3. **Sidebar**: fijo en Desktop; en Mobile se abre con el botón de menú y se cierra con `Escape`, tocando afuera o al navegar.
 4. **Perfil** (tu nombre al pie del sidebar): nombre, moneda base, zona horaria, tema claro/oscuro, foto, y "Compras en dólares" (modo de pago del resumen + IIBB).
-5. **Módulos**: desactivar cualquiera (Gastos, Hábitos, Dividir gastos, Cómo pagar) lo saca del sidebar sin borrar datos.
+5. **Módulos**: desactivar cualquiera (Gastos, Hábitos, Recordatorios, Dividir gastos, Cómo pagar) lo saca del sidebar sin borrar datos.
 6. **Gastos → Categorías**: las 11 prearmadas, crear, editar (nombre, ícono, color), eliminar/archivar.
 7. **Gastos**: cargar gastos e ingresos en ARS; cargar uno en **USD** y ver el desglose tipo impuestito (oficial + IVA + IIBB + Ganancias según el modo de pago); resumen del mes con balance y barras por categoría; navegar meses.
 8. **Hábitos**: crear (diario o días específicos), marcar hoy en un toque, tildar días anteriores en la matriz, ver rachas.
 9. **Dividir gastos**: cargar personas con lo que puso cada una (vacío cuenta como $ 0); aparece al instante cuánto le paga cada una a quién; **Copiar mensaje** deja el texto listo para mandar al grupo. No guarda nada: al recargar vuelve vacía.
 10. **Cómo pagar**: poner tu tasa anual, el precio de contado y uno o varios planes de cuotas (por total, valor de cuota o % de recargo). Ranking al valor de hoy y recomendación; ejemplo: contado $ 100.000, 6 cuotas con 10 % de recargo y 50 % anual → conviene pagar en cuotas. No guarda nada.
+11. **Recordatorios**: agregar uno con título (y opcionalmente fecha, hora, repetición diaria, semanal o mensual, y notas); aparece en Hoy, Próximos, Vencidos o Sin fecha; tildarlo en un toque, editarlo y eliminarlo (con confirmación). En el Resumen, el bloque "Recordatorios de hoy". Todavía no avisa: sin notificaciones.
+12. **Landing**: sin sesión (ventana privada), `http://localhost:5173/` muestra la página de producto con "Crear cuenta" e "Iniciar sesión"; con sesión, `/` es el Resumen.
 
 > **Login con Google y foto de perfil** necesitan credenciales reales en `.env` (`GOOGLE_CLIENT_ID`, `VITE_GOOGLE_CLIENT_ID`, `CLOUDINARY_URL`). Sin ellas el botón de Google no aparece y subir foto responde "no está configurado"; el resto funciona igual.
 >

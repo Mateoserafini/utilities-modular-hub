@@ -1,6 +1,6 @@
 # Proyecto: Utilities Modular Hub
 
-Hub modular de utilidades personales (PERN + TypeScript, API REST + JWT, PWA). v1 publicada y en uso. Módulos: Gestor de Gastos (ARS + USD con impuestos de tarjeta), Habit Tracker, Dividir gastos (`splits`, CU-14) y Cómo pagar (`payments`, CU-15; estos dos son calculadoras solo del client). Login por email (verificado con Resend) o Google, y recuperación de contraseña por email. Multi-usuario con datos aislados por `user_id`.
+Hub modular de utilidades personales (PERN + TypeScript, API REST + JWT, PWA). v1 publicada y en uso. Módulos: Gestor de Gastos (ARS + USD con impuestos de tarjeta), Habit Tracker, Recordatorios (`reminders`, CU-16), Dividir gastos (`splits`, CU-14) y Cómo pagar (`payments`, CU-15; estos dos son calculadoras solo del client). Landing pública en `/` para quien no tiene sesión. Login por email (verificado con Resend) o Google, y recuperación de contraseña por email. Multi-usuario con datos aislados por `user_id`.
 
 Fuentes de verdad: `Documents/intent.md` (visión y alcance), `Documents/spec.md` (modelo de datos, API, casos de uso, testing). Léelos antes de implementar; no los repitas aquí.
 

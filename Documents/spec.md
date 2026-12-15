@@ -54,6 +54,7 @@ client/
       utils/                # formato de dinero, color (contraste de tinta)
     features/
       auth/                 # login, registro, botón Google OAuth, pantalla "Revisá tu correo", /verify-email
+      landing/              # landing pública de `/` para visitantes sin sesión (qué hace cada módulo, cómo instalarla, crear cuenta / iniciar sesión)
       hub/                  # vista Resumen combinada de módulos activos
       expenses/             # composer inline, listado, gestión de categorías, reporte mensual
       habits/               # listado, check-in táctil, matriz semanal, rachas
@@ -617,6 +618,7 @@ Borrar un recordatorio es físico y se lleva sus marcas (cascada). La migración
 - **Navegación unificada Desktop + Mobile:** sidebar fijo en Desktop y sidebar off-canvas en Mobile (cierre por toque afuera o tecla `Escape`).
 - **Tema:** soporte Claro/Oscuro (`users.theme`).
 - **Carga rápida:** registrar movimientos y hábitos en 1–2 toques, inline en lugar de modales innecesarios.
+- **Landing pública:** `/` muestra una página de producto (qué hace cada módulo, cómo instalarla como app, "Crear cuenta" → `/register` e "Iniciar sesión" → `/login`) a quien **no tiene sesión** y nunca la tuvo en esa pestaña; no hace pedidos a la API salvo el refresh de sesión que ya existe. Con sesión, `/` es el Resumen. El resto de las rutas privadas siguen mandando a `/login` y **cerrar sesión (o que se venza) lleva a `/login`**, no a la landing. Login y registro tienen un enlace "Volver al inicio". No promete funciones que no existen (las notificaciones no están disponibles).
 - **PWA:** Manifest + meta tags iOS/Android para instalación en pantalla de inicio, y service worker que cachea solo la app (nunca la API; sin conexión la app abre pero no carga ni guarda datos). Probada en iPhone (Safari y app instalada); Android sin probar aún.
 - **Diseño:** tema "Hum" (papel crema, tinta azul-negra, tipografía Chillax cargada desde Fontshare, controles de cartulina; el modo oscuro es una hoja de tinta), con tokens en `client/src/styles/`. El color de tinta sobre cada color de categoría o hábito se calcula según su contraste real.
 
@@ -650,6 +652,7 @@ Reglas transversales de la suite:
   - En `shared` (`reminders.test.ts`): esquemas (título 1 a 120, notas, fecha real, hora `HH:MM`, recurrencia, días sin repetir y ordenados, mensajes en castellano) y la lógica de fechas: `occurrencesBetween` / `nextOccurrence` para `none`, diario, semanal con varios días y mensual (día 31 → último día del mes, febrero bisiesto y no bisiesto, vuelta al 31), y las secciones Vencidos / Hoy / Próximos / Sin fecha con sus reglas (ventana de 7 días, límite de 60 días solo para los que se repiten, hechos ocultos, orden).
   - En `server` (`reminders.test.ts`, por HTTP): `401` sin token en cada ruta, CRUD, validaciones (`400` con mensaje), IDOR (`404` en cada ruta con `:id` para el recordatorio de otro usuario, sin cambiarlo), tachar y destildar idempotentes, recurrente sin fecha, semanal sin días, ocurrencia inválida o futura, borrado físico que se lleva las marcas, el `PATCH` que conserva las marcas, y "hoy" por `users.timezone` en el borde de medianoche (22:30 en Buenos Aires = 01:30 UTC del día siguiente). `users` y el registro comprueban que `reminders` figura activo sin fila y se siembra para usuarios nuevos.
   - En `client`: la pantalla con el mock estricto de la API (secciones, estados vacíos, alta, check, edición, eliminación con confirmación, validación) y el bloque del Resumen (solo con el módulo activo).
+- **`landing` (en `client`, `landing.test.tsx` y `App.test.tsx`):** sin sesión, `/` muestra la landing en lugar de redirigir al login; con sesión muestra el Resumen; las demás rutas privadas siguen yendo a `/login`; los botones llevan a `/register` y `/login`.
 - **`shared`:** esquemas Zod, cálculo exacto de la tasa efectiva y del desglose (reproduce USD 10 → $ 20.377,41), normalización de montos y fechas por zona horaria.
 
 ### 6.2. Tests End-to-End en Navegador Real (Playwright)
@@ -665,6 +668,7 @@ Suite E2E (`pnpm e2e`, en `e2e/`) ejecutable en Chromium real (`Desktop 1440×90
 9. **Dividir gastos (CU-14):** "Dividir gastos" aparece en el sidebar; cargar personas y montos muestra los pagos al instante, "Copiar mensaje" muestra "Copiado" y deja el texto en el portapapeles, y al recargar la pantalla vuelve vacía.
 10. **Cómo pagar (CU-15):** "Cómo pagar" aparece en el sidebar; cargar contado $ 100.000, un plan de 6 cuotas con 10 % de recargo y 50 % anual recomienda pagar en cuotas (con el valor presente y el ahorro), y al recargar la pantalla vuelve vacía.
 11. **Recordatorios (CU-16):** "Recordatorios" aparece en el sidebar; crear un recordatorio único para hoy y uno semanal, verlos en "Hoy" y "Próximos", tachar uno y verlo tachado en el bloque "Recordatorios de hoy" del Resumen, y eliminar otro con confirmación.
+12. **Landing pública:** sin sesión, `/` muestra la landing (título, un `h1` y una sección por módulo) sin redirigir al login; "Crear cuenta" lleva a `/register` y "Volver al inicio" regresa a `/`; la landing no desborda horizontalmente en 360 y 390 px.
 
 ### 6.3. Reglas Innegociables de Calidad y Entrega
 1. **Inmutabilidad de tests:** Una vez escrito y validado un test, **no puede modificarse, relajarse ni saltearse** para hacerlo pasar. Si un test falla tras un cambio, debe corregirse el código de producción. Solo se puede modificar un test si el requerimiento cambió explícitamente y se documentó/justificó previamente.
