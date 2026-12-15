@@ -22,6 +22,7 @@ function api(payments = true) {
 }
 
 const result = () => screen.getByRole('region', { name: 'Resultado' });
+const validation = () => result().querySelector('[aria-live="polite"]');
 const resultText = () => text(result().textContent ?? '');
 
 async function open() {
@@ -52,6 +53,15 @@ describe('Cómo pagar', () => {
     expect(screen.getByLabelText('Cómo cargás el plan 1')).toHaveValue('total');
     expect(result()).toHaveTextContent('Cargá al menos un precio o un plan en cuotas.');
     expect(u).toBeDefined();
+  });
+
+  it('sin datos el aviso es neutro y atenuado, no un error', async () => {
+    await open();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    const hint = within(result()).getByText('Cargá al menos un precio o un plan en cuotas.');
+    expect(hint.className).toMatch(/text-ink-muted/);
+    expect(hint.className).not.toMatch(/danger/);
+    expect(validation()).toBeEmptyDOMElement();
   });
 
   it('el ejemplo: contado 100.000, 6 cuotas +10 % y 50 % anual → recomienda las cuotas', async () => {
@@ -136,30 +146,29 @@ describe('Cómo pagar', () => {
   it('muestra los mensajes de validación', async () => {
     const u = await open();
     await u.type(screen.getByLabelText('Efectivo'), '1,234');
-    expect(await screen.findByRole('alert')).toHaveTextContent(
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(validation()).toHaveTextContent(
       'El monto debe ser un número mayor a 0, con hasta 2 decimales.',
     );
     await u.clear(screen.getByLabelText('Efectivo'));
     await u.type(screen.getByLabelText('Efectivo'), '100');
     await u.type(screen.getByLabelText('Cuotas del plan 1'), '99');
     await u.type(screen.getByLabelText('Valor del plan 1'), '100');
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Las cuotas deben ser un número entero entre 1 y 60.',
-    );
+    expect(validation()).toHaveTextContent('Las cuotas deben ser un número entero entre 1 y 60.');
     await u.clear(screen.getByLabelText('Cuotas del plan 1'));
     await u.type(screen.getByLabelText('Cuotas del plan 1'), '3');
     await u.type(
       screen.getByLabelText('¿Cuánto rinde tu plata o cuánta inflación esperás? (% anual)'),
       '2000',
     );
-    expect(await screen.findByRole('alert')).toHaveTextContent(
+    expect(validation()).toHaveTextContent(
       'La tasa anual debe ser un número entre 0 y 1000, con hasta 2 decimales.',
     );
     await u.clear(screen.getByLabelText('Valor del plan 1'));
     await u.clear(
       screen.getByLabelText('¿Cuánto rinde tu plata o cuánta inflación esperás? (% anual)'),
     );
-    expect(await screen.findByRole('alert')).toHaveTextContent(
+    expect(validation()).toHaveTextContent(
       'Completá la cantidad de cuotas y el valor de cada plan.',
     );
   });
@@ -170,7 +179,7 @@ describe('Cómo pagar', () => {
     await u.type(screen.getByLabelText('Cuotas del plan 1'), '3');
     await u.selectOptions(screen.getByLabelText('Cómo cargás el plan 1'), 'surcharge');
     await u.type(screen.getByLabelText('Valor del plan 1'), '10');
-    expect(await screen.findByRole('alert')).toHaveTextContent(
+    expect(validation()).toHaveTextContent(
       'Para calcular el recargo cargá el precio de lista o el de efectivo.',
     );
   });

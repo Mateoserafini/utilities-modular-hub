@@ -46,3 +46,36 @@ test('Mobile: acción rápida abre el compositor de gastos', { tag: '@mobile' },
   );
   expect(overflow).toBe(false);
 });
+
+test(
+  'Mobile: un monto de 9 dígitos se ve completo en el Hub y en el resumen, sin scroll horizontal',
+  { tag: '@mobile' },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await registerViaUi(page, 'Gran', uniqueEmail('bigmoney'));
+    await page.goto('/expenses');
+    await page.getByRole('button', { name: 'Nuevo movimiento' }).click();
+    const movement = page.getByRole('form', { name: 'Nuevo movimiento' });
+    await movement.getByRole('radio', { name: 'Ingreso' }).click();
+    await movement.getByLabel('Monto').fill('987654321');
+    await movement.getByLabel('Categoría').selectOption({ label: 'Sueldo' });
+    await movement.getByRole('button', { name: 'Guardar' }).click();
+    await expect(movement).toBeHidden();
+
+    const noOverflow = () =>
+      page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+    const full = '$ 987.654.321,00';
+
+    const summary = page.getByRole('region', { name: 'Resumen del mes' });
+    await expect(summary.getByRole('definition').first()).toHaveText(full);
+    expect(await noOverflow()).toBe(true);
+
+    await page.goto('/');
+    const hub = page.getByRole('region', { name: 'Gastos del mes' });
+    await expect(hub.getByText(full, { exact: true })).toHaveCount(2);
+    expect(await noOverflow()).toBe(true);
+    // El balance entero entra en su caja: no queda cortado por el contenedor.
+    const balance = hub.getByText(full, { exact: true }).first();
+    expect(await balance.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  },
+);

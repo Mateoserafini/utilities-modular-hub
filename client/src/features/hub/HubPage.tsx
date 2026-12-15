@@ -1,4 +1,4 @@
-import { Check, Flame, Plus } from 'lucide-react';
+import { Calculator, Check, Flame, Plus, Receipt } from 'lucide-react';
 import { Link } from 'react-router';
 import { classifyReminders, todayInTimeZone, type Habit } from '@hub/shared';
 import { useAuth } from '../../app/auth/useAuth';
@@ -18,6 +18,11 @@ const quietLink =
 function MonthSheet({ month }: { month: string }) {
   const { data, isError } = useMonthlyReport(month);
   const negative = data?.balance.startsWith('-');
+  const balanceText = data
+    ? negative
+      ? `−${formatMoney(data.balance.slice(1), data.currency)}`
+      : formatMoney(data.balance, data.currency)
+    : '';
   return (
     <section aria-label="Gastos del mes" className="flex min-w-0 flex-col gap-5">
       <div className="pear-sheet px-6 pt-6 sm:px-8 sm:pt-7">
@@ -28,21 +33,28 @@ function MonthSheet({ month }: { month: string }) {
         {data ? (
           <>
             <p className="mt-6 text-sm">Balance</p>
-            <p className="text-[clamp(2.4rem,7vw,3.6rem)] leading-none font-semibold tracking-[-0.035em] tabular-nums">
-              {negative
-                ? `−${formatMoney(data.balance.slice(1), data.currency)}`
-                : formatMoney(data.balance, data.currency)}
+            <p
+              title={balanceText}
+              className="text-[clamp(1.75rem,7vw,3.6rem)] leading-none font-semibold tracking-[-0.035em] tabular-nums wrap-anywhere"
+            >
+              {balanceText}
             </p>
             <dl className="mt-6 grid grid-cols-2 gap-4 border-t border-dashed border-[color:var(--color-accent-strong)] pt-4 pb-2">
-              <div>
+              <div className="min-w-0">
                 <dt className="text-sm">Ingresos</dt>
-                <dd className="text-lg font-semibold tabular-nums">
+                <dd
+                  title={formatMoney(data.income, data.currency)}
+                  className="text-lg font-semibold tabular-nums wrap-anywhere"
+                >
                   {formatMoney(data.income, data.currency)}
                 </dd>
               </div>
-              <div>
+              <div className="min-w-0">
                 <dt className="text-sm">Gastos</dt>
-                <dd className="text-lg font-semibold tabular-nums">
+                <dd
+                  title={formatMoney(data.expense, data.currency)}
+                  className="text-lg font-semibold tabular-nums wrap-anywhere"
+                >
                   {formatMoney(data.expense, data.currency)}
                 </dd>
               </div>
@@ -216,6 +228,46 @@ function RemindersToday() {
   );
 }
 
+const CALCULATORS = [
+  {
+    key: 'splits',
+    to: '/splits',
+    title: 'Dividir gastos',
+    hint: 'Quién le paga a quién.',
+    Icon: Calculator,
+  },
+  {
+    key: 'payments',
+    to: '/payments',
+    title: 'Cómo pagar',
+    hint: 'Contado o cuotas.',
+    Icon: Receipt,
+  },
+] as const;
+
+/** Las calculadoras no tienen bloque propio en el Hub: solo un acceso directo cada una. */
+function CalculatorShortcuts({ enabled }: { enabled: readonly string[] }) {
+  const items = CALCULATORS.filter((c) => enabled.includes(c.key));
+  return (
+    <section aria-label="Calculadoras" className="card flex min-w-0 flex-col gap-2 p-6 sm:p-7">
+      <h2 className="text-lg">Calculadoras</h2>
+      <ul className="flex flex-col divide-y divide-dashed divide-line">
+        {items.map(({ key, to, title, hint, Icon }) => (
+          <li key={key}>
+            <Link to={to} className="flex min-h-12 items-center gap-4 py-3">
+              <Icon aria-hidden size={20} className="shrink-0" />
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className={`${quietLink} min-h-0 px-0`}>{title}</span>
+                <span className="text-sm text-ink-muted">{hint}</span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function HubPage() {
   const { state } = useAuth();
   const { data: me } = useMe();
@@ -223,6 +275,11 @@ export function HubPage() {
   const expenses = useModuleEnabled('expenses');
   const habits = useModuleEnabled('habits');
   const reminders = useModuleEnabled('reminders');
+  const splits = useModuleEnabled('splits');
+  const payments = useModuleEnabled('payments');
+  const calculators = [splits && 'splits', payments && 'payments'].filter(
+    (k): k is string => k !== false,
+  );
   const month = todayInTimeZone(user?.timezone ?? 'America/Argentina/Buenos_Aires').slice(0, 7);
 
   return (
@@ -231,11 +288,12 @@ export function HubPage() {
         <h1 className="text-3xl leading-[1.04] sm:text-4xl">Resumen</h1>
         {user && <p className="text-base text-ink-muted">{`Hola, ${user.name}`}</p>}
       </div>
-      {expenses || habits || reminders ? (
+      {expenses || habits || reminders || calculators.length > 0 ? (
         <div className="grid max-w-4xl grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,6fr)]">
           {expenses && <MonthSheet month={month} />}
           {habits && <HabitsToday />}
           {reminders && <RemindersToday />}
+          {calculators.length > 0 && <CalculatorShortcuts enabled={calculators} />}
         </div>
       ) : (
         <p className="text-base text-ink-muted">

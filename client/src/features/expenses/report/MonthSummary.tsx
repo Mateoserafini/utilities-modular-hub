@@ -31,7 +31,8 @@ function Figure({
     <div className="flex min-w-0 flex-col gap-1">
       <dt className="text-sm text-ink-muted">{label}</dt>
       <dd
-        className={`truncate font-semibold tracking-[-0.02em] tabular-nums ${color} ${
+        title={value}
+        className={`wrap-anywhere font-semibold tracking-[-0.02em] tabular-nums ${color} ${
           size === 'lg' ? 'text-3xl sm:text-4xl' : 'text-lg sm:text-xl'
         }`}
       >
@@ -54,7 +55,10 @@ function CategoryBars({ items, currency }: { items: CategoryTotal[]; currency: s
               </span>
               <span className="min-w-0 flex-1 truncate">{c.name}</span>
               <span className="shrink-0 text-ink-muted tabular-nums">{`${pct.toLocaleString('es-AR')} %`}</span>
-              <span className="w-28 shrink-0 text-right font-semibold tabular-nums">
+              <span
+                title={formatMoney(c.total, currency)}
+                className="max-w-[55%] min-w-28 text-right font-semibold tabular-nums wrap-anywhere"
+              >
                 {formatMoney(c.total, currency)}
               </span>
             </div>

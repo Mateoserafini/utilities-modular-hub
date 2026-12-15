@@ -37,7 +37,15 @@ let habits: Habit[];
 let reportStatus: number;
 let habitsStatus: number;
 
-function api(modules: { expenses?: boolean; habits?: boolean } = {}) {
+function api(
+  modules: {
+    expenses?: boolean;
+    habits?: boolean;
+    reminders?: boolean;
+    splits?: boolean;
+    payments?: boolean;
+  } = {},
+) {
   return mockApi({
     '/auth/refresh': () => [200, authOk],
     '/users/me': () => [200, meOk(modules)],
@@ -140,7 +148,9 @@ describe('Hub', () => {
     api();
     renderHub();
     const gastos = await screen.findByRole('region', { name: 'Gastos del mes' });
-    expect(await within(gastos).findByText('No se pudo cargar el resumen.', {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(
+      await within(gastos).findByText('No se pudo cargar el resumen.', {}, { timeout: 5000 }),
+    ).toBeInTheDocument();
     const card = screen.getByRole('region', { name: 'Hábitos de hoy' });
     expect(await within(card).findByText('Leer')).toBeInTheDocument();
   });
@@ -150,7 +160,9 @@ describe('Hub', () => {
     api();
     renderHub();
     const card = await screen.findByRole('region', { name: 'Hábitos de hoy' });
-    expect(await within(card).findByText('No se pudieron cargar.', {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(
+      await within(card).findByText('No se pudieron cargar.', {}, { timeout: 5000 }),
+    ).toBeInTheDocument();
     const gastos = screen.getByRole('region', { name: 'Gastos del mes' });
     expect(await within(gastos).findByText(ars('380000'))).toBeInTheDocument();
   });
@@ -164,6 +176,81 @@ describe('Hub', () => {
       'href',
       '/habits',
     );
+  });
+});
+
+const noModules = {
+  expenses: false,
+  habits: false,
+  reminders: false,
+  splits: false,
+  payments: false,
+};
+
+describe('Hub: estado vacío y accesos a las calculadoras', () => {
+  it('con solo Dividir gastos activo no dice que no hay módulos y ofrece el acceso', async () => {
+    api({ ...noModules, splits: true });
+    renderHub();
+    const shortcuts = await screen.findByRole('region', { name: 'Calculadoras' });
+    expect(within(shortcuts).getByRole('link', { name: /^Dividir gastos/ })).toHaveAttribute(
+      'href',
+      '/splits',
+    );
+    // Mientras carga /users/me los módulos figuran activos: esperar al estado definitivo.
+    await waitFor(() =>
+      expect(
+        within(shortcuts).queryByRole('link', { name: /^Cómo pagar/ }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByText(/No tenés módulos activos/)).not.toBeInTheDocument();
+  });
+
+  it('con solo Cómo pagar activo ofrece su acceso', async () => {
+    api({ ...noModules, payments: true });
+    renderHub();
+    const shortcuts = await screen.findByRole('region', { name: 'Calculadoras' });
+    expect(within(shortcuts).getByRole('link', { name: /^Cómo pagar/ })).toHaveAttribute(
+      'href',
+      '/payments',
+    );
+    await waitFor(() =>
+      expect(
+        within(shortcuts).queryByRole('link', { name: /^Dividir gastos/ }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByText(/No tenés módulos activos/)).not.toBeInTheDocument();
+  });
+
+  it('con solo Recordatorios activo tampoco muestra el estado vacío', async () => {
+    api({ ...noModules, reminders: true });
+    renderHub();
+    await screen.findByRole('region', { name: 'Recordatorios de hoy' });
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: 'Calculadoras' })).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByText(/No tenés módulos activos/)).not.toBeInTheDocument();
+  });
+
+  it('sin ningún módulo activo se mantiene el estado vacío', async () => {
+    api(noModules);
+    renderHub();
+    expect(await screen.findByText(/No tenés módulos activos/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Activá uno' })).toHaveAttribute('href', '/modules');
+    expect(screen.queryByRole('region', { name: 'Calculadoras' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Hub: montos completos', () => {
+  it('el balance y los totales muestran el monto entero, con title y sin truncar', async () => {
+    Object.assign(report, { income: '987654321.00', expense: '12.00', balance: '987654309.00' });
+    api();
+    renderHub();
+    const card = await screen.findByRole('region', { name: 'Gastos del mes' });
+    const balance = await within(card).findByText(ars('987654309'));
+    expect(balance).toHaveAttribute('title', formatMoney('987654309', 'ARS'));
+    expect(balance.className).not.toMatch(/truncate/);
+    expect(balance.className).toMatch(/break-words|wrap-anywhere/);
+    Object.assign(report, { income: '500000.00', expense: '120000.00', balance: '380000.00' });
   });
 });
 

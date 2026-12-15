@@ -31,6 +31,8 @@ async function fill(u: ReturnType<typeof userEvent.setup>, rows: [string, string
   }
 }
 
+const validation = () => result().querySelector('[aria-live="polite"]');
+
 const result = () => screen.getByRole('region', { name: 'Resultado' });
 
 beforeEach(() => {
@@ -51,6 +53,17 @@ describe('Dividir gastos', () => {
     expect(screen.getAllByLabelText(/^Monto de la persona/)).toHaveLength(3);
     expect(screen.getByLabelText('Moneda')).toHaveValue('ARS');
     expect(result()).toHaveTextContent('Agregá al menos 2 personas para dividir.');
+  });
+
+  it('sin datos el aviso es neutro y atenuado, no un error', async () => {
+    api();
+    renderAt('/splits');
+    await screen.findByRole('heading', { name: 'Dividir gastos' });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    const hint = within(result()).getByText('Agregá al menos 2 personas para dividir.');
+    expect(hint.className).toMatch(/text-ink-muted/);
+    expect(hint.className).not.toMatch(/danger/);
+    expect(validation()).toBeEmptyDOMElement();
   });
 
   it('muestra al instante el total, cada uno y quién le paga a quién', async () => {
@@ -105,7 +118,8 @@ describe('Dividir gastos', () => {
       ['Ana', '10'],
       ['ana', ''],
     ]);
-    expect(await screen.findByRole('alert')).toHaveTextContent(
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(validation()).toHaveTextContent(
       'Hay nombres repetidos: cada persona necesita un nombre distinto.',
     );
     expect(screen.queryByRole('button', { name: 'Copiar mensaje' })).not.toBeInTheDocument();
@@ -113,13 +127,13 @@ describe('Dividir gastos', () => {
     await u.clear(screen.getByLabelText('Nombre de la persona 2'));
     await u.type(screen.getByLabelText('Nombre de la persona 2'), 'Beto');
     await u.type(screen.getByLabelText('Monto de la persona 2'), '1,234');
-    expect(await screen.findByRole('alert')).toHaveTextContent(
+    expect(validation()).toHaveTextContent(
       'El monto debe ser un número mayor o igual a 0, con hasta 2 decimales.',
     );
 
     await u.clear(screen.getByLabelText('Monto de la persona 2'));
     await u.type(screen.getByLabelText('Monto de la persona 3'), '5');
-    expect(await screen.findByRole('alert')).toHaveTextContent('Poné un nombre a cada persona.');
+    expect(validation()).toHaveTextContent('Poné un nombre a cada persona.');
   });
 
   it('cambia el formato con la moneda elegida', async () => {

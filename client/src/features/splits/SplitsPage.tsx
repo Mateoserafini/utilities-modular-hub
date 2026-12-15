@@ -12,7 +12,6 @@ import {
 import { Button } from '../../core/components/Button';
 import { PageHeader } from '../../core/components/PageHeader';
 import { formatMoney } from '../../core/utils/money';
-import { FormError } from '../auth/FormError';
 
 const MIN_ROWS = 2;
 const COPIED_MS = 2500;
@@ -26,7 +25,8 @@ interface Row {
 const emptyRow = (id: number): Row => ({ id, name: '', amount: '' });
 
 type Outcome =
-  { error: string } | { result: SplitResult; format: (amount: string) => string; message: string };
+  | { error: string; empty: boolean }
+  | { result: SplitResult; format: (amount: string) => string; message: string };
 
 /** Calculadora solo del client: nada se guarda ni se pide a la API (CU-14). */
 export function SplitsPage() {
@@ -43,7 +43,9 @@ export function SplitsPage() {
     // Una fila totalmente vacía se ignora; el resto se valida junto.
     const filled = rows.filter((r) => r.name.trim() !== '' || r.amount.trim() !== '');
     const parsed = splitInputSchema.safeParse({ currency, participants: filled });
-    if (!parsed.success) return { error: parsed.error.issues[0]!.message };
+    if (!parsed.success) {
+      return { error: parsed.error.issues[0]!.message, empty: filled.length === 0 };
+    }
     const result = splitExpenses(parsed.data);
     const format = (amount: string) => formatMoney(amount, currency);
     return { result, format, message: buildSplitMessage(result, format) };
@@ -139,8 +141,16 @@ export function SplitsPage() {
         </section>
 
         <section aria-label="Resultado" className="card flex min-w-0 flex-col gap-5 p-5 sm:p-6">
+          {/* Región viva persistente: la validación se anuncia sin interrumpir (no es un alert). */}
+          <div aria-live="polite" className="empty:hidden">
+            {'error' in outcome && !outcome.empty && (
+              <p className="rounded-stock bg-danger-soft px-3 py-2 text-sm text-danger">
+                {outcome.error}
+              </p>
+            )}
+          </div>
           {'error' in outcome ? (
-            <FormError message={outcome.error} />
+            outcome.empty && <p className="text-base text-ink-muted">{outcome.error}</p>
           ) : (
             <>
               <dl className="grid grid-cols-2 gap-4">

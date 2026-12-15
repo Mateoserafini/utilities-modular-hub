@@ -16,7 +16,6 @@ import { Button } from '../../core/components/Button';
 import { PageHeader } from '../../core/components/PageHeader';
 import { TextField } from '../../core/components/TextField';
 import { formatMoney } from '../../core/utils/money';
-import { FormError } from '../auth/FormError';
 
 const RATE_LABEL = '¿Cuánto rinde tu plata o cuánta inflación esperás? (% anual)';
 
@@ -40,7 +39,8 @@ interface PlanRow {
 
 const emptyPlan = (id: number): PlanRow => ({ id, installments: '', mode: 'total', value: '' });
 
-type Outcome = { error: string } | { analysis: PaymentAnalysis; explanation: string };
+type Outcome =
+  { error: string; empty: boolean } | { analysis: PaymentAnalysis; explanation: string };
 
 const ASSUMPTIONS = [
   'La primera cuota se paga un mes después de la compra.',
@@ -77,7 +77,10 @@ export function PaymentsPage() {
       annualRate,
       plans: filled,
     });
-    if (!parsed.success) return { error: parsed.error.issues[0]!.message };
+    if (!parsed.success) {
+      const empty = [listPrice, cash, transfer, debit, annualRate].every((v) => v.trim() === '');
+      return { error: parsed.error.issues[0]!.message, empty: empty && filled.length === 0 };
+    }
     const analysis = comparePayments(parsed.data);
     return { analysis, explanation: buildPaymentExplanation(analysis, money) };
   }, [listPrice, cash, transfer, debit, annualRate, plans]);
@@ -165,8 +168,16 @@ export function PaymentsPage() {
         </section>
 
         <section aria-label="Resultado" className="card flex min-w-0 flex-col gap-5 p-5 sm:p-6">
+          {/* Región viva persistente: la validación se anuncia sin interrumpir (no es un alert). */}
+          <div aria-live="polite" className="empty:hidden">
+            {'error' in outcome && !outcome.empty && (
+              <p className="rounded-stock bg-danger-soft px-3 py-2 text-sm text-danger">
+                {outcome.error}
+              </p>
+            )}
+          </div>
           {'error' in outcome ? (
-            <FormError message={outcome.error} />
+            outcome.empty && <p className="text-base text-ink-muted">{outcome.error}</p>
           ) : (
             <Result analysis={outcome.analysis} explanation={outcome.explanation} />
           )}
