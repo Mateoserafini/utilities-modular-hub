@@ -461,7 +461,8 @@ Borrar un recordatorio es físico y se lleva sus marcas (cascada). La migración
 - **Flujos alternativos:**
   - *API externa caída y cache expirado:* si existe un valor previo en `exchange_rates_cache`, se usa como fallback (`exchange_rate_source = 'dolarapi:oficial:stale'`, y la UI avisa); si no existe ninguno, el endpoint responde `503 RATE_UNAVAILABLE` y el sistema permite ingresar una cotización manual sin bloquear al usuario.
   - *Cambio de moneda base posterior:* los movimientos viejos conservan su `base_currency`; el reporte los deja afuera de los totales principales y los informa aparte (CU-09).
-  - *Editar solo el monto:* conserva la tasa del snapshot (el histórico no cambia con la cotización).
+  - *Editar solo el monto, la descripción, la fecha o la categoría:* conserva la tasa del snapshot (manual o automática; el histórico no cambia con la cotización) y recalcula `base_amount` con esa tasa. Solo un cambio explícito de `exchangeRate`, `paymentMode` o `currency` vuelve a tomar la tasa; un `paymentMode` sobre un movimiento con tasa manual la reemplaza por la automática de ese modo.
+  - *Al editar en el client:* se muestran la tasa guardada y su fuente ("Tasa guardada (manual | oficial + impuestos | …)") en lugar del desglose de hoy, y la categoría actual sigue elegible aunque esté archivada ("<nombre> (archivada)"); `categoryId` solo se envía si cambió.
 - **Postcondiciones:** El movimiento aparece en el listado y actualiza inmediatamente balance y totales del mes.
 
 #### CU-09 — Consultar Balance Rápido, Dashboard y Reporte Mensual
@@ -527,7 +528,7 @@ Borrar un recordatorio es físico y se lleva sus marcas (cascada). La migración
 - **Salidas:**
   1. *Ranking* por valor presente (menor primero). Desempate determinista: primero los medios de pago contado (efectivo, transferencia, débito) y luego los planes, en el orden cargado. La primera opción es la **recomendada**, con el **ahorro** frente a la siguiente (`VP siguiente − VP recomendada`; con una sola opción no hay ahorro).
   2. Por plan: total, valor de cuota, recargo % (con su referencia) y **tasa anual implícita** (tipo CFT): la tasa anual que iguala el valor presente del plan con el precio contado más barato, resuelta numéricamente por bisección acotada (hasta 100.000 % anual; más que eso se muestra "más de 100.000 %"). Un plan sin interés da 0,00 %; un plan más barato que el contado no tiene tasa implícita y se muestra "Sale más barato que el contado".
-  3. *Punto de equilibrio:* "Con una tasa menor a X % anual conviene pagar de contado." (X = menor tasa implícita entre los planes). Si algún plan sale más barato que el contado: "Con cualquier tasa conviene más ese plan que pagar de contado.". Sin precio contado o sin planes no hay frase.
+  3. *Punto de equilibrio:* "Con una tasa menor a X % anual conviene pagar de contado." (X = menor tasa implícita entre los planes). Si algún plan sale más barato que el contado: "Con cualquier tasa conviene pagar en N cuotas: sale más barato que el contado." (N = cuotas de ese plan). Sin precio contado o sin planes no hay frase.
   4. *Explicación* de una línea con el valor presente de la opción recomendada y su comparación.
   5. *Supuestos* visibles: la primera cuota se paga el mes siguiente; los medios contado se pagan hoy; no se consideran impuestos ni comisiones extra.
 - **Flujos alternativos / Excepciones:**

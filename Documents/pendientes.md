@@ -4,7 +4,7 @@
 >
 > Prioridad: **Alta** = antes de publicar lo último o riesgo de seguridad · **Media** = conviene antes de sumar módulos · **Baja** = cuando haya tiempo · **Futuro** = ideas y preparación, sin fecha.
 >
-> Última actualización: Sesión 7 (2026-12-14).
+> Última actualización: Sesión 8 (2026-12-15).
 
 ## Cómo retomar la próxima sesión
 
@@ -19,11 +19,9 @@
 
 ## Próximos pasos recomendados
 
-1. **Vos:** probar Recordatorios y la landing en producción (celular y escritorio) y ajustar textos si hace falta.
-2. **Vos:** crear la cuenta en Upstash (QStash) para la fase 2 y avisar. No se cargan variables en Vercel hasta que lo pidas.
-3. Borrar la rama de Neon `backup-pre-migrate-20261214-2319` cuando producción esté estable.
-4. Fase 2 de notificaciones (ver "Notificaciones y calendario (fases 2–4)").
-5. El hallazgo Alta de la revisión de módulos (editar un movimiento con categoría archivada la cambia en silencio).
+1. **Vos:** confirmar la cuenta de Upstash (QStash) para la fase 2. No se cargan variables en Vercel hasta que se pida.
+2. Fase 2 de notificaciones (ver "Notificaciones y calendario (fases 2–4)").
+3. Los hallazgos de Media que quedan (reviews de la sesión 5, verificación de email, auditoría de la sesión 2) y después Baja.
 
 ## Recomendaciones
 
@@ -35,34 +33,9 @@
 
 ## Alta
 
-### Revisión de módulos (sesión 7)
-
-Revisión de solo lectura sobre el commit `37c7784`.
-
-1. **Editar un movimiento cuya categoría está archivada la reasigna en silencio.**
-   - Dónde: `client/src/features/expenses/transactions/TransactionForm.tsx:118` (`selected` cae en `options[0]`; las opciones son solo categorías activas y el envío siempre manda `categoryId`). Sin test en el client.
-   - Propuesta: incluir la categoría inicial (archivada) en las opciones al editar y mandar `categoryId` solo si cambió; agregar el test.
+Nada abierto con prioridad alta.
 
 ## Media
-
-### Revisión de módulos (sesión 7)
-
-2. **Editar un movimiento en USD con tasa manual muestra el desglose de hoy, y cambiar el modo de pago reemplaza la tasa manual por la automática sin avisar.**
-   - Dónde: `TransactionForm.tsx:127` y `:155`; `updateTransaction` / recompute en `server/src/modules/expenses/transactions.service.ts`.
-   - Propuesta: mostrar la tasa y la fuente guardadas al editar; no recalcular una tasa manual salvo que se cambie a propósito.
-3. **El Resumen dice "No tenés módulos activos" si solo están activos Dividir gastos y/o Cómo pagar** (no tienen tarjeta de acceso).
-   - Dónde: `client/src/features/hub/HubPage.tsx:172`.
-   - Propuesta: calcular el estado vacío sobre todos los módulos, o sumar accesos directos a las calculadoras.
-4. **El estado vacío se muestra como error (`role="alert"`) y se anuncia en cada tecla.**
-   - Dónde: `client/src/features/splits/SplitsPage.tsx:42` y `client/src/features/payments/PaymentsPage.tsx:69` (`FormError`).
-   - Propuesta: texto neutro y atenuado mientras no hay datos; `aria-live="polite"` para la validación.
-5. **Montos cortados en mobile (probable).**
-   - Dónde: `MonthSummary.tsx:34` (`truncate`) y `:57` (`w-28 shrink-0`); el saldo grande de `HubPage.tsx:29` no hace wrap.
-   - Propuesta: sin `truncate` en dinero, con wrap o tamaño adaptable y el valor completo en el `title`.
-6. **La frase del punto de equilibrio "siempre" de Cómo pagar difiere del spec CU-15.**
-   - Dónde: `shared/src/payments.ts` (`buildBreakEvenSentence`) y `payments.test.ts:350`.
-   - Propuesta: decidir cuál vale y registrarlo (corregir el spec o el código).
-7. **Faltan tests:** editar un movimiento con categoría archivada, el Resumen con solo las calculadoras activas y editar un movimiento de tasa manual sin cambiar el modo de pago. Van junto con sus arreglos (puntos 1, 2 y 3).
 
 ### Hallazgos de las reviews de la sesión 5
 

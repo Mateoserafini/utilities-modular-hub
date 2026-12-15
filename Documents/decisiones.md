@@ -4,6 +4,43 @@
 
 ---
 
+## Sesión 8 — 2026-12-15
+
+### Resumen
+
+Confirmaste que Recordatorios, la landing y el resto andan bien en producción, así que se borró el respaldo de Neon `backup-pre-migrate-20261214-2319`. Se arreglaron todos los hallazgos de prioridad alta y media de la revisión de módulos de la sesión 7, antes de empezar las notificaciones.
+
+### Pendientes resueltos en esta sesión
+
+| Pendiente                                                                                 | Resolución                                                                       |
+| :---------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------- |
+| Borrar la rama de Neon `backup-pre-migrate-20261214-2319`                                 | 2026-12-15, borrada por el asistente con tu OK                                   |
+| (Alta) Editar un movimiento con categoría archivada la reasignaba en silencio             | 2026-12-15, commit "fix(expenses): keep category and stored rate when editing"   |
+| (Media) Editar un movimiento en USD mostraba el desglose de hoy                           | mismo commit: se muestra la tasa guardada y su fuente                            |
+| (Media) El Resumen decía "No tenés módulos activos" con solo calculadoras o Recordatorios | commit "fix(client): hub shortcuts, calculator hints and full amounts on mobile" |
+| (Media) Las calculadoras mostraban el estado vacío como error                             | mismo commit                                                                     |
+| (Media) Montos cortados en mobile                                                         | mismo commit, con E2E de un monto de 9 cifras a 360 px                           |
+| (Media) Frase del punto de equilibrio de Cómo pagar distinta del spec                     | 2026-12-15, decisión tuya: vale la del código; se corrigió CU-15                 |
+| (Media) Tests faltantes de la revisión                                                    | junto con los arreglos                                                           |
+
+### Decisiones que tomaste vos
+
+1. "vas arreglando el hallazgo que quedó en prioridad alta Y también los de prioridad media [...] Y después recién ahí vamos a empezar con la otra parte".
+2. Cómo pagar, frase "siempre": "La del código actual (recomendado)": "Con cualquier tasa conviene pagar en N cuotas: sale más barato que el contado."
+
+### Decisiones que tomó el asistente
+
+- El server ya conservaba la tasa guardada al editar monto, descripción, fecha o categoría; el arreglo fue del client. Un `paymentMode` explícito sobre un movimiento con tasa manual la reemplaza por la automática (queda fijado por test).
+- Al editar, la categoría actual se ofrece aunque esté archivada ("<nombre> (archivada)") y `categoryId` solo se envía si cambió.
+- El Resumen suma una tarjeta "Calculadoras" con accesos a Dividir gastos y Cómo pagar.
+
+### Tests cambiados por cambio de requerimiento
+
+- `splits.test.tsx` y `payments.test.tsx`: los mensajes de validación ya no se buscan como `alert` sino en la región `aria-live="polite"` del resultado.
+- `hub-reminders.test.tsx`: el helper desactiva las calculadoras para que el caso "sin módulos" siga mostrando el estado vacío.
+
+---
+
 ## Sesión 7 — 2026-12-14
 
 ### Resumen
