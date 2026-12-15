@@ -26,11 +26,13 @@ const hubData = {
 beforeEach(() => setAccessToken(null));
 
 describe('rutas y sesión', () => {
-  it('sin sesión, / redirige al login', async () => {
+  it('sin sesión, / muestra la landing en lugar de redirigir al login', async () => {
     mockApi({ '/auth/refresh': () => [401, unauthorized()] });
     renderAt('/');
-    expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument();
-    expect(window.location.pathname).toBe('/login');
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(
+      'Tu plata, tus hábitos y tus pendientes en un solo lugar.',
+    );
+    expect(window.location.pathname).toBe('/');
   });
 
   it('con cookie de refresh válida, / muestra el Hub', async () => {
@@ -241,7 +243,9 @@ describe('shell', () => {
       await userEvent.setup().click(screen.getByRole('button', { name: 'Cerrar sesión' }));
       expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument();
       expect(window.location.pathname).toBe('/login');
-      expect(api.mock.calls.filter(([url]) => String(url).endsWith('/auth/logout'))).toHaveLength(1);
+      expect(api.mock.calls.filter(([url]) => String(url).endsWith('/auth/logout'))).toHaveLength(
+        1,
+      );
       // Deja correr las microtareas pendientes antes de mirar los rechazos sin manejar.
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(unhandled).toEqual([]);

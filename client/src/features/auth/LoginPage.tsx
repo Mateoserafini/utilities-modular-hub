@@ -15,7 +15,7 @@ export function LoginPage() {
   );
 
   return (
-    <AuthLayout title="Iniciar sesión">
+    <AuthLayout title="Iniciar sesión" homeLink>
       <form className="flex flex-col gap-4" onSubmit={onSubmit} noValidate>
         <TextField label="Email" name="email" type="email" autoComplete="email" required />
         <TextField

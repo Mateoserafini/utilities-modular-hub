@@ -19,7 +19,7 @@ export function RegisterPage() {
   );
 
   return (
-    <AuthLayout title="Crear cuenta">
+    <AuthLayout title="Crear cuenta" homeLink>
       <form className="flex flex-col gap-4" onSubmit={onSubmit} noValidate>
         <TextField label="Nombre" name="name" autoComplete="name" required />
         <TextField label="Email" name="email" type="email" autoComplete="email" required />
