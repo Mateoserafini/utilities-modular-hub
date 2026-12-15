@@ -56,6 +56,7 @@ describe('GET /api/v1/users/me', () => {
       { key: 'habits', enabled: true },
       { key: 'splits', enabled: true },
       { key: 'payments', enabled: true },
+      { key: 'reminders', enabled: true },
     ]);
   });
 
@@ -155,6 +156,7 @@ describe('PATCH /api/v1/users/me/modules/:moduleKey', () => {
       { key: 'habits', enabled: false },
       { key: 'splits', enabled: true },
       { key: 'payments', enabled: true },
+      { key: 'reminders', enabled: true },
     ]);
     const on = await toggle(token, 'habits', true);
     expect(meResponseSchema.parse(on.body).data.modules).toContainEqual({

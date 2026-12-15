@@ -5,3 +5,4 @@ export * from './exchange-rates';
 export * from './habits';
 export * from './email-verification';
 export * from './password-reset';
+export * from './reminders';

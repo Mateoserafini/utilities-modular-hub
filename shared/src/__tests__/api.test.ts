@@ -22,7 +22,7 @@ describe('healthResponseSchema', () => {
 });
 
 describe('MODULE_KEYS', () => {
-  it('contiene expenses, habits, splits y payments', () => {
-    expect(MODULE_KEYS).toEqual(['expenses', 'habits', 'splits', 'payments']);
+  it('contiene expenses, habits, splits, payments y reminders', () => {
+    expect(MODULE_KEYS).toEqual(['expenses', 'habits', 'splits', 'payments', 'reminders']);
   });
 });

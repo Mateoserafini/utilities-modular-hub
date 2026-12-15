@@ -1,0 +1,63 @@
+import { sql } from 'drizzle-orm';
+import {
+  check,
+  date,
+  index,
+  pgTable,
+  primaryKey,
+  smallint,
+  time,
+  timestamp,
+  uuid,
+  varchar,
+} from 'drizzle-orm/pg-core';
+import { users } from './users';
+
+export const reminders = pgTable(
+  'reminders',
+  {
+    id: uuid('id')
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    title: varchar('title', { length: 120 }).notNull(),
+    notes: varchar('notes', { length: 1000 }),
+    date: date('date'),
+    time: time('time'),
+    recurrence: varchar('recurrence', { length: 16 }).notNull().default('none'),
+    weekdays: smallint('weekdays').array(),
+    doneAt: timestamp('done_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('reminders_user_id_idx').on(t.userId),
+    check(
+      'reminders_recurrence_check',
+      sql`${t.recurrence} IN ('none', 'daily', 'weekly', 'monthly')`,
+    ),
+    check(
+      'reminders_recurring_needs_date_check',
+      sql`${t.recurrence} = 'none' OR ${t.date} IS NOT NULL`,
+    ),
+    check(
+      'reminders_weekdays_check',
+      sql`(${t.recurrence} = 'weekly' AND ${t.weekdays} IS NOT NULL AND cardinality(${t.weekdays}) > 0) OR (${t.recurrence} <> 'weekly' AND ${t.weekdays} IS NULL)`,
+    ),
+    check('reminders_time_needs_date_check', sql`${t.time} IS NULL OR ${t.date} IS NOT NULL`),
+  ],
+);
+
+export const reminderCompletions = pgTable(
+  'reminder_completions',
+  {
+    reminderId: uuid('reminder_id')
+      .notNull()
+      .references(() => reminders.id, { onDelete: 'cascade' }),
+    occurrenceDate: date('occurrence_date').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.reminderId, t.occurrenceDate] })],
+);

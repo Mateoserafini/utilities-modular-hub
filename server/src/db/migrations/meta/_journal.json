@@ -50,6 +50,13 @@
       "when": 1797031668142,
       "tag": "0006_password_reset",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797294926902,
+      "tag": "0007_reminders",
+      "breakpoints": true
     }
   ]
 }

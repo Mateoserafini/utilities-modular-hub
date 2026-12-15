@@ -184,6 +184,7 @@ describe('acceso de un usuario sin verificar', () => {
     '/api/v1/users/me',
     '/api/v1/expenses/categories',
     '/api/v1/habits',
+    '/api/v1/reminders',
     '/api/v1/exchange-rates?from=USD&to=ARS&type=oficial',
   ];
 

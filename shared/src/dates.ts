@@ -32,3 +32,21 @@ export function shiftMonth(month: string, delta: number): string {
   const index = year * 12 + (m - 1) + delta;
   return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`;
 }
+
+/** Suma (o resta) días a una fecha YYYY-MM-DD, sin pasar por la zona horaria. */
+export function addDays(date: string, days: number): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Día de la semana de una fecha YYYY-MM-DD: 0 = domingo … 6 = sábado. */
+export function weekdayOf(date: string): number {
+  return new Date(`${date}T00:00:00Z`).getUTCDay();
+}
+
+/** Cantidad de días del mes `YYYY-MM`. */
+export function daysInMonth(month: string): number {
+  const [year, m] = month.split('-').map(Number) as [number, number];
+  return new Date(Date.UTC(year, m, 0)).getUTCDate();
+}

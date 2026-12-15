@@ -37,9 +37,10 @@ server/
       expenses/             # categories, transactions, reports, __tests__
       exchange-rates/       # cache en DB + cliente DolarApi, __tests__
       habits/               # habits CRUD, logs, cálculo de rachas, __tests__
+      reminders/            # recordatorios CRUD, completar/deshacer ocurrencias, __tests__
     db/
       schema/               # definiciones Drizzle por dominio
-      migrations/           # migraciones SQL versionadas (0000 a 0006)
+      migrations/           # migraciones SQL versionadas (0000 a 0007)
       migrate.ts, migrate-test.ts
       seed-e2e.ts           # siembra la cotización fija que usan los E2E
     test/                   # helpers de tests (DB de test, usuarios ya verificados)
@@ -56,6 +57,7 @@ client/
       hub/                  # vista Resumen combinada de módulos activos
       expenses/             # composer inline, listado, gestión de categorías, reporte mensual
       habits/               # listado, check-in táctil, matriz semanal, rachas
+      reminders/            # anotador: alta rápida, secciones Vencidos / Hoy / Próximos / Sin fecha, check por ocurrencia
       modules/              # pantalla de activar/desactivar módulos
       splits/               # calculadora "Dividir gastos" (solo client: sin API ni persistencia)
       payments/             # comparador "Cómo pagar" (solo client: sin API ni persistencia)
@@ -63,7 +65,7 @@ client/
     styles/                 # tokens y base del diseño
     test/                   # mock estricto de la API y setup de tests
 
-shared/                     # paquete @hub/shared (TypeScript puro): esquemas Zod y tipos de la API, cálculo de dinero y de la tasa con impuestos (BigInt), catálogos de íconos, módulos, fechas por zona horaria
+shared/                     # paquete @hub/shared (TypeScript puro): esquemas Zod y tipos de la API, cálculo de dinero y de la tasa con impuestos (BigInt), catálogos de íconos, módulos, fechas por zona horaria, recurrencia de recordatorios (ocurrencias y secciones del listado)
 e2e/                        # tests Playwright (Desktop y Mobile) contra client + server + DB de test
 scripts/                    # build-vercel.mjs (build para Vercel) y render-icons.mjs (íconos de la PWA)
 docker/                     # init-test-db.sql (crea hub_test); el Postgres local vive en docker-compose.yml
@@ -148,7 +150,7 @@ Misma regla que la verificación de email: a lo sumo un token vigente por usuari
 | :--- | :--- | :--- |
 | `id` | `UUID` | PK |
 | `user_id` | `UUID` | FK → `users.id` (`ON DELETE CASCADE`) |
-| `module_key` | `VARCHAR(40)` | `NOT NULL` (`expenses` \| `habits` \| `splits` \| `payments`) |
+| `module_key` | `VARCHAR(40)` | `NOT NULL` (`expenses` \| `habits` \| `splits` \| `payments` \| `reminders`) |
 | `enabled` | `BOOLEAN` | `NOT NULL DEFAULT true` |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
 | *Constraint* | `UNIQUE(user_id, module_key)` | Un estado por módulo y usuario |
@@ -245,6 +247,36 @@ Un módulo sin fila para el usuario se considera **activo** (así los usuarios a
 
 ---
 
+### 2.4. Tablas del Módulo Recordatorios
+
+#### `reminders`
+| Columna | Tipo | Restricciones / Notas |
+| :--- | :--- | :--- |
+| `id` | `UUID` | PK |
+| `user_id` | `UUID` | FK → `users.id` (`ON DELETE CASCADE`), indexado |
+| `title` | `VARCHAR(120)` | `NOT NULL` (1 a 120 caracteres, recortado) |
+| `notes` | `VARCHAR(1000)` | Nullable (hasta 1000 caracteres) |
+| `date` | `DATE` | Nullable. Fecha única, o fecha de inicio si se repite, en el calendario local del usuario (`users.timezone`). Sin fecha = nota suelta. |
+| `time` | `TIME` | Nullable. Hora local (`HH:MM`); solo con fecha. Informativa en la fase 1 (no dispara avisos). |
+| `recurrence` | `VARCHAR(16)` | `NOT NULL DEFAULT 'none'`, `CHECK (recurrence IN ('none', 'daily', 'weekly', 'monthly'))` |
+| `weekdays` | `SMALLINT[]` | Nullable. Días de la semana de un recordatorio semanal (`0 = domingo … 6 = sábado`, sin repetidos, al menos uno). `NULL` en el resto. |
+| `done_at` | `TIMESTAMPTZ` | Nullable. Cuándo se marcó hecho un recordatorio que no se repite; los que se repiten usan `reminder_completions`. |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
+| *Constraints* | `CHECK (recurrence = 'none' OR date IS NOT NULL)`, `CHECK ((recurrence = 'weekly' AND weekdays IS NOT NULL AND cardinality(weekdays) > 0) OR (recurrence <> 'weekly' AND weekdays IS NULL))`, `CHECK (time IS NULL OR date IS NOT NULL)` | Un recordatorio que se repite necesita fecha de inicio; `weekdays` es obligatorio si y solo si es semanal. |
+
+#### `reminder_completions`
+| Columna | Tipo | Restricciones / Notas |
+| :--- | :--- | :--- |
+| `reminder_id` | `UUID` | FK → `reminders.id` (`ON DELETE CASCADE`) |
+| `occurrence_date` | `DATE` | `NOT NULL` (la fecha local de la ocurrencia que se tachó) |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
+| *Constraint* | `PRIMARY KEY(reminder_id, occurrence_date)` | Una marca por ocurrencia (tachar dos veces no duplica) |
+
+Borrar un recordatorio es físico y se lleva sus marcas (cascada). La migración `0007` solo crea las dos tablas; no toca datos. El modelo ya sirve a las fases siguientes (avisos y una vista de calendario): fecha y hora locales más una recurrencia que se expande a ocurrencias en cualquier rango.
+
+---
+
 ## 3. Contratos de API REST (`/api/v1`)
 
 ### Convenciones
@@ -263,7 +295,7 @@ Un módulo sin fila para el usuario se considera **activo** (así los usuarios a
 - Autenticación: Header `Authorization: Bearer <access_token>`. Todos los endpoints privados extraen `userId` únicamente del JWT verificado (nunca del body/query). El access token dura 15 min y el client lo guarda solo en memoria.
 - **Refresh token:** JWT con `jti` de 30 días que viaja en la cookie `refresh_token` (`httpOnly`, `SameSite=Lax`, `Secure` en producción, `path=/api/v1/auth`); el JS de la página nunca lo ve y no aparece en el body. Register, login, Google y refresh lo setean; logout y un refresh fallido lo borran. Client y API viven bajo el mismo dominio.
 - **Códigos de error** (`error.code`): `VALIDATION_ERROR` 400, `INVALID_JSON` 400, `INVALID_TOKEN` 400, `UNAUTHORIZED` 401, `EMAIL_NOT_VERIFIED` 403, `FORBIDDEN_ORIGIN` 403, `NOT_FOUND` 404 (también rutas inexistentes), `CONFLICT` 409, `PAYLOAD_TOO_LARGE` 413, `RATE_LIMITED` 429, `INTERNAL_ERROR` 500, `UPSTREAM_ERROR` 502, `SERVICE_UNAVAILABLE` 503 (integración no configurada), `RATE_UNAVAILABLE` 503 (sin cotización disponible).
-- **Email sin verificar:** los routers privados (`/users`, `/expenses`, `/habits`, `/exchange-rates`) consultan `users.email_verified` en cada request (middleware `requireVerified`, después de `requireAuth`; no es un claim del JWT, así nunca queda desactualizado). Si es `false` responden `403` con `{ "error": { "code": "EMAIL_NOT_VERIFIED", "message": "Verificá tu email para continuar." } }`. Las rutas `/auth/*` no se ven afectadas: el usuario sin verificar inicia sesión y refresca normalmente.
+- **Email sin verificar:** los routers privados (`/users`, `/expenses`, `/habits`, `/reminders`, `/exchange-rates`) consultan `users.email_verified` en cada request (middleware `requireVerified`, después de `requireAuth`; no es un claim del JWT, así nunca queda desactualizado). Si es `false` responden `403` con `{ "error": { "code": "EMAIL_NOT_VERIFIED", "message": "Verificá tu email para continuar." } }`. Las rutas `/auth/*` no se ven afectadas: el usuario sin verificar inicia sesión y refresca normalmente.
 - **Hardening y seguridad HTTP (obligatorio en `server/`):**
   - **Contraseñas:** hasheadas con **`bcryptjs`** (implementación JS pura, sin binarios nativos, apta para Vercel Serverless) con cost >= 12; `password_hash` nunca se serializa en respuestas ni logs.
   - **CORS estricto:** allowlist explícita mediante `CORS_ALLOWED_ORIGINS` (en desarrollo solo el origen/puerto específico del cliente, ej. `http://localhost:5173`; en producción solo el dominio exacto de producción, `https://modular-hub.matuserafini.com`). Además, un middleware (`origin-guard`) responde `403 FORBIDDEN_ORIGIN` a todo pedido con `Origin` fuera de la lista que tampoco sea el propio origen de la API (protocolo + `Host`, que depende de `trust proxy`); los pedidos sin `Origin` pasan. Sin esto `cors` solo omitiría los headers y la request se ejecutaría igual.
@@ -288,7 +320,7 @@ Un módulo sin fila para el usuario se considera **activo** (así los usuarios a
 | **Users** | `GET /api/v1/users/me` | Obtiene perfil, preferencias (`baseCurrency`, `timezone`, `theme`, `cardPaymentMode`, `iibbRate`) y módulos activos. |
 | **Users** | `PATCH /api/v1/users/me` | Actualiza nombre, `baseCurrency`, `timezone`, `theme`, `cardPaymentMode`, `iibbRate`. |
 | **Users** | `POST /api/v1/users/me/avatar` | Sube foto de perfil a Cloudinary (máx. 2 MB, `413` si la supera; PNG, JPEG o WebP, el tipo se detecta por los primeros bytes y no por el `Content-Type`) y guarda `avatarUrl`. Sin `CLOUDINARY_URL`, o con un valor inválido (se ignora con un aviso que no muestra el valor), responde 503; el resto de la API funciona igual. |
-| **Users** | `PATCH /api/v1/users/me/modules/:moduleKey` | Activa o desactiva un módulo (`expenses`, `habits`, `splits`, `payments`). |
+| **Users** | `PATCH /api/v1/users/me/modules/:moduleKey` | Activa o desactiva un módulo (`expenses`, `habits`, `splits`, `payments`, `reminders`). |
 | **Gastos** | `GET /api/v1/expenses/categories` | Lista categorías activas del usuario (filtrable por `type=expense\|income`). |
 | **Gastos** | `POST /api/v1/expenses/categories` | Crea categoría personalizada (`name`, `type`, `icon`, `color`, `description?`). |
 | **Gastos** | `PATCH /api/v1/expenses/categories/:id` | Edita **cualquier** categoría del usuario, también las archivadas (`name`, `icon`, `color`, `description?`). |
@@ -304,6 +336,12 @@ Un módulo sin fila para el usuario se considera **activo** (así los usuarios a
 | **Hábitos** | `PATCH /api/v1/habits/:id` | Edita hábito del usuario. |
 | **Hábitos** | `DELETE /api/v1/habits/:id` | Archiva o elimina hábito del usuario. |
 | **Hábitos** | `POST /api/v1/habits/:id/toggle` | Marca o desmarca cumplimiento para una fecha local (`date`, default "hoy" en `users.timezone`); desmarcar borra el registro del día. Una fecha futura responde `400 VALIDATION_ERROR`. |
+| **Recordatorios** | `GET /api/v1/reminders` | Lista todos los recordatorios del usuario (más viejos primero), cada uno con `completions`: las fechas de ocurrencia tachadas entre 60 días atrás y 60 días adelante. `meta.today` es "hoy" en `users.timezone`; el client arma las secciones con esa fecha. |
+| **Recordatorios** | `POST /api/v1/reminders` | Crea (`201`). Body: `title`, `notes?`, `date?`, `time?`, `recurrence` (`none` por defecto \| `daily` \| `weekly` \| `monthly`), `weekdays?` (obligatorio si es semanal). Si se repite, `date` es obligatoria. |
+| **Recordatorios** | `PATCH /api/v1/reminders/:id` | Edición parcial. Se valida el resultado completo (los campos no enviados conservan su valor). Cambiar la recurrencia o la fecha **no borra** nada en silencio: las marcas y `doneAt` se conservan (una marca que ya no coincide con una ocurrencia simplemente no se ve). `weekdays` se descarta si la recurrencia resultante no es semanal. |
+| **Recordatorios** | `DELETE /api/v1/reminders/:id` | Borrado físico con sus marcas. `204` sin cuerpo. |
+| **Recordatorios** | `POST /api/v1/reminders/:id/complete` | Body `{ date? }`. Marca hecha una ocurrencia (recurrente: `date` obligatoria, debe ser una ocurrencia y no futura) o el recordatorio único (la `date` se ignora). Idempotente: repetirlo no cambia nada. `200` con el recordatorio. |
+| **Recordatorios** | `DELETE /api/v1/reminders/:id/complete?date=YYYY-MM-DD` | Deshace la marca (recurrente: `date` obligatoria). Idempotente. `200` con el recordatorio. |
 
 ---
 
@@ -318,6 +356,7 @@ Un módulo sin fila para el usuario se considera **activo** (así los usuarios a
 6. **HU-06:** Como usuario, quiero crear hábitos, tildar mi cumplimiento diario en un toque y ver mis rachas reales según mi zona horaria.
 7. **HU-07:** Como usuario, quiero activar o desactivar módulos según lo que necesite y navegar con un sidebar consistente tanto en escritorio como en mobile.
 8. **HU-08:** Como usuario, quiero cargar cuánto gastó cada persona de un grupo y ver al instante quién le debe cuánto a quién, con un mensaje para copiar y pasar al grupo, sin guardar nada.
+9. **HU-09:** Como usuario, quiero anotar cosas con fecha (un turno médico dentro de dos meses, algo de la semana que viene) y rutinas que se repiten, y ver qué vence, qué toca hoy y qué viene, para no olvidarme.
 
 ---
 
@@ -331,7 +370,7 @@ Un módulo sin fila para el usuario se considera **activo** (así los usuarios a
   2. El backend valida los datos con Zod y verifica que el email no exista.
   3. Hashea la contraseña con `bcryptjs` e inicia una **transacción DB**:
      - Crea el registro en `users` (`email_verified = false`, `base_currency = 'ARS'`).
-     - Inserta `user_modules` (`expenses = true`, `habits = true`, `splits = true`, `payments = true`).
+     - Inserta `user_modules` (`expenses = true`, `habits = true`, `splits = true`, `payments = true`, `reminders = true`).
      - Siembra las categorías iniciales atómicas en `expense_categories` (gastos e ingresos) asignadas a ese `user_id`.
   4. Genera Access Token + Refresh Token (guardando `token_hash` en `refresh_tokens`) y retorna los datos del usuario (`emailVerified: false`).
   5. Después de confirmar la transacción, genera un token de verificación (vence en 1 hora), envía con Resend (timeout de 5 s), dentro de la misma request, el mail con el link `${APP_URL}/verify-email?token=<token>` y recién entonces guarda el token (CU-12).
@@ -367,7 +406,7 @@ Un módulo sin fila para el usuario se considera **activo** (así los usuarios a
 - **Precondiciones:** Sesión activa.
 - **Flujo principal:**
   1. El usuario accede a "Gestionar módulos" en el sidebar.
-  2. Activa o desactiva el switch de `Gastos`, `Hábitos`, `Dividir gastos` o `Cómo pagar`.
+  2. Activa o desactiva el switch de `Gastos`, `Hábitos`, `Dividir gastos`, `Cómo pagar` o `Recordatorios`.
   3. El sistema llama a `PATCH /api/v1/users/me/modules/:moduleKey`.
   4. El sidebar y el Hub reflejan inmediatamente solo los módulos habilitados, sin borrar datos históricos de módulos desactivados.
 
@@ -545,6 +584,32 @@ Un módulo sin fila para el usuario se considera **activo** (así los usuarios a
   - *Contraseña fuera de las reglas:* `400 VALIDATION_ERROR` sin consumir el token.
 - **Postcondiciones:** La contraseña nueva funciona y la anterior no; no queda ninguna sesión abierta; el token de reseteo ya no sirve; el email queda verificado.
 
+#### CU-16 — Recordatorios (Anotador con Fechas y Rutinas)
+- **Actor:** Usuario autenticado (email verificado).
+- **Precondiciones:** Módulo `reminders` ("Recordatorios", ruta `/reminders`, entrada "Recordatorios" en el sidebar; un usuario sin fila lo ve activo, sin migración). Fase 1: **sin notificaciones**; la fecha y la hora no disparan avisos.
+- **Flujo principal:**
+  1. La pantalla tiene arriba un alta rápida: título (obligatorio) y, opcionalmente, fecha, hora, "Se repite" (`No se repite`, `Todos los días`, `Cada semana`, `Cada mes`), los días de la semana (si es semanal) y notas. "Agregar" crea el recordatorio con `POST /api/v1/reminders`.
+  2. El listado se arma en el client con "hoy" según `users.timezone` (`meta.today` de `GET /api/v1/reminders`) y se agrupa en secciones:
+     - **Vencidos:** un recordatorio que no se repite, con fecha anterior a hoy y sin hacer; de los que se repiten, la ocurrencia pasada más reciente sin tachar dentro de los últimos 7 días (una sola por recordatorio).
+     - **Hoy:** los que tienen una ocurrencia hoy, hechos o no (los hechos se ven tachados).
+     - **Próximos:** la próxima ocurrencia posterior a hoy. De los que se repiten, solo si cae dentro de los próximos 60 días; un recordatorio único con fecha futura se lista siempre, por lejos que esté ("médico dentro de dos meses"). Orden por fecha y luego por hora (sin hora primero).
+     - **Sin fecha:** las notas sueltas sin hacer.
+     Un recordatorio único ya hecho deja de listarse, salvo el de hoy, que queda tachado en **Hoy**.
+  3. Cada fila tiene un check de un toque: tacha **esa ocurrencia** (`POST /api/v1/reminders/:id/complete` con `date`) y otro toque la destilda (`DELETE /api/v1/reminders/:id/complete?date=`). Un recordatorio único se marca hecho (`done_at`).
+  4. Editar abre el mismo formulario con los datos (`PATCH`); eliminar (ícono de papelera) pide confirmación en la misma fila ("Cancelar" / "Confirmar", como en Gastos) y hace un borrado físico (`DELETE`, `204`).
+  5. En el Resumen (Hub), si el módulo está activo, el bloque "Recordatorios de hoy" muestra los de hoy con su check, la cantidad de vencidos (con link a la pantalla) y un link "Ver recordatorios".
+- **Recurrencia (lógica pura en `shared`, sobre fechas `YYYY-MM-DD` sin horas):**
+  - `none`: solo `date`. `daily`: todos los días desde `date`. `weekly`: los días elegidos (`0 = domingo … 6 = sábado`) desde `date` (puede elegir varios). `monthly`: el mismo día del mes que `date`; en los meses que no tienen ese día (31 en abril, 29 y 30 en febrero) cae en el último día del mes, y el mes siguiente vuelve al día original (31/01 → 28/02 o 29/02 → 31/03). Febrero de años bisiestos incluido.
+  - `occurrencesBetween(recordatorio, desde, hasta)` devuelve las fechas de ocurrencia del rango (inclusivo) y `nextOccurrence(recordatorio, desde)`, la primera en o después de `desde`.
+- **Flujos alternativos / Excepciones:**
+  - *Título vacío o de más de 120 caracteres, notas de más de 1000, fecha inexistente (2026-02-30), hora que no es `HH:MM`:* `400 VALIDATION_ERROR` con el mensaje en castellano (ej. "El título es obligatorio.").
+  - *Se repite sin fecha:* `400` ("Un recordatorio que se repite necesita fecha de inicio."). *Semanal sin días:* `400` ("Elegí al menos un día."). *Hora sin fecha:* `400` ("Para elegir una hora, elegí también la fecha.").
+  - *Tachar una ocurrencia que no existe, futura, o sin fecha en uno que se repite:* `400` ("Esa fecha no es una ocurrencia de este recordatorio.", "No podés marcar un día que todavía no llegó.", "Indicá la fecha de la ocurrencia.").
+  - *Recordatorio ajeno o inexistente (cualquier ruta con `:id`):* `404` ("Recordatorio no encontrado."), sin revelar si existe (IDOR).
+  - *Tachar o destildar dos veces:* idempotente, mismo resultado.
+  - *Sin conexión o error del server:* el check vuelve a su estado y se muestra el error.
+- **Postcondiciones:** nada se pierde al editar: las marcas y el estado "hecho" se conservan aunque cambie la recurrencia o la fecha. Eliminar borra el recordatorio y sus marcas.
+
 ---
 
 ## 5. Lineamientos UX / UI Aprobados para v1
@@ -581,6 +646,10 @@ Reglas transversales de la suite:
 - **`habits`:** cálculo de `currentStreak` y `bestStreak` para hábitos diarios y semanales, borde de medianoche con `timezone` (ej. `America/Argentina/Buenos_Aires` a las 22:30 hs local vs UTC), rechazo de días futuros.
 - **`splits` (en `shared`, `splits.test.ts`):** reparto exacto en centavos (100 entre 3 → 33,34 / 33,33 / 33,33 en el orden de las filas), saldos, pagos voraces con a lo sumo `n − 1` transferencias, todos iguales → sin pagos, un solo pagador, validación del esquema (nombres obligatorios, recortados y únicos sin distinguir mayúsculas, montos ≥ 0 con ≤ 2 decimales, máximo de 12 dígitos enteros) y texto exacto del mensaje. El client prueba la pantalla con el mock estricto de la API (no hace ningún pedido propio), el copiado con y sin portapapeles y que no persiste nada. `users` y el registro comprueban que `splits` figura activo sin fila y se siembra para usuarios nuevos.
 - **`payments` (en `shared`, `payments.test.ts`):** derivación de total / cuota / recargo desde cualquiera de los tres (con ida y vuelta), valor presente exacto en centavos (110.000 en 6 cuotas a 50 % anual → 97.893,88; con 0 % → el total), tasa implícita por bisección (sin interés → 0 %, 1 cuota de 110.000 contra 100.000 → 213,84 %, plan más barato que el contado → sin tasa), punto de equilibrio, ranking con recomendación y ahorro (ejemplo del usuario, 0 % → gana el contado, varios planes, empates con contado primero y luego orden de carga), texto de la explicación y validación del esquema (montos > 0 con ≤ 2 decimales, cuotas 1 a 60, tasa 0 a 1000, plan incompleto, recargo sin referencia, nada cargado). El client prueba la pantalla con el mock estricto de la API (no hace ningún pedido propio), el ejemplo renderizado, los mensajes de validación y que no persiste nada. `users` y el registro comprueban que `payments` figura activo sin fila y se siembra para usuarios nuevos.
+- **`reminders`:**
+  - En `shared` (`reminders.test.ts`): esquemas (título 1 a 120, notas, fecha real, hora `HH:MM`, recurrencia, días sin repetir y ordenados, mensajes en castellano) y la lógica de fechas: `occurrencesBetween` / `nextOccurrence` para `none`, diario, semanal con varios días y mensual (día 31 → último día del mes, febrero bisiesto y no bisiesto, vuelta al 31), y las secciones Vencidos / Hoy / Próximos / Sin fecha con sus reglas (ventana de 7 días, límite de 60 días solo para los que se repiten, hechos ocultos, orden).
+  - En `server` (`reminders.test.ts`, por HTTP): `401` sin token en cada ruta, CRUD, validaciones (`400` con mensaje), IDOR (`404` en cada ruta con `:id` para el recordatorio de otro usuario, sin cambiarlo), tachar y destildar idempotentes, recurrente sin fecha, semanal sin días, ocurrencia inválida o futura, borrado físico que se lleva las marcas, el `PATCH` que conserva las marcas, y "hoy" por `users.timezone` en el borde de medianoche (22:30 en Buenos Aires = 01:30 UTC del día siguiente). `users` y el registro comprueban que `reminders` figura activo sin fila y se siembra para usuarios nuevos.
+  - En `client`: la pantalla con el mock estricto de la API (secciones, estados vacíos, alta, check, edición, eliminación con confirmación, validación) y el bloque del Resumen (solo con el módulo activo).
 - **`shared`:** esquemas Zod, cálculo exacto de la tasa efectiva y del desglose (reproduce USD 10 → $ 20.377,41), normalización de montos y fechas por zona horaria.
 
 ### 6.2. Tests End-to-End en Navegador Real (Playwright)
@@ -595,6 +664,7 @@ Suite E2E (`pnpm e2e`, en `e2e/`) ejecutable en Chromium real (`Desktop 1440×90
 8. **Hub y PWA:** el Resumen muestra el balance y los hábitos de hoy con check de un toque (acción rápida en Mobile); el manifest es válido, los íconos accesibles y están los meta tags de iOS.
 9. **Dividir gastos (CU-14):** "Dividir gastos" aparece en el sidebar; cargar personas y montos muestra los pagos al instante, "Copiar mensaje" muestra "Copiado" y deja el texto en el portapapeles, y al recargar la pantalla vuelve vacía.
 10. **Cómo pagar (CU-15):** "Cómo pagar" aparece en el sidebar; cargar contado $ 100.000, un plan de 6 cuotas con 10 % de recargo y 50 % anual recomienda pagar en cuotas (con el valor presente y el ahorro), y al recargar la pantalla vuelve vacía.
+11. **Recordatorios (CU-16):** "Recordatorios" aparece en el sidebar; crear un recordatorio único para hoy y uno semanal, verlos en "Hoy" y "Próximos", tachar uno y verlo tachado en el bloque "Recordatorios de hoy" del Resumen, y eliminar otro con confirmación.
 
 ### 6.3. Reglas Innegociables de Calidad y Entrega
 1. **Inmutabilidad de tests:** Una vez escrito y validado un test, **no puede modificarse, relajarse ni saltearse** para hacerlo pasar. Si un test falla tras un cambio, debe corregirse el código de producción. Solo se puede modificar un test si el requerimiento cambió explícitamente y se documentó/justificó previamente.

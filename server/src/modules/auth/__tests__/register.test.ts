@@ -89,7 +89,7 @@ describe('POST /api/v1/auth/register', () => {
     }
   });
 
-  it('activa los módulos expenses, habits, splits y payments', async () => {
+  it('activa los módulos expenses, habits, splits, payments y reminders', async () => {
     const res = await register(app);
     const userId = authResponseSchema.parse(res.body).data.user.id;
     const mods = await getDb().select().from(userModules).where(eq(userModules.userId, userId));
@@ -97,6 +97,7 @@ describe('POST /api/v1/auth/register', () => {
       ['expenses', true],
       ['habits', true],
       ['payments', true],
+      ['reminders', true],
       ['splits', true],
     ]);
   });

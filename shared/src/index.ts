@@ -11,3 +11,4 @@ export * from './card-rate';
 export * from './habits';
 export * from './splits';
 export * from './payments';
+export * from './reminders';

@@ -13,6 +13,7 @@ import { createCloudinaryUploader, type AvatarUploader } from './modules/users/a
 import { createUsersRouter } from './modules/users/users.routes';
 import { createExpensesRouter } from './modules/expenses/expenses.routes';
 import { createHabitsRouter } from './modules/habits/habits.routes';
+import { createRemindersRouter } from './modules/reminders/reminders.routes';
 import { createDolarApiFetcher, type RateFetcher } from './modules/exchange-rates/dolar-api';
 import { createExchangeRatesRouter } from './modules/exchange-rates/exchange-rates.routes';
 import { errorHandler } from './core/middleware/error-handler';
@@ -83,6 +84,7 @@ export function createApp(deps: AppDeps = {}): Express {
   api.use('/expenses', createExpensesRouter({ now, rateFetcher }));
   api.use('/exchange-rates', createExchangeRatesRouter({ now, fetcher: rateFetcher }));
   api.use('/habits', createHabitsRouter({ now }));
+  api.use('/reminders', createRemindersRouter({ now }));
   if (env.E2E_HOOKS === '1' && env.NODE_ENV !== 'production') {
     api.use('/__e2e', createE2eHooksRouter());
   }
