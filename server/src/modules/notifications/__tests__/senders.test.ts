@@ -79,7 +79,7 @@ describe('createWebPushSender', () => {
   it('manda el payload JSON con los detalles VAPID y propaga el error del servicio push', async () => {
     const sendNotification = vi.fn(async (..._args: unknown[]) => ({}));
     vi.resetModules();
-    vi.doMock('web-push', () => ({ default: { sendNotification } }));
+    vi.doMock('web-push', () => ({ sendNotification }));
     const { createWebPushSender: create } = await import('../push-sender');
     const sender = create({ publicKey: 'pub', privateKey: 'priv', subject: 'mailto:a@b.co' });
     expect(sender.publicKey).toBe('pub');
@@ -104,5 +104,36 @@ describe('createWebPushSender', () => {
       subject: 'mailto:a@b.co',
     });
     expect(sender.publicKey).toBe('p');
+  });
+});
+
+describe('createWebPushSender con la librería real', () => {
+  it('carga web-push y cifra el envío: falla por la red, no por la librería', async () => {
+    const { createECDH, randomBytes } = await import('node:crypto');
+    const webpush = await import('web-push');
+    const vapid = webpush.generateVAPIDKeys();
+    const device = createECDH('prime256v1');
+    device.generateKeys();
+    const sender = createWebPushSender({
+      publicKey: vapid.publicKey,
+      privateKey: vapid.privateKey,
+      subject: 'mailto:no-reply@matuserafini.com',
+    });
+    const error = await sender
+      .send(
+        {
+          endpoint: 'https://127.0.0.1:9/push',
+          p256dh: device.getPublicKey().toString('base64url'),
+          auth: randomBytes(16).toString('base64url'),
+        },
+        { title: 't', body: 'b', url: '/' },
+      )
+      .then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(TypeError);
+    expect((error as NodeJS.ErrnoException).code).toMatch(/ECONNREFUSED|ECONNRESET|EACCES/);
   });
 });

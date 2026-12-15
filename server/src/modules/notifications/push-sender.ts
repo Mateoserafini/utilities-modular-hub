@@ -34,8 +34,9 @@ export function createWebPushSender(options: {
   return {
     publicKey,
     async send(target, payload) {
-      const { default: webpush } = await import('web-push');
-      await webpush.sendNotification(
+      // web-push 4 es ESM con exports nombrados: no tiene `default`.
+      const { sendNotification } = await import('web-push');
+      await sendNotification(
         { endpoint: target.endpoint, keys: { p256dh: target.p256dh, auth: target.auth } },
         JSON.stringify(payload),
         {

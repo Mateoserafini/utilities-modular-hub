@@ -17,6 +17,7 @@ Fase 2 de notificaciones: la infraestructura de Web Push y el "despertador" con 
 | `a4d91d8` feat(server)                                  | Tabla `push_subscriptions` (migración 0008), endpoints para activar, desactivar y probar (con rate limit por usuario y limpieza de dispositivos que ya no existen), endpoint público del tick que solo corre con la firma de QStash para su URL exacta. Dependencias nuevas: `web-push` 4.0.0 y `@upstash/qstash` 2.13.0. |
 | `5b87df5` feat(client)                                  | Sección "Notificaciones" en Perfil (aviso para iPhone sin instalar, permiso pedido en el toque, probar y desactivar) y handlers `push`/`notificationclick` en el service worker (`push-sw.js`). README, `CLAUDE.md` (regla del despertador) e `intent.md`.                                                                |
 | "fix(server): accept only known push service endpoints" | La review encontró que se podía guardar cualquier URL https como endpoint y el server le haría POST (SSRF a ciegas): ahora solo se aceptan los servicios de push de los navegadores.                                                                                                                                      |
+| "fix(server): load web-push named exports" | En producción ninguna notificación de prueba salía: `web-push` 4 es ESM sin `default`, así que cada envío tiraba un `TypeError` antes de llegar al servicio de push. Los tests usaban una librería falsa con esa misma forma equivocada; ahora hay un test con la librería real. |
 
 ### Decisiones
 
