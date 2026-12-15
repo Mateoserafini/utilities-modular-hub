@@ -17,7 +17,7 @@ export interface PushEnvOptions {
   noNotification?: boolean;
 }
 
-export const ENDPOINT = 'https://push.example.com/send/this-device';
+export const ENDPOINT = 'https://fcm.googleapis.com/send/this-device';
 
 const navigatorKeys = ['serviceWorker', 'standalone', 'userAgent', 'platform', 'maxTouchPoints'];
 const originals = new Map<string, PropertyDescriptor | undefined>();

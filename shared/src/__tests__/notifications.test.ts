@@ -18,6 +18,26 @@ describe('pushSubscriptionInputSchema', () => {
     ).toEqual(subscription);
   });
 
+  it('solo acepta endpoints de servicios de push conocidos (sin SSRF a hosts internos)', () => {
+    for (const endpoint of [
+      'https://fcm.googleapis.com/fcm/send/abc',
+      'https://updates.push.services.mozilla.com/wpush/v2/abc',
+      'https://web.push.apple.com/abc',
+      'https://wns2-by3p.notify.windows.com/w/?token=abc',
+    ]) {
+      expect(pushSubscriptionInputSchema.safeParse({ ...subscription, endpoint }).success).toBe(true);
+    }
+    for (const endpoint of [
+      'https://169.254.169.254/latest',
+      'https://localhost/x',
+      'https://push.example.com/x',
+      'https://fcm.googleapis.com.evil.test/x',
+    ]) {
+      const result = pushSubscriptionInputSchema.safeParse({ ...subscription, endpoint });
+      expect(result.success).toBe(false);
+    }
+  });
+
   it('rechaza un endpoint que no es https', () => {
     for (const endpoint of ['http://push.example.com/x', 'no-es-url', 'ftp://push.example.com']) {
       expect(pushSubscriptionInputSchema.safeParse({ ...subscription, endpoint }).success).toBe(

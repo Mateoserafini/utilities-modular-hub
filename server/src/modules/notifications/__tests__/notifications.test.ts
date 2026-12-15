@@ -20,8 +20,8 @@ const app = createApp({ pushSender: sender, qstashVerifier: verify, tickJobs: [j
 const unconfigured = createApp();
 
 const TICK = '/api/v1/internal/notifications/tick';
-const endpointA = 'https://push.example.com/send/device-a-secret-endpoint';
-const endpointB = 'https://push.example.com/send/device-b-secret-endpoint';
+const endpointA = 'https://fcm.googleapis.com/send/device-a-secret-endpoint';
+const endpointB = 'https://fcm.googleapis.com/send/device-b-secret-endpoint';
 const subscription = (endpoint = endpointA) => ({
   endpoint,
   keys: { p256dh: 'p256dh-secret-key', auth: 'auth-secret-key' },
@@ -258,7 +258,7 @@ describe('POST /api/v1/notifications/test', () => {
     const beto = await login('beto@example.com');
     await subscribe(ana, subscription(endpointA));
     await subscribe(ana, subscription(endpointB));
-    await subscribe(beto, subscription('https://push.example.com/send/beto'));
+    await subscribe(beto, subscription('https://fcm.googleapis.com/send/beto'));
     const res = await testPush(ana);
     expect(res.status).toBe(200);
     expect(testPushResponseSchema.parse(res.body).data).toEqual({ sent: 2, failed: 0 });

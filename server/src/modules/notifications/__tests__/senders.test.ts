@@ -84,7 +84,7 @@ describe('createWebPushSender', () => {
     const sender = create({ publicKey: 'pub', privateKey: 'priv', subject: 'mailto:a@b.co' });
     expect(sender.publicKey).toBe('pub');
     const payload = { title: 'T', body: 'B', url: '/profile' };
-    const target = { endpoint: 'https://push.example.com/x', p256dh: 'k', auth: 'a' };
+    const target = { endpoint: 'https://fcm.googleapis.com/x', p256dh: 'k', auth: 'a' };
     await sender.send(target, payload);
     expect(sendNotification).toHaveBeenCalledWith(
       { endpoint: target.endpoint, keys: { p256dh: 'k', auth: 'a' } },
