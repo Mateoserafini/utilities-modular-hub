@@ -12,12 +12,14 @@ Fase 2 de notificaciones: la infraestructura de Web Push y el "despertador" con 
 
 ### Qué se hizo
 
-| Commit                                                  | Qué cambió                                                                                                                                                                                                                                                                                                                |
-| :------------------------------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `a4d91d8` feat(server)                                  | Tabla `push_subscriptions` (migración 0008), endpoints para activar, desactivar y probar (con rate limit por usuario y limpieza de dispositivos que ya no existen), endpoint público del tick que solo corre con la firma de QStash para su URL exacta. Dependencias nuevas: `web-push` 4.0.0 y `@upstash/qstash` 2.13.0. |
-| `5b87df5` feat(client)                                  | Sección "Notificaciones" en Perfil (aviso para iPhone sin instalar, permiso pedido en el toque, probar y desactivar) y handlers `push`/`notificationclick` en el service worker (`push-sw.js`). README, `CLAUDE.md` (regla del despertador) e `intent.md`.                                                                |
-| "fix(server): accept only known push service endpoints" | La review encontró que se podía guardar cualquier URL https como endpoint y el server le haría POST (SSRF a ciegas): ahora solo se aceptan los servicios de push de los navegadores.                                                                                                                                      |
-| "fix(server): load web-push named exports" | En producción ninguna notificación de prueba salía: `web-push` 4 es ESM sin `default`, así que cada envío tiraba un `TypeError` antes de llegar al servicio de push. Los tests usaban una librería falsa con esa misma forma equivocada; ahora hay un test con la librería real. |
+| Commit                 | Qué cambió                                                                                                                                                                                                                                                                                                                |
+| :--------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `a4d91d8` feat(server) | Tabla `push_subscriptions` (migración 0008), endpoints para activar, desactivar y probar (con rate limit por usuario y limpieza de dispositivos que ya no existen), endpoint público del tick que solo corre con la firma de QStash para su URL exacta. Dependencias nuevas: `web-push` 4.0.0 y `@upstash/qstash` 2.13.0. |
+| `5b87df5` feat(client) | Sección "Notificaciones" en Perfil (aviso para iPhone sin instalar, permiso pedido en el toque, probar y desactivar) y handlers `push`/`notificationclick` en el service worker (`push-sw.js`). README, `CLAUDE.md` (regla del despertador) e `intent.md`.                                                                |
+| `0e6b4ae` fix(server)  | La review encontró que se podía guardar cualquier URL https como endpoint y el server le haría POST (SSRF a ciegas): ahora solo se aceptan los servicios de push de los navegadores.                                                                                                                                      |
+| `1894df4` fix(server)  | En producción ninguna notificación de prueba salía: `web-push` 4 es ESM sin `default`, así que cada envío tiraba un `TypeError` antes de llegar al servicio de push. Los tests usaban una librería falsa con esa misma forma equivocada; ahora hay un test con la librería real.                                          |
+
+| `cf4f616` docs | Documentación de la fase 2: spec (CU-17, tablas y endpoints de notificaciones), README (variables `VAPID_*` y `QSTASH_*`, pasos de QStash), `pendientes.md` y esta sesión. |
 
 ### Decisiones
 
@@ -28,13 +30,37 @@ Fase 2 de notificaciones: la infraestructura de Web Push y el "despertador" con 
 ### Publicación e infraestructura
 
 - Claves VAPID generadas y cargadas en Vercel por el asistente sin mostrarlas.
-- Migración 0008 con `pnpm db:migrate:prod`.
-- **Pendiente tuyo:** las dos signing keys de QStash en Vercel y el schedule cada 5 minutos en Upstash.
+- Migración 0008 con `pnpm db:migrate:prod`; respaldo automático en la rama de Neon `backup-pre-migrate-20261215-1120` (**todavía no se borró**: se borra cuando todo esté estable).
+- Publicados en `production` primero `cf4f616` y después `1894df4`.
+- **Hecho por vos:** cargaste `QSTASH_CURRENT_SIGNING_KEY` y `QSTASH_NEXT_SIGNING_KEY` en Vercel y creaste el schedule `*/5 * * * *` en Upstash. Los logs de producción muestran `notifications.tick` cada 5 minutos con `jobs 0` (la firma se verifica y el tick no tiene trabajo todavía).
+
+### Incidente: las pruebas no llegaban (`1894df4`)
+
+Tras publicar, "Probar notificación" no entregaba nada. Los logs mostraron que cada envío fallaba con un `TypeError` antes de llegar al servicio de push: `web-push` 4 es ESM y solo exporta con nombre (sin `default`), y el server lo importaba como `default`. Los tests no lo detectaron porque simulaban la librería con esa misma forma equivocada. Se arregló la importación y se agregó un test que envía a través de la librería real.
+
+**Lección:** un wrapper de una integración externa necesita al menos un test contra la librería real, no solo mocks (quedó como regla en `CLAUDE.md`, sección Tests). Además, en Vercel Hobby los logs de ejecución duran cerca de 1 hora: `vercel logs --deployment <url> -s 55m --json`.
+
+### Gate final
+
+`pnpm gate` en verde: shared 206, client 250, server 451, E2E 76. CI de GitHub Actions en verde.
+
+### Pendientes resueltos en esta sesión
+
+| Pendiente                                                                                                                            | Resolución                                                     |
+| :----------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------- |
+| Fase 2 de notificaciones (Web Push, tabla `push_subscriptions`, service worker, botón "Probar notificación", despertador con QStash) | 2026-12-15, commits `a4d91d8`, `5b87df5`, `0e6b4ae`, `1894df4` |
+| Cargar las signing keys de QStash y crear el schedule                                                                                | 2026-12-15, hecho por vos; ticks confirmados en los logs       |
+
+### Queda para la próxima
+
+- **Tuyo:** volver a probar "Probar notificación" después de `1894df4` en la web, en el iPhone (PWA instalada) y en la app de escritorio, y confirmar que llega y que tocarla abre la app.
+- Borrar la rama de Neon `backup-pre-migrate-20261215-1120` cuando todo esté estable.
+- Fase 3 (avisos de recordatorios y empujoncitos) y fase 4 (calendario): ver [`pendientes.md`](./pendientes.md).
 
 ### Review y verificación
 
 - `gentle-ai-verify`: S4–S10 cumplidos; probó el tick con el bundle real (sin firma, firma falsa, cuerpo alterado, otra URL o clave equivocada → 401; firma válida → 200).
-- Review nativa `review-e36bfb3f134802b8` (commit del server) aprobada; el hallazgo de SSRF se arregló antes de publicar; el otro (un job que falla frena el tick) queda para la fase 3.
+- Review nativa `review-e36bfb3f134802b8` (commit del server) aprobada; el hallazgo de SSRF se arregló antes de publicar; el otro (un job que falla frena el tick, y cada aviso tiene que ser idempotente) queda para la fase 3.
 
 ---
 

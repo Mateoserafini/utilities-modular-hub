@@ -8,20 +8,23 @@
 
 ## Cómo retomar la próxima sesión
 
-1. Leé `CLAUDE.md`, este archivo y la última sesión de [`decisiones.md`](./decisiones.md).
-2. `git pull` en `develop`.
-3. `pnpm install`, `pnpm db:up` y `pnpm --filter server db:migrate` (la base local `hub_dev` necesita las migraciones hasta la `0007`, la de recordatorios).
-4. Parar `pnpm dev` antes de correr `pnpm e2e`.
-5. Neon y Vercel: las CLIs por `npx` (`neonctl`, `vercel`) ya tienen la sesión iniciada en esta máquina.
-6. Para publicar, en este orden: (1) migraciones nuevas a Neon con `pnpm db:migrate:prod` (crea el respaldo y usa la URL **directa** sin mostrarla); (2) variables nuevas en Vercel; (3) `develop` → `production` por fast-forward y push; (4) igualar `main`.
-7. El CI de GitHub Actions corre `pnpm gate` en cada push a `develop`.
-8. Estado al cierre de la Sesión 7: `develop` con los Recordatorios (CU-16, migración `0007`) publicados en producción y la landing pública en `/`. Gate de la fase 1: shared 200, server 404, client 202, E2E 68 (la landing suma tests). Para sumar otro módulo, seguir el checklist "Agregar un módulo" de `CLAUDE.md`.
+1. `git checkout develop` y `git pull`.
+2. `pnpm install`.
+3. Abrir **Docker Desktop** y correr `pnpm db:up`.
+4. `pnpm --filter server db:migrate`: la base local `hub_dev` necesita las migraciones hasta la `0008` (`push_subscriptions`).
+5. Parar `pnpm dev` antes de correr `pnpm e2e` (Playwright reusa lo que escuche en `:3000`/`:5173`).
+6. Leer `CLAUDE.md`, la sesión de arriba de [`decisiones.md`](./decisiones.md) y este archivo. Para saber dónde está cada documento, ver ["Dónde está cada cosa"](./README.md#dónde-está-cada-cosa).
+7. Para publicar, en este orden: (1) migraciones nuevas a Neon con `pnpm db:migrate:prod` (crea el respaldo y usa la URL **directa** sin mostrarla); (2) variables nuevas en Vercel; (3) `develop` → `production` por fast-forward y push; (4) igualar `main`.
+8. Neon y Vercel: las CLIs por `npx` (`npx neonctl`, `npx vercel`) ya tienen la sesión iniciada en esta máquina. En Vercel Hobby los logs de ejecución duran cerca de 1 hora: `npx vercel logs --deployment <url> -s 55m --json`.
+9. El CI de GitHub Actions corre `pnpm gate` en cada push a `develop`.
+10. Estado al cierre de la Sesión 9: `develop` y `production` en `1894df4`, con Recordatorios (CU-16) y la infraestructura de notificaciones (CU-17, migración `0008`) publicados. Gate: shared 206, client 250, server 451, E2E 76. Para sumar otro módulo, seguir el checklist "Agregar un módulo" de `CLAUDE.md`.
 
 ## Próximos pasos recomendados
 
-1. **Vos:** cargar en Vercel `QSTASH_CURRENT_SIGNING_KEY` y `QSTASH_NEXT_SIGNING_KEY`, crear en Upstash el schedule `*/5 * * * *` (POST a `https://modular-hub.matuserafini.com/api/v1/internal/notifications/tick`) y probar "Probar notificación" en el celular (iPhone: con la app instalada).
-2. Fase 3 de notificaciones (avisos de recordatorios y empujoncitos). Cuidar que un job que falla no frene a los demás en el tick y que cada aviso sea idempotente (review `review-e36bfb3f134802b8`).
-3. Los hallazgos de Media que quedan (reviews de la sesión 5, verificación de email, auditoría de la sesión 2) y después Baja.
+1. **Vos:** probar "Probar notificación" (Perfil → Notificaciones) después de `1894df4` en los tres dispositivos: la web, el iPhone con la PWA instalada y la app de escritorio. Confirmar que llega y que tocarla abre la app.
+2. Borrar la rama de Neon `backup-pre-migrate-20261215-1120` cuando todo esté estable.
+3. Fase 3 de notificaciones (avisos de recordatorios y empujoncitos; ver abajo). Cuidar que un job que falla no frene a los demás en el tick y que cada aviso sea idempotente (review `review-e36bfb3f134802b8`).
+4. Los hallazgos de Media que quedan (reviews de la sesión 5, verificación de email, auditoría de la sesión 2) y después Baja.
 
 ## Recomendaciones
 
@@ -154,23 +157,18 @@ Cosas que se dejaron a propósito de una forma "suficiente por ahora". No son er
 
 ## Notificaciones y calendario (fases 2–4)
 
-Análisis de la Sesión 7. La fase 1 (Recordatorios, sin avisos) ya está publicada; el resto quedó definido así. Decisión tuya: el despertador es **Upstash QStash** (plan gratis).
+Análisis de la Sesión 7. Las fases 1 (Recordatorios) y 2 (infraestructura push) ya están publicadas; quedan la 3 y la 4. Decisión tuya: el despertador es **Upstash QStash** (plan gratis).
 
-### Fase 2 — Notificaciones push
+### Fase 2 — Notificaciones push (hecha)
 
-- **Web Push** con claves **VAPID** (variables nuevas en Vercel) y tabla `push_subscriptions` (una fila por dispositivo del usuario).
-- **Service worker** con el manejador del evento `push` y del toque en la notificación.
-- **Permiso:** pedirlo con un botón explícito, nunca al abrir la app; explicar qué pasa si se rechaza.
-- **iPhone:** solo anda con la app **instalada como PWA** (iOS 16.4 o más nuevo); en Safari común no hay push. La pantalla tiene que explicarlo.
-- **Botón "Probar notificación"** para comprobar que llega en cada dispositivo.
-- **Preferencias** por usuario, con **horario silencioso**.
-- **Despertador:** Upstash QStash llama cada pocos minutos a un endpoint protegido con un secreto (firma de QStash) e **idempotente** (repetir la llamada no duplica avisos). Esto **cambia la regla de `CLAUDE.md` "sin cron jobs"**: se actualiza cuando se implemente. El backend sigue stateless.
-- Queda pendiente que crees la cuenta en Upstash y avises (ver "Próximos pasos").
+Resuelta en la Sesión 9 (ver [`decisiones.md`](./decisiones.md)): Web Push con VAPID, `push_subscriptions`, service worker, botón "Probar notificación" y el tick de QStash cada 5 minutos (hoy sin trabajo). Falta solo tu prueba en los tres dispositivos (ver "Próximos pasos").
 
 ### Fase 3 — Avisos y empujoncitos
 
 - **Aviso de cada recordatorio** a su hora o con X de anticipación.
 - **Empujoncitos:** "¿gastaste algo hoy?" solo si no cargó nada hoy; "te faltan N hábitos" si quedan hábitos del día sin tildar. Todo según `users.timezone`.
+- **Preferencias** por usuario, con **horario silencioso**.
+- **En el tick:** que un job que falla no frene a los demás, y que cada aviso sea **idempotente** (repetir el tick no duplica avisos). Origen: review `review-e36bfb3f134802b8`.
 
 ### Fase 4 — Calendario
 
