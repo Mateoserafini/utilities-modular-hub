@@ -21,11 +21,19 @@
 
 ## Próximos pasos recomendados
 
-1. Publicar los arreglos de la Sesión 10 (segunda parte): migración `0010` (índice de `rate_limits`) a Neon con `pnpm db:migrate:prod` y después `develop` → `production`. No hay variables nuevas.
-2. **Vos:** probar en la web, el iPhone y el Android: crear un recordatorio con hora y "A su hora", y prender "¿Gastaste algo hoy?" a una hora cercana; confirmar que llegan en la web y en el iPhone.
-3. Borrar la rama de Neon `backup-pre-migrate-20261215-2334` cuando la fase 3 esté probada.
-4. Fase 4: la vista de calendario (ver abajo).
-5. Los hallazgos de Media que quedan (reviews de la sesión 5, verificación de email, auditoría de la sesión 2) y después Baja.
+1. **Vos: revisión en los tres dispositivos** (web en Desktop, iPhone con la PWA instalada y Android), con las notificaciones activadas en cada uno desde Perfil:
+   - [ ] "Probar notificación" llega y al tocarla abre la app.
+   - [ ] Un recordatorio con hora y "A su hora" avisa (hasta 5 minutos después); uno con "15 min antes" avisa antes; uno tachado no avisa.
+   - [ ] Dos recordatorios a la misma hora llegan agrupados en una sola notificación.
+   - [ ] "¿Gastaste algo hoy?" prendido a una hora cercana avisa si hoy no hay gastos, y no avisa si ya cargaste uno.
+   - [ ] "Hábitos pendientes" avisa "Te faltan N hábitos de hoy." con hábitos sin marcar.
+   - [ ] El horario silencioso frena los empujoncitos pero no los recordatorios; el interruptor general apaga todo.
+   - [ ] Tocar cada aviso abre su pantalla (Recordatorios, Gastos, Hábitos).
+   - [ ] Android: instalar la PWA y probar todo lo anterior (primera vez en Android).
+   - [ ] Recuperar contraseña: el mail dice "30 minutos" y el link funciona; reenviar la verificación de email funciona.
+2. Borrar la rama de Neon `backup-pre-migrate-20261215-2334` (y el respaldo que cree la próxima publicación) cuando la revisión esté bien.
+3. Fase 4: la vista de calendario (ver abajo).
+4. Los hallazgos de Media que quedan y después Baja.
 
 ## Recomendaciones
 
