@@ -21,10 +21,11 @@
 
 ## Próximos pasos recomendados
 
-1. **Vos:** probar "Probar notificación" (Perfil → Notificaciones) después de `1894df4` en los tres dispositivos: la web, el iPhone con la PWA instalada y la app de escritorio. Confirmar que llega y que tocarla abre la app.
-2. Borrar la rama de Neon `backup-pre-migrate-20261215-1120` cuando todo esté estable.
-3. Fase 3 de notificaciones (avisos de recordatorios y empujoncitos; ver abajo). Cuidar que un job que falla no frene a los demás en el tick y que cada aviso sea idempotente (review `review-e36bfb3f134802b8`).
-4. Los hallazgos de Media que quedan (reviews de la sesión 5, verificación de email, auditoría de la sesión 2) y después Baja.
+1. Publicar la fase 3: migración `0009` a Neon con `pnpm db:migrate:prod` y después `develop` → `production`. No hay variables nuevas.
+2. **Vos, después de publicar:** crear un recordatorio con hora y "A su hora", y prender "¿Gastaste algo hoy?" a una hora cercana; confirmar que llegan en la web y en el iPhone.
+3. Borrar la rama de Neon `backup-pre-migrate-20261215-1120` (la prueba de la fase 2 ya llegó en la computadora y el iPhone).
+4. Fase 4: la vista de calendario (ver abajo).
+5. Los hallazgos de Media que quedan (reviews de la sesión 5, verificación de email, auditoría de la sesión 2) y después Baja.
 
 ## Recomendaciones
 
@@ -157,18 +158,13 @@ Cosas que se dejaron a propósito de una forma "suficiente por ahora". No son er
 
 ## Notificaciones y calendario (fases 2–4)
 
-Análisis de la Sesión 7. Las fases 1 (Recordatorios) y 2 (infraestructura push) ya están publicadas; quedan la 3 y la 4. Decisión tuya: el despertador es **Upstash QStash** (plan gratis).
+Análisis de la Sesión 7. Las fases 1 (Recordatorios) y 2 (infraestructura push) están publicadas; la 3 (avisos) está hecha en la Sesión 10 y falta publicarla; queda la 4. Decisión tuya: el despertador es **Upstash QStash** (plan gratis).
 
-### Fase 2 — Notificaciones push (hecha)
+### Fase 3 — Detalles abiertos
 
-Resuelta en la Sesión 9 (ver [`decisiones.md`](./decisiones.md)): Web Push con VAPID, `push_subscriptions`, service worker, botón "Probar notificación" y el tick de QStash cada 5 minutos (hoy sin trabajo). Falta solo tu prueba en los tres dispositivos (ver "Próximos pasos").
-
-### Fase 3 — Avisos y empujoncitos
-
-- **Aviso de cada recordatorio** a su hora o con X de anticipación.
-- **Empujoncitos:** "¿gastaste algo hoy?" solo si no cargó nada hoy; "te faltan N hábitos" si quedan hábitos del día sin tildar. Todo según `users.timezone`.
-- **Preferencias** por usuario, con **horario silencioso**.
-- **En el tick:** que un job que falla no frene a los demás, y que cada aviso sea **idempotente** (repetir el tick no duplica avisos). Origen: review `review-e36bfb3f134802b8`.
+- Un empujoncito con hora cerca de la medianoche (ej. 23:55) tiene la ventana cortada a las 00:00: si el tick se demora más allá, ese día no llega. _Propuesta:_ aceptarlo o limitar la hora elegible a 23:45.
+- Si un usuario falla dentro de una tarea (por ejemplo, la base), los usuarios siguientes de esa tarea en ese tick no reciben el aviso; en el tick siguiente se recupera si sigue dentro de la ventana de 15 minutos.
+- Probar los avisos en Android.
 
 ### Fase 4 — Calendario
 
