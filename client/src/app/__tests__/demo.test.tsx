@@ -1,0 +1,153 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { todayInTimeZone } from '@hub/shared';
+import { setAccessToken } from '../../core/api/http';
+import { emptyReport, meOk, mockApi, unauthorized, user } from '../../test/api-mock';
+import { App } from '../App';
+
+function renderAt(path: string) {
+  window.history.pushState({}, '', path);
+  return render(<App />);
+}
+
+const month = todayInTimeZone('America/Argentina/Buenos_Aires').slice(0, 7);
+const hubData = {
+  '/expenses/reports/monthly': () => [200, emptyReport(month)] as [number, unknown],
+  '/expenses/categories': () => [200, { data: [] }] as [number, unknown],
+  '/expenses/transactions': () => [200, { data: [], meta: { month } }] as [number, unknown],
+  '/habits': () => [200, { data: [], meta: { date: `${month}-01` } }] as [number, unknown],
+  '/reminders': () => [200, { data: [], meta: { today: `${month}-01` } }] as [number, unknown],
+};
+
+const inHours = (h: number) => new Date(Date.now() + h * 3_600_000 - 60_000).toISOString();
+const demoUser = (hours = 24) => ({
+  ...user,
+  name: 'Cuenta demo',
+  demoExpiresAt: inHours(hours),
+});
+const rateLimited = {
+  error: {
+    code: 'RATE_LIMITED',
+    message: 'Ya creaste varias cuentas demo. Probá de nuevo en un rato.',
+    details: [],
+  },
+};
+
+beforeEach(() => setAccessToken(null));
+
+describe('botón "Probar sin registrarte"', () => {
+  for (const path of ['/', '/login']) {
+    it(`en ${path} crea la cuenta demo con la zona horaria del navegador y abre el Hub`, async () => {
+      const api = mockApi({
+        '/auth/refresh': () => [401, unauthorized()],
+        '/auth/demo': () => [201, { data: { user: demoUser(), accessToken: 'demo-token' } }],
+        '/users/me': () => [200, meOk({ user: demoUser() })],
+        ...hubData,
+      });
+      renderAt(path);
+      const u = userEvent.setup();
+      await u.click(await screen.findByRole('button', { name: 'Probar sin registrarte' }));
+      expect(await screen.findByRole('heading', { name: 'Resumen' })).toBeInTheDocument();
+      expect(window.location.pathname).toBe('/');
+      const call = api.mock.calls.find(([url]) => String(url).endsWith('/auth/demo'))!;
+      expect((call[1] as RequestInit).method).toBe('POST');
+      expect(JSON.parse(String((call[1] as RequestInit).body))).toEqual({
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      });
+    });
+  }
+
+  it('muestra el mensaje del servidor si falla (429) y no entra', async () => {
+    mockApi({
+      '/auth/refresh': () => [401, unauthorized()],
+      '/auth/demo': () => [429, rateLimited],
+    });
+    renderAt('/login');
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole('button', { name: 'Probar sin registrarte' }));
+    expect(
+      await screen.findByText('Ya creaste varias cuentas demo. Probá de nuevo en un rato.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Probar sin registrarte' })).toBeEnabled();
+    expect(window.location.pathname).toBe('/login');
+  });
+
+  it('queda deshabilitado mientras el pedido está en curso', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    mockApi({
+      '/auth/refresh': () => [401, unauthorized()],
+      '/auth/demo': () => [429, rateLimited],
+    });
+    const original = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith('/auth/demo')) await gate;
+      return original(input, init);
+    }) as typeof fetch;
+    renderAt('/');
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole('button', { name: 'Probar sin registrarte' }));
+    expect(screen.getByRole('button', { name: 'Probar sin registrarte' })).toBeDisabled();
+    release();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Probar sin registrarte' })).toBeEnabled(),
+    );
+  });
+});
+
+describe('banner de cuenta demo', () => {
+  it('muestra las horas que faltan y "Crear cuenta" cierra la sesión y lleva a /register', async () => {
+    mockApi({
+      '/auth/refresh': () => [200, { data: { user: demoUser(5), accessToken: 't' } }],
+      '/users/me': () => [200, meOk({ user: demoUser(5) })],
+      '/auth/logout': () => [204],
+      ...hubData,
+    });
+    renderAt('/');
+    const banner = await screen.findByRole('region', { name: 'Cuenta demo' });
+    expect(banner).toHaveTextContent('Cuenta demo: se borra en 5 horas.');
+    const u = userEvent.setup();
+    await u.click(within(banner).getByRole('button', { name: 'Crear cuenta' }));
+    expect(await screen.findByRole('heading', { name: 'Crear cuenta' })).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/register');
+    expect(screen.getByLabelText('Nombre')).toHaveValue('');
+  });
+
+  it('una cuenta real no muestra banner', async () => {
+    mockApi({
+      '/auth/refresh': () => [200, { data: { user, accessToken: 't' } }],
+      '/users/me': () => [200, meOk()],
+      ...hubData,
+    });
+    renderAt('/');
+    await screen.findByRole('heading', { name: 'Resumen' });
+    expect(screen.queryByRole('region', { name: 'Cuenta demo' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Perfil de cuenta demo', () => {
+  it('no deja subir foto ni muestra el email, y explica por qué', async () => {
+    mockApi({
+      '/auth/refresh': () => [200, { data: { user: demoUser(), accessToken: 't' } }],
+      '/users/me': () => [200, meOk({ user: demoUser() })],
+    });
+    renderAt('/profile');
+    expect(
+      await screen.findByText('No disponible en la cuenta demo. Creá una cuenta para usarla.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText('Cambiar foto')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Email:/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Nombre')).toBeEnabled();
+  });
+
+  it('una cuenta real conserva la subida de foto y el email', async () => {
+    mockApi({
+      '/auth/refresh': () => [200, { data: { user, accessToken: 't' } }],
+      '/users/me': () => [200, meOk()],
+    });
+    renderAt('/profile');
+    expect(await screen.findByLabelText('Cambiar foto')).toBeInTheDocument();
+    expect(screen.getByText('Email: ana@example.com')).toBeInTheDocument();
+  });
+});

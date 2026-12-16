@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
+import { flushSync } from 'react-dom';
 import { createContext, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { LoginInput, PublicUser, RegisterInput } from '@hub/shared';
 import * as authApi from '../../features/auth/api';
@@ -19,6 +20,7 @@ export interface AuthContextValue {
   login: (input: LoginInput) => Promise<void>;
   register: (input: Omit<RegisterInput, 'timezone'>) => Promise<void>;
   loginWithGoogle: (idToken: string) => Promise<void>;
+  startDemo: () => Promise<void>;
   logout: () => Promise<void>;
   updateUser: (user: PublicUser) => void;
 }
@@ -80,6 +82,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const timezone = browserTimeZone();
         start(await authApi.loginWithGoogle({ idToken, ...(timezone ? { timezone } : {}) }));
       },
+      startDemo: async () => {
+        const timezone = browserTimeZone();
+        start(await authApi.startDemo(timezone ? { timezone } : {}));
+      },
       logout: async () => {
         try {
           await authApi.logout();
@@ -88,7 +94,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } finally {
           setAccessToken(null);
           queryClient.clear();
-          setState({ status: 'anonymous', user: null });
+          // Síncrono: quien llama puede navegar justo después sin que la redirección al login lo pise.
+          flushSync(() => setState({ status: 'anonymous', user: null }));
         }
       },
       updateUser: (user) => setState({ status: 'authenticated', user }),

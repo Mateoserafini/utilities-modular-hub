@@ -4,6 +4,7 @@ import { Button } from '../../core/components/Button';
 import { TextField } from '../../core/components/TextField';
 import { AuthLayout } from './AuthLayout';
 import { FormError } from './FormError';
+import { DemoButton } from './DemoButton';
 import { GoogleButton } from './GoogleButton';
 import { useSubmit } from './useSubmit';
 
@@ -44,6 +45,7 @@ export function LoginPage() {
         }}
       />
       <FormError message={google.error} />
+      <DemoButton />
       <p className="text-sm text-ink-muted">
         ¿No tenés cuenta?{' '}
         <Link

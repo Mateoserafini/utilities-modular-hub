@@ -35,17 +35,23 @@ export function AvatarField({ user }: { user: PublicUser }) {
     <div className="mb-8 flex max-w-xl flex-col gap-3">
       <div className="flex items-center gap-4">
         <Avatar name={user.name} url={user.avatarUrl} size="lg" />
-        <label className="inline-flex h-11 cursor-pointer items-center stock px-4 text-sm font-medium hover:bg-sunken has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent">
-          {upload.isPending ? 'Subiendo…' : 'Cambiar foto'}
-          <input
-            type="file"
-            accept={ACCEPTED.join(',')}
-            className="sr-only"
-            onChange={onChange}
-            disabled={upload.isPending}
-            aria-label="Cambiar foto"
-          />
-        </label>
+        {user.demoExpiresAt ? (
+          <p className="text-sm text-ink-muted">
+            No disponible en la cuenta demo. Creá una cuenta para usarla.
+          </p>
+        ) : (
+          <label className="inline-flex h-11 cursor-pointer items-center stock px-4 text-sm font-medium hover:bg-sunken has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent">
+            {upload.isPending ? 'Subiendo…' : 'Cambiar foto'}
+            <input
+              type="file"
+              accept={ACCEPTED.join(',')}
+              className="sr-only"
+              onChange={onChange}
+              disabled={upload.isPending}
+              aria-label="Cambiar foto"
+            />
+          </label>
+        )}
       </div>
       <FormError message={error} />
     </div>

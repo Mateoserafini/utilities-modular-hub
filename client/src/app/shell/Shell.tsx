@@ -1,6 +1,7 @@
 import { Menu, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Outlet } from 'react-router';
+import { DemoBanner } from './DemoBanner';
 import { SidebarContent } from './SidebarContent';
 import { QuickActions } from './QuickActions';
 import { ThemeSync } from './ThemeSync';
@@ -52,6 +53,7 @@ export function Shell() {
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
       <ThemeSync />
+      <DemoBanner />
       <aside className="sticky top-0 hidden h-dvh border-r border-dashed border-edge bg-sunken/70 lg:block">
         <SidebarContent />
       </aside>

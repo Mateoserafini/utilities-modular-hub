@@ -1,4 +1,5 @@
 import { Link } from 'react-router';
+import { DemoButton } from '../auth/DemoButton';
 
 const ctaPrimary =
   'stock-primary inline-flex min-h-12 items-center justify-center px-6 text-sm font-semibold';
@@ -65,6 +66,7 @@ export function LandingPage() {
             <Link to="/login" className={ctaSecondary}>
               Iniciar sesión
             </Link>
+            <DemoButton />
           </div>
         </section>
 

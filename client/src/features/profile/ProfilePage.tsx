@@ -77,7 +77,7 @@ function ProfileForm({ me }: { me: Me }) {
   return (
     <form onSubmit={onSubmit} noValidate className="flex max-w-xl flex-col gap-5">
       <TextField label="Nombre" value={form.name} onChange={(e) => set('name', e.target.value)} />
-      <p className="text-sm text-ink-muted">Email: {me.user.email}</p>
+      {!me.user.demoExpiresAt && <p className="text-sm text-ink-muted">Email: {me.user.email}</p>}
       <Select
         label="Moneda base"
         value={form.baseCurrency}

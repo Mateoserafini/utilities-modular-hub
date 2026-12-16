@@ -82,7 +82,7 @@ export const meOk = (
     splits?: boolean;
     payments?: boolean;
     reminders?: boolean;
-    user?: Partial<typeof user>;
+    user?: Partial<typeof user> & { demoExpiresAt?: string };
   } = {},
 ) => ({
   data: {

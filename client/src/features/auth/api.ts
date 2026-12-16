@@ -31,6 +31,15 @@ export async function register(input: RegisterInput): Promise<SessionData> {
   return res.data;
 }
 
+export async function startDemo(input: { timezone?: string }): Promise<SessionData> {
+  const res = await apiRequest('/api/v1/auth/demo', {
+    method: 'POST',
+    body: input,
+    schema: authResponseSchema,
+  });
+  return res.data;
+}
+
 export async function logout(): Promise<void> {
   await apiRequest('/api/v1/auth/logout', { method: 'POST' });
 }

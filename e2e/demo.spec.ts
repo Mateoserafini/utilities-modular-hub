@@ -1,0 +1,46 @@
+import { expect, test } from '@playwright/test';
+
+// El servidor limita a 5 cuentas demo por hora e IP (CU-19): un solo flujo por proyecto (Desktop y Mobile).
+test('cuenta demo: entra con un toque, ve datos de muestra y "Crear cuenta" empieza de cero', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Probar sin registrarte', exact: true }).click();
+
+  await expect(page.getByRole('heading', { name: 'Resumen', exact: true })).toBeVisible();
+  const banner = page.getByRole('region', { name: 'Cuenta demo', exact: true });
+  await expect(banner).toContainText('Cuenta demo: se borra en 24 horas.');
+
+  // Datos de muestra: hábitos, recordatorios y gastos.
+  await expect(
+    page
+      .getByRole('region', { name: 'Hábitos de hoy', exact: true })
+      .getByText('Tomar agua', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole('region', { name: 'Recordatorios de hoy', exact: true })
+      .getByText('Llamar al médico', { exact: true }),
+  ).toBeVisible();
+  await page.goto('/expenses');
+  await expect(page.getByText('Comida', { exact: true }).first()).toBeVisible();
+
+  // Perfil: no se puede subir foto ni se muestra el email.
+  await page.goto('/profile');
+  await expect(
+    page.getByText('No disponible en la cuenta demo. Creá una cuenta para usarla.', {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(page.getByLabel('Cambiar foto', { exact: true })).toHaveCount(0);
+  await expect(page.getByText(/^Email:/)).toHaveCount(0);
+
+  // La sesión demo sobrevive a recargar y el banner sigue.
+  await page.reload();
+  await expect(banner).toBeVisible();
+
+  await banner.getByRole('button', { name: 'Crear cuenta', exact: true }).click();
+  await expect(page).toHaveURL(/\/register$/);
+  await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue('');
+  await expect(page.getByLabel('Email', { exact: true })).toHaveValue('');
+});
