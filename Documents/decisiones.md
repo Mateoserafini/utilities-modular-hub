@@ -4,6 +4,21 @@
 
 ---
 
+## Sesión 11 — cuenta demo
+
+### Resumen
+
+Nueva función: "Probar sin registrarte", una cuenta demo por visitante con datos de muestra que se borra por completo a las 24 h (CU-19). Se especificó primero (`spec.md`: CU-19, columna `users.demo_expires_at`, `POST /auth/demo`, código `DEMO_ACCOUNT`, tests y un flujo E2E) y después se implementa el server; el client va aparte. Migración `0011` (sin publicar).
+
+### Decisiones
+
+- **Tuyas:** una cuenta nueva por visitante que se borra a las 24 h (no una sola cuenta compartida que se resetea); datos de muestra de gastos, hábitos y recordatorios; sin conversión demo → cuenta real ("Crear cuenta" empieza de cero); las notificaciones push están permitidas (las suscripciones se borran con la cuenta).
+- **Propuestas aceptadas:** botón "Probar sin registrarte" en la landing y el login; email sintético `demo-<id>@demo.invalid` sin contraseña y verificado; sesión acotada al vencimiento; banner en la app; límite por IP y tope global de cuentas demo.
+- **Del asistente:** `POST /api/v1/auth/demo` público; una sola columna `demo_expires_at TIMESTAMPTZ NULL` (nulo = cuenta real); límite de 5 por hora por IP y tope de 200 cuentas demo vigentes (`503` con mensaje en castellano, conteo y alta bajo `pg_advisory_xact_lock`); una cuenta demo nunca sobrepasa su vencimiento (access y refresh con `exp` acotado, refresh vencido → `401`); `403 DEMO_ACCOUNT` para avatar, reenvío de verificación y recuperación de contraseña (cambio de email/contraseña y vínculo con Google no existen como endpoints autenticados: solo se ocultan en el client); `demoExpiresAt` se serializa solo cuando no es nulo, para no cambiar la forma de `user` en los tests existentes; el dólar de muestra usa una tasa fija guardada (nunca DolarApi); la purga es una tarea más del tick de QStash (`purgeDemoAccountsJob`), sin cron propio.
+- **Borrado sin rastro:** las 12 tablas con FK a `users` tienen `ON DELETE CASCADE` (más `reminder_completions` por su recordatorio); no hay que cambiar el esquema. Los contadores de `rate_limits` por IP no son datos del usuario y vencen solos.
+
+---
+
 ## Sesión 10 (segunda parte) — publicación de la fase 3 y hallazgos de prioridad media
 
 ### Resumen
