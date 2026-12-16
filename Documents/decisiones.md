@@ -4,6 +4,35 @@
 
 ---
 
+## Sesión 10 (segunda parte) — publicación de la fase 3 y hallazgos de prioridad media
+
+### Resumen
+
+Fase 3 publicada (Neon `0009` con respaldo `backup-pre-migrate-20261215-2334`; `develop`, `production` y `main` en `247cc7a`) y se borró el respaldo viejo `backup-pre-migrate-20261215-1120`. Después se cerraron todos los hallazgos de prioridad media de las reviews de las sesiones 2, 4, 5 y 8. Sin publicar todavía (migración `0010`).
+
+### Qué se hizo
+
+| Commit | Qué cambió |
+| :--- | :--- |
+| `e6f9553` docs | Spec: orden del token de reseteo, candado de los reenvíos y nota de la vinculación con Google (auditoría de la sesión 2). |
+| `acb5773` test(expenses) | Tests del modo de pago guardado al editar un USD y de la etiqueta "desactualizada" (review sesión 8, ítems 1 y 2: ya funcionaban, quedan fijados). |
+| `8f2bc0c` refactor(client) | `ValidationRegion` compartido por Dividir gastos y Cómo pagar, nombres `paymentModeEdited`/`currencyEdited`, claves de calculadoras tipadas (ítem 3). |
+| `2d1b4b3` fix(auth) | "30 minutos" sale de `RESET_TOKEN_TTL_MINUTES` en `shared`; la pantalla de reseteo decide por el código `INVALID_TOKEN`; comentario en `ForgotPasswordPage`; test de la falla de la espera; export con nombre `rateLimit` (sesión 5, ítems 2, 3, 4, 5 y 9). |
+| `e540c17` fix(auth) | El token de reseteo se guarda antes de enviar y se borra si el envío falla: un mail enviado nunca lleva un link muerto (ítem 6). |
+| `eacca23` perf(db) | Migración `0010`: índice en `rate_limits.reset_at` (ítem 7). |
+| `006d4aa` fix(auth) | Reenvío de verificación bajo `pg_try_advisory_xact_lock` por usuario: dos reenvíos a la vez mandan un solo mail y dejan un solo token (verificación de email). |
+| `ce58c3b` fix(auth) | El mismo candado en "olvidé mi contraseña": la review encontró que dos pedidos a la vez podían borrarse los tokens entre sí. |
+
+Review nativa `review-14a9a0a44c23cafd` (riesgo, resiliencia, confiabilidad sobre los arreglos de auth): aprobada con 4 hallazgos que no bloquean; dos eran la carrera de "olvidé mi contraseña" (arreglada en `ce58c3b`) y los otros dos, la conexión sostenida durante el envío, quedan en `pendientes.md`. Gate: shared 218, client 267, server 518, E2E 78 (antes de `ce58c3b`; después, auth 155 en verde).
+
+### Decisiones
+
+- **Tuyas:** guardar el token antes y borrarlo si falla el envío; candado por usuario para los reenvíos; aceptar el `decrement` fallido (pasa a la deuda técnica); borrar el respaldo viejo de Neon.
+- **Del asistente:** `pg_try_advisory_xact_lock` en vez de esperar el candado: el segundo pedido no ocupa una conexión esperando (el `statement_timeout` de 5 s lo cortaría con un 500) y responde al instante (`429` en el reenvío, el mismo `202` en el reseteo).
+- Sin RED observable: la carrera de "olvidé mi contraseña" no se puede reproducir por HTTP (con el orden nuevo el segundo pedido ya ve la espera); el test de dos pedidos simultáneos queda como protección.
+
+---
+
 ## Sesión 10 — fase 3 de notificaciones
 
 ### Resumen

@@ -21,9 +21,9 @@
 
 ## Próximos pasos recomendados
 
-1. Publicar la fase 3: migración `0009` a Neon con `pnpm db:migrate:prod` y después `develop` → `production`. No hay variables nuevas.
-2. **Vos, después de publicar:** crear un recordatorio con hora y "A su hora", y prender "¿Gastaste algo hoy?" a una hora cercana; confirmar que llegan en la web y en el iPhone.
-3. Borrar la rama de Neon `backup-pre-migrate-20261215-1120` (la prueba de la fase 2 ya llegó en la computadora y el iPhone).
+1. Publicar los arreglos de la Sesión 10 (segunda parte): migración `0010` (índice de `rate_limits`) a Neon con `pnpm db:migrate:prod` y después `develop` → `production`. No hay variables nuevas.
+2. **Vos:** probar en la web, el iPhone y el Android: crear un recordatorio con hora y "A su hora", y prender "¿Gastaste algo hoy?" a una hora cercana; confirmar que llegan en la web y en el iPhone.
+3. Borrar la rama de Neon `backup-pre-migrate-20261215-2334` cuando la fase 3 esté probada.
 4. Fase 4: la vista de calendario (ver abajo).
 5. Los hallazgos de Media que quedan (reviews de la sesión 5, verificación de email, auditoría de la sesión 2) y después Baja.
 
@@ -41,57 +41,9 @@ Nada abierto con prioridad alta.
 
 ## Media
 
-### Review de los arreglos de la sesión 8 (`review-215931281a7534bb`, no bloquean)
+### Review de los arreglos de auth de la sesión 10 (`review-14a9a0a44c23cafd`, no bloquean)
 
-1. **Editar un USD cuyo modo de pago guardado difiere del de tu perfil podría mandar `paymentMode` sin que lo toques** (y re-tomar la tasa). Sin test para ese caso.
-   - Dónde: `client/src/features/expenses/transactions/TransactionForm.tsx:155-157` (`initialMode`, `modeChanged`, `showStored`).
-   - Propuesta: test con `exchangeRateDetails.paymentMode` distinto del perfil; si falla, tomar `initialMode` siempre del snapshot.
-2. **Sin test de la fuente "desactualizada"** (`dolarapi:oficial:stale`) en la etiqueta de tasa guardada. Dónde: `multicurrency.test.tsx:268-282`.
-3. **Legibilidad:** la región de validación está duplicada entre `SplitsPage` y `PaymentsPage` (extraer un componente); nombres `modeChanged`/`currencyChanged` ambiguos en el alta; la lista de calculadoras del Resumen usa claves `string` sin tipar.
-
-### Hallazgos de las reviews de la sesión 5
-
-Reviews `review-4660c75e1432ea54` (bloques A + C + D) y `review-8cc96d5e393fc5dc` (bloque B). Ninguno bloquea.
-
-1. **Diferencia de tiempo en `forgot-password` entre cuenta existente e inexistente.** Aceptada; ya está en "Deuda técnica asumida".
-2. **"30 minutos" escrito a mano.**
-   - Qué pasa: el mail de reseteo y la pantalla dicen "30 minutos" fijo en vez de derivarlo de `RESET_TOKEN_TTL_MS`.
-   - Dónde: servicio y mail de reseteo en `server/src/modules/auth/`; pantallas de recuperación en `client/`.
-   - Propuesta: derivar el texto de la constante (en `shared` si lo usan los dos lados).
-3. **`ResetPasswordPage` decide "link rechazado" comparando el texto del error.**
-   - Dónde: `client/` (`ResetPasswordPage`).
-   - Propuesta: comparar con el código `INVALID_TOKEN`.
-4. **`ForgotPasswordPage` hace `setMessage(null)` sin comentario.**
-   - Dónde: `client/` (`ForgotPasswordPage`).
-   - Propuesta: agregar un comentario que explique por qué se limpia el mensaje.
-5. **Sin test de la falla de la consulta de espera (`isInResetCooldown`)** en `forgot-password`.
-   - Dónde: `server/src/modules/auth/__tests__/`.
-   - Propuesta: agregar el test (debe responder el mismo 202).
-6. **Mail enviado y después falla la escritura del token → link muerto.**
-   - Qué pasa: se loguea como `send_failed`, el mismo patrón que el reenvío de verificación.
-   - Dónde: servicio de reseteo en `server/src/modules/auth/`.
-   - Propuesta: distinguir el evento del log, o guardar el token antes de enviar y borrarlo si el envío falla.
-7. **El purge de `rate_limits` corre dentro de la request cada 50 incrementos y `reset_at` no tiene índice.**
-   - Qué pasa: picos de latencia ocasionales.
-   - Dónde: `server/src/core/middleware/rate-limit.ts` (store) y `server/src/db/schema`.
-   - Propuesta: índice en `reset_at` (migración) o mover el purge fuera del camino caliente.
-8. **Un `decrement` fallido durante una caída combinada de Resend y la base gasta cupo** (review del bloque A).
-   - Dónde: store del rate limit.
-   - Propuesta: aceptarlo o reintentar el decrement.
-9. **`express-rate-limit` avisa en los logs de Vercel que su export por defecto está deprecado** (`WRN_ERL_DEPRECATED_DEFAULT_EXPORT`).
-   - Dónde: `server/src/core/middleware/rate-limit.ts` y donde se importe.
-   - Propuesta: usar el export con nombre `rateLimit`.
-
-### Hallazgos que siguen abiertos de la verificación de email
-
-Review `review-1b3c0e70cf985771` y avisos del verificador (sesión 4). Quedan como tapón (ver "Deuda técnica asumida"):
-
-- **Dos reenvíos simultáneos pueden saltear la espera de 60 s.** La espera se chequea leyendo la fecha del último token y después emitiendo uno nuevo, sin candado; el tope de 5 por hora lo acota y el botón se deshabilita al tocarlo, así que solo lo logra un script. Dónde: `server/src/modules/auth/email-verification.service.ts` (`resendCooldownSeconds` + `issueAndSend`). _Propuesta:_ si aparece en los logs, chequear la espera dentro de una transacción con `pg_advisory_xact_lock` por usuario.
-- **Dos reenvíos en paralelo pueden dejar dos tokens válidos** (mismo usuario, acotado por rate limit). _Propuesta:_ aceptarlo o hacer el reemplazo atómico.
-
-### Auditoría de la sesión 2 (severidad baja, sin tocar)
-
-- **Login con Google vincula cuentas con contraseña** del mismo email. El spec lo permite y exige `email_verified`; con la verificación de email y el borrado de contraseña ajena (Sesión 4) el riesgo de _pre-hijacking_ quedó cubierto. _Propuesta:_ solo revisar si hay algo más para documentar en el spec (queda como tapón; ver "Deuda técnica asumida").
+- **El reenvío de verificación y el reseteo sostienen una conexión de la base mientras sale el mail.** El candado por usuario vive lo que la transacción, y la transacción espera a Resend (hasta 5 s). Está acotado a una conexión por usuario y a los límites por hora, pero muchos usuarios distintos a la vez con Resend lento podrían agotar el pool. Dónde: `email-verification.service.ts` (`resendVerification`) y `password-reset.service.ts` (`sendAndIssue`). _Propuesta:_ si aparece en los logs, sacar el envío de la transacción con un registro de "envío en curso".
 
 ## Deuda técnica asumida (tapones a revisar)
 
@@ -102,8 +54,8 @@ Cosas que se dejaron a propósito de una forma "suficiente por ahora". No son er
 | Rate limit en la misma base que la app y con falla mixta (D7)                                | Sin dependencias nuevas; con la base caída el login falla igual      | Logs `auth.rate_limit.store_error` frecuentes o tráfico alto  | Store dedicado (Redis/Upstash) o rate limit en el edge de Vercel |
 | Envío de mails dentro de la request, sin cola ni reintentos                                  | Backend stateless sin cron                                           | Resend lento o caído, quejas de mails que no llegan           | Cola/worker (Vercel Queues, QStash) o reintentos con backoff     |
 | Diferencia de tiempo en `forgot-password` entre cuenta existente e inexistente               | Solo la existente manda un mail; igualarlo exigiría una cola         | Indicios de enumeración de cuentas                            | Mail fuera de la request (cola) o igualar el tiempo              |
-| Purge de `rate_limits` dentro de la request (cada 50 incrementos, sin índice en `reset_at`)  | Sin cron en Vercel; el volumen es chico                              | Picos de latencia en el auth                                  | Índice en `reset_at` o limpieza fuera del camino caliente        |
-| Reenvíos simultáneos sin candado (ventana de 60 s no atómica)                                | No se reprodujo; acotado por 5/hora y botón deshabilitado            | Dos mails seguidos en los logs del mismo usuario              | `pg_advisory_xact_lock` por usuario                              |
+| Purge de `rate_limits` dentro de la request (cada 50 incrementos; con índice en `reset_at` desde la `0010`)  | Sin cron en Vercel; el volumen es chico                              | Picos de latencia en el auth                                  | Índice en `reset_at` o limpieza fuera del camino caliente        |
+| Un `decrement` fallido del rate limit durante una caída de Resend y de la base gasta un intento | Decisión tuya (Sesión 10): doble caída, cuesta un intento | Quejas de límite alcanzado sin haber recibido mails | Reintentar el decrement una vez |
 | `requireVerified` consulta la base en cada pedido privado                                    | El estado nunca queda desactualizado                                 | Latencia o costo de Neon en aumento                           | Claim en el JWT con refresh al verificar, o caché corta          |
 | Cuenta regresiva de 60 s que reinicia en cada carga                                          | El server es la autoridad                                            | Quejas de espera innecesaria                                  | Que el server informe los segundos restantes                     |
 | Ventana de gracia de 30 s para refresh tokens rotados (R1-001 aceptado) y sin tope de reusos | Evita deslogueos por pestañas o navegación                           | Logs `auth.refresh.grace_reuse` o `reuse_detected` frecuentes | Ajustar la ventana con datos reales o tope por token (migración) |
