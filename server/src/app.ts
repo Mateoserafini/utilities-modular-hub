@@ -40,7 +40,7 @@ export interface AppDeps {
   pushSender?: PushSender;
   /** Verifica la firma de QStash en el tick; sin él (y sin claves) el tick responde 503. */
   qstashVerifier?: QstashVerifier;
-  /** Tareas que corre cada tick; por defecto la lista del módulo (vacía en la fase 2). */
+  /** Tareas que corre cada tick; por defecto los avisos de CU-18. */
   tickJobs?: TickJob[];
 }
 
@@ -54,6 +54,16 @@ export function createApp(deps: AppDeps = {}): Express {
   app.use(helmet());
   app.use(rejectForeignOrigins(env.CORS_ALLOWED_ORIGINS));
   app.use(cors({ origin: env.CORS_ALLOWED_ORIGINS, credentials: true }));
+  const now = deps.now ?? (() => new Date());
+  const pushSender =
+    deps.pushSender ??
+    (env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY
+      ? createWebPushSender({
+          publicKey: env.VAPID_PUBLIC_KEY,
+          privateKey: env.VAPID_PRIVATE_KEY,
+          subject: env.VAPID_SUBJECT,
+        })
+      : undefined);
   // El tick de QStash firma el cuerpo crudo: su router lo lee con express.raw, así que va antes de express.json.
   app.use(
     '/api/v1/internal/notifications',
@@ -68,6 +78,8 @@ export function createApp(deps: AppDeps = {}): Express {
             })
           : undefined),
       jobs: deps.tickJobs ?? tickJobs,
+      pushSender,
+      now,
     }),
   );
   app.use(express.json({ limit: '100kb' }));
@@ -108,7 +120,6 @@ export function createApp(deps: AppDeps = {}): Express {
         (env.CLOUDINARY_URL ? createCloudinaryUploader(env.CLOUDINARY_URL) : undefined),
     }),
   );
-  const now = deps.now ?? (() => new Date());
   const rateFetcher = deps.rateFetcher ?? createDolarApiFetcher();
   api.use('/expenses', createExpensesRouter({ now, rateFetcher }));
   api.use('/exchange-rates', createExchangeRatesRouter({ now, fetcher: rateFetcher }));
@@ -117,15 +128,7 @@ export function createApp(deps: AppDeps = {}): Express {
   api.use(
     '/notifications',
     createNotificationsRouter({
-      pushSender:
-        deps.pushSender ??
-        (env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY
-          ? createWebPushSender({
-              publicKey: env.VAPID_PUBLIC_KEY,
-              privateKey: env.VAPID_PRIVATE_KEY,
-              subject: env.VAPID_SUBJECT,
-            })
-          : undefined),
+      pushSender,
     }),
   );
   if (env.E2E_HOOKS === '1' && env.NODE_ENV !== 'production') {

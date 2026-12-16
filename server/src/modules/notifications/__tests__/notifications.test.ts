@@ -9,6 +9,7 @@ import { register } from '../../../test/auth-helpers';
 import { resetDb } from '../../../test/db';
 import type { PushSender } from '../push-sender';
 import type { QstashVerifier } from '../qstash-verifier';
+import { tickJobs } from '../notifications.service';
 
 const PUBLIC_KEY = 'BPublicKeyForTests';
 const send = vi.fn<PushSender['send']>(async () => {});
@@ -402,7 +403,7 @@ describe('POST /api/v1/internal/notifications/tick', () => {
     expect(log).toHaveBeenCalledWith(JSON.stringify({ event: 'notifications.tick', jobs: 1 }));
   });
 
-  it('sin tareas registradas (fase 2) loguea jobs: 0 y responde 200', async () => {
+  it('con las tareas por defecto (fase 3) loguea cuántas corrió y responde 200', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     const plain = createApp({ qstashVerifier: verify });
     const res = await request(plain)
@@ -411,7 +412,44 @@ describe('POST /api/v1/internal/notifications/tick', () => {
       .send('');
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ data: { ok: true } });
-    expect(log).toHaveBeenCalledWith(JSON.stringify({ event: 'notifications.tick', jobs: 0 }));
+    expect(log).toHaveBeenCalledWith(
+      JSON.stringify({ event: 'notifications.tick', jobs: tickJobs.length }),
+    );
+  });
+
+  it('una tarea que falla no frena a las demás: se loguea y el tick responde 200', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const order: string[] = [];
+    const broken = async function brokenJob() {
+      order.push('broken');
+      throw new Error('db down');
+    };
+    const healthy = vi.fn(async () => {
+      order.push('healthy');
+    });
+    const target = createApp({ qstashVerifier: verify, tickJobs: [broken, healthy] });
+    const res = await request(target)
+      .post(TICK)
+      .set('Upstash-Signature', 'valid-signature')
+      .send('');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ data: { ok: true } });
+    expect(order).toEqual(['broken', 'healthy']);
+    expect(warn).toHaveBeenCalledWith(
+      JSON.stringify({ event: 'notifications.job_failed', job: 'brokenJob' }),
+    );
+  });
+
+  it('las tareas reciben la hora del reloj y el envío push', async () => {
+    const at = new Date('2026-03-10T12:00:00Z');
+    const target = createApp({
+      qstashVerifier: verify,
+      pushSender: sender,
+      tickJobs: [job],
+      now: () => at,
+    });
+    await request(target).post(TICK).set('Upstash-Signature', 'valid-signature').send('');
+    expect(job).toHaveBeenCalledWith({ now: at, sender });
   });
 
   it('es idempotente: repetir la llamada responde igual y no deja estado', async () => {

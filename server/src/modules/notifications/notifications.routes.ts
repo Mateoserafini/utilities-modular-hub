@@ -69,8 +69,10 @@ export function createNotificationsRouter(options: { pushSender?: PushSender }):
 export function createInternalNotificationsRouter(options: {
   verifier?: QstashVerifier;
   jobs: service.TickJob[];
+  pushSender?: PushSender;
+  now: () => Date;
 }): Router {
-  const { verifier, jobs } = options;
+  const { verifier, jobs, pushSender, now } = options;
   const router = Router();
   router.post('/tick', express.raw({ type: () => true, limit: '100kb' }), async (req, res) => {
     if (!verifier) {
@@ -80,7 +82,7 @@ export function createInternalNotificationsRouter(options: {
     if (!signature) throw new UnauthorizedError('Firma inválida.');
     const body = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '';
     if (!(await verifier({ signature, body }))) throw new UnauthorizedError('Firma inválida.');
-    await service.runTick(jobs);
+    await service.runTick(jobs, { now: now(), sender: pushSender });
     res.json({ data: { ok: true } });
   });
   return router;

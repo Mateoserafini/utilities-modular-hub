@@ -1,7 +1,7 @@
 import type { PushSubscriptionInput, TestPushResult } from '@hub/shared';
 import { getDb } from '../../config/db';
 import * as repo from './notifications.repository';
-import type { PushSender } from './push-sender';
+import type { PushPayload, PushSender } from './push-sender';
 
 const USER_AGENT_MAX = 255;
 
@@ -36,14 +36,18 @@ function statusCodeOf(error: unknown): number | undefined {
   return undefined;
 }
 
-/** Envía la notificación de prueba a todos los dispositivos del usuario. */
-export async function sendTest(userId: string, sender: PushSender): Promise<TestPushResult> {
+/** Envía un aviso a todos los dispositivos del usuario y limpia los que el servicio push dio de baja. */
+export async function sendToUser(
+  userId: string,
+  payload: PushPayload,
+  sender: PushSender,
+): Promise<TestPushResult> {
   const db = getDb();
   const subscriptions = await repo.listByUser(db, userId);
   const outcomes = await Promise.all(
     subscriptions.map(async (subscription) => {
       try {
-        await sender.send(subscription, TEST_NOTIFICATION);
+        await sender.send(subscription, payload);
         await repo.markSuccess(db, subscription.id);
         return true;
       } catch (error) {
@@ -60,11 +64,32 @@ export async function sendTest(userId: string, sender: PushSender): Promise<Test
   return { sent, failed: outcomes.length - sent };
 }
 
-/** Una tarea del despertador. La fase 3 registra acá los avisos; en la fase 2 no hay ninguna. */
-export type TickJob = () => Promise<void>;
+/** Envía la notificación de prueba a todos los dispositivos del usuario. */
+export function sendTest(userId: string, sender: PushSender): Promise<TestPushResult> {
+  return sendToUser(userId, TEST_NOTIFICATION, sender);
+}
+
+/** Lo que recibe cada tarea del despertador: la hora del tick y el envío push (sin VAPID, ninguno). */
+export interface TickContext {
+  now: Date;
+  sender?: PushSender;
+}
+
+/** Una tarea del despertador (CU-18). Su nombre de función identifica la tarea en los logs. */
+export type TickJob = (ctx: TickContext) => Promise<void>;
 export const tickJobs: TickJob[] = [];
 
-export async function runTick(jobs: TickJob[]): Promise<void> {
-  for (const job of jobs) await job();
+/** Corre cada tarea por separado: una que falla se loguea y no frena a las demás. */
+export async function runTick(jobs: TickJob[], ctx: TickContext): Promise<void> {
+  for (const job of jobs) {
+    try {
+      await job(ctx);
+    } catch {
+      // Sin el error: puede traer datos del usuario o de la suscripción.
+      console.warn(
+        JSON.stringify({ event: 'notifications.job_failed', job: job.name || 'anonymous' }),
+      );
+    }
+  }
   console.log(JSON.stringify({ event: 'notifications.tick', jobs: jobs.length }));
 }

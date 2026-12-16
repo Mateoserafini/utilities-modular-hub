@@ -20,6 +20,7 @@ Avisos push de los módulos: recordatorios a su hora (con anticipación elegible
   - Varios recordatorios del mismo tick llegan agrupados en una sola notificación.
   - Las preferencias son de la cuenta, no del dispositivo. Un usuario sin fila tiene los valores por defecto (sin migración de datos).
   - Un recordatorio sin hora no avisa.
+- **Cambio de requerimiento en un test:** `notifications.test.ts` tenía "sin tareas registradas (fase 2) loguea jobs: 0". Con la fase 3 el tick trae sus tareas por defecto, así que ese test ahora verifica que loguea `jobs` igual a la cantidad de tareas por defecto (`tickJobs.length`).
 
 ---
 
