@@ -2,7 +2,8 @@ import { config } from 'dotenv';
 import { fileURLToPath } from 'node:url';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
-import { exchangeRatesCache } from './schema';
+import { like } from 'drizzle-orm';
+import { exchangeRatesCache, rateLimits } from './schema';
 
 // Cotización fija y vigente por años: los E2E nunca llaman a DolarApi real.
 config({ path: fileURLToPath(new URL('../../../.env', import.meta.url)), quiet: true });
@@ -25,5 +26,8 @@ await drizzle(pool)
     ],
     set: values,
   });
+// Cada corrida de E2E crea cuentas demo: sin esto, la tercera corrida en una hora choca con el
+// límite de 5 por hora por IP (CU-19).
+await drizzle(pool).delete(rateLimits).where(like(rateLimits.key, 'auth:demo:%'));
 await pool.end();
 console.log('Cotización E2E sembrada (oficial USD→ARS 1500).');
