@@ -19,6 +19,11 @@ Nueva función: "Probar sin registrarte", una cuenta demo por visitante con dato
 
 ---
 
+
+### Cierre de la cuenta demo
+
+Commits: `8eb0876` (spec CU-19), `c841f1a` (server: `POST /auth/demo`, migración `0011`, datos de muestra, bloqueos, sesión acotada, purge en el tick), `a780c77` (client: "Probar sin registrarte", banner, Perfil sin foto), `1d653f5` (el seed de E2E limpia los contadores demo por IP; al vencer la sesión el cliente va a `/login`, como toda sesión vencida). Review nativa `review-dc17238cc530c72c`: aprobada con 6 hallazgos que no bloquean, anotados en `pendientes.md`. Gate: shared 218, client 275, server 544, E2E 80 (dos corridas seguidas). Sin publicar (migración `0011`).
+
 ## Sesión 10 (segunda parte) — publicación de la fase 3 y hallazgos de prioridad media
 
 ### Resumen

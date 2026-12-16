@@ -53,6 +53,15 @@ Nada abierto con prioridad alta.
 
 - **El reenvío de verificación y el reseteo sostienen una conexión de la base mientras sale el mail.** El candado por usuario vive lo que la transacción, y la transacción espera a Resend (hasta 5 s). Está acotado a una conexión por usuario y a los límites por hora, pero muchos usuarios distintos a la vez con Resend lento podrían agotar el pool. Dónde: `email-verification.service.ts` (`resendVerification`) y `password-reset.service.ts` (`sendAndIssue`). _Propuesta:_ si aparece en los logs, sacar el envío de la transacción con un registro de "envío en curso".
 
+### Review de la cuenta demo (`review-dc17238cc530c72c`, no bloquean)
+
+- **El candado global de alta de cuentas demo es bloqueante y cubre todo el seeding:** las altas simultáneas se encolan ocupando conexiones del pool. _Propuesta:_ `pg_try_advisory_xact_lock` y `503` si está tomado, o sacar el seeding del candado (contar e insertar el usuario bajo candado, sembrar después).
+- **El límite por IP gasta un intento aunque el alta termine en `503` por el tope global.** _Propuesta:_ chequear el tope antes del limitador o devolver el intento en ese caso.
+- **El purge de cuentas demo es un solo `DELETE` sin lotes:** si QStash deja de llamar un tiempo, el siguiente tick borra todo junto. _Propuesta:_ borrar de a lotes (por ejemplo 100 por tick).
+- **`forgot-password` con un email demo responde `403`** y eso revela que es demo; los emails son sintéticos (`@demo.invalid`), así que no expone nada privado.
+- **`expirationSeconds` usa `Date.now()` y no el reloj inyectado:** solo afecta a tests con reloj adelantado.
+- **Agregar la cuenta demo a la revisión en dispositivos:** "Probar sin registrarte" desde la landing y el login, el banner y que a las 24 h la cuenta desaparezca.
+
 ## Deuda técnica asumida (tapones a revisar)
 
 Cosas que se dejaron a propósito de una forma "suficiente por ahora". No son errores abiertos: cada una tiene una señal que avisa cuándo conviene volver y el arreglo de fondo.
