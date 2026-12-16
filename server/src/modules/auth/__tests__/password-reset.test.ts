@@ -94,6 +94,22 @@ afterEach(() => {
 afterAll(closeDb);
 
 describe('POST /api/v1/auth/forgot-password', () => {
+  it('dos pedidos simultáneos mandan un solo mail y su link funciona', async () => {
+    const sent: MailMessage[] = [];
+    const slowMailer = async (message: MailMessage) => {
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      sent.push(message);
+    };
+    const app = createApp({ mailer: slowMailer });
+    await registered(app);
+    sent.length = 0;
+    const [a, b] = await Promise.all([forgot(app), forgot(app)]);
+    expect([a.status, b.status]).toEqual([202, 202]);
+    expect(sent).toHaveLength(1);
+    const res = await reset(app, { token: tokenOf(sent[0]!), password: NEW_PASSWORD });
+    expect(res.status).toBe(200);
+  });
+
   it('cuenta existente → 202 con el mensaje de siempre y mail con el link que vence en 30 minutos', async () => {
     const { sent, mailer } = fakeMailer();
     const app = createApp({ mailer });

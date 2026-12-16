@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { sql } from 'drizzle-orm';
 import { RESET_TOKEN_TTL_MINUTES } from '@hub/shared';
 import { getDb } from '../../config/db';
 import { AppError } from '../../core/errors/app-error';
@@ -36,7 +37,24 @@ export async function isInResetCooldown(userId: string): Promise<boolean> {
  * envío falla se borra el nuevo y los anteriores siguen sirviendo: un mail enviado nunca lleva un
  * link que no se guardó.
  */
-async function sendAndIssue(mailer: Mailer, appUrl: string, user: ResetUser): Promise<void> {
+async function sendAndIssue(mailer: Mailer, appUrl: string, user: ResetUser): Promise<boolean> {
+  // El candado por usuario (vive lo que la transacción) evita que dos pedidos simultáneos guarden
+  // un token cada uno y después se borren mutuamente: el que no lo consigue no envía nada. La
+  // transacción solo sostiene el candado y repite la espera; el token se guarda fuera de ella para
+  // que ya sirva apenas sale el mail.
+  return getDb().transaction(async (tx) => {
+    const { rows } = await tx.execute<{ locked: boolean }>(
+      sql`select pg_try_advisory_xact_lock(hashtextextended(${`password-reset:${user.id}`}, 0)) as locked`,
+    );
+    if (!rows[0]?.locked) return false;
+    const issuedAt = await repo.findPasswordResetTokenCreatedAt(tx, user.id);
+    if (issuedAt && issuedAt.getTime() + RESET_COOLDOWN_MS > Date.now()) return false;
+    await issueAndSend(mailer, appUrl, user);
+    return true;
+  });
+}
+
+async function issueAndSend(mailer: Mailer, appUrl: string, user: ResetUser): Promise<void> {
   const db = getDb();
   const token = randomBytes(32).toString('base64url');
   const tokenHash = hashToken(token);
@@ -75,8 +93,7 @@ export async function sendPasswordReset(
     return false;
   }
   try {
-    await sendAndIssue(options.mailer, options.appUrl, user);
-    return true;
+    return await sendAndIssue(options.mailer, options.appUrl, user);
   } catch (err) {
     logSendFailure('auth.password_reset.send_failed', user.id, err);
     return false;
