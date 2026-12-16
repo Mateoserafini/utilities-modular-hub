@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { resetTokenTtlText } from '@hub/shared';
 import { Button } from '../../core/components/Button';
 import { TextField } from '../../core/components/TextField';
 import { forgotPassword } from './api';
@@ -11,6 +12,7 @@ import { useSubmit } from './useSubmit';
 export function ForgotPasswordPage() {
   const [message, setMessage] = useState<string | null>(null);
   const { error, pending, onSubmit } = useSubmit(async (form) => {
+    // Al reenviar se borra el aviso anterior: si el pedido falla, solo debe verse el error nuevo.
     setMessage(null);
     setMessage(await forgotPassword(String(form.get('email'))));
   });
@@ -18,8 +20,8 @@ export function ForgotPasswordPage() {
   return (
     <AuthLayout title="Recuperar contraseña">
       <p className="text-ink-muted">
-        Ingresá tu email y te mandamos un link para elegir una contraseña nueva. Vence en 30
-        minutos.
+        Ingresá tu email y te mandamos un link para elegir una contraseña nueva. Vence en{' '}
+        {resetTokenTtlText()}.
       </p>
       <form className="flex flex-col gap-4" onSubmit={onSubmit} noValidate>
         <TextField label="Email" name="email" type="email" autoComplete="email" required />

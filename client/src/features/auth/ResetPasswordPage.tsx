@@ -20,7 +20,7 @@ export function ResetPasswordPage() {
   const token = params.get('token') ?? '';
   const [done, setDone] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
-  const { error, pending, onSubmit } = useSubmit(async (form) => {
+  const { error, errorCode, pending, onSubmit } = useSubmit(async (form) => {
     setLocalError(null);
     const password = String(form.get('password'));
     if (password !== String(form.get('confirm'))) {
@@ -37,7 +37,7 @@ export function ResetPasswordPage() {
 
   const failure = error ?? localError ?? (token ? null : INVALID_LINK);
   // Sin token o con un link que el server rechazó (400): no hay nada que reintentar con este link.
-  const linkRejected = !token || error === INVALID_LINK;
+  const linkRejected = !token || errorCode === 'INVALID_TOKEN';
 
   if (done) {
     return (

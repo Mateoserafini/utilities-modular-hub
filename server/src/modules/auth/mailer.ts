@@ -1,3 +1,4 @@
+import { resetTokenTtlText } from '@hub/shared';
 import { z } from 'zod';
 
 export interface MailMessage {
@@ -84,7 +85,7 @@ export function passwordResetEmail(
       'Para elegir una contraseña nueva en Modular Hub, abrí este link:',
       link,
       '',
-      'El link vence en 30 minutos y sirve una sola vez.',
+      `El link vence en ${resetTokenTtlText()} y sirve una sola vez.`,
       'Si no lo pediste, ignorá este mail: tu contraseña no cambia.',
     ].join('\n'),
     html: [
@@ -92,7 +93,7 @@ export function passwordResetEmail(
       '<p>Para elegir una contraseña nueva en Modular Hub, abrí este link:</p>',
       `<p><a href="${escapeHtml(link)}">Restablecer mi contraseña</a></p>`,
       `<p>Si el botón no funciona, copiá esta dirección en el navegador:<br>${escapeHtml(link)}</p>`,
-      '<p>El link vence en 30 minutos y sirve una sola vez.</p>',
+      `<p>El link vence en ${resetTokenTtlText()} y sirve una sola vez.</p>`,
       '<p>Si no lo pediste, ignorá este mail: tu contraseña no cambia.</p>',
     ].join('\n'),
   };

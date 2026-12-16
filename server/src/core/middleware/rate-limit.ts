@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import type { Request, RequestHandler, Response } from 'express';
-import rateLimit, {
+import {
+  rateLimit,
   type ClientRateLimitInfo,
   type Options,
   type RateLimitRequestHandler,

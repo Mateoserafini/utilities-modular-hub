@@ -94,3 +94,10 @@ export type ResetPasswordInput = z.infer<typeof resetPasswordInputSchema>;
 /** Respuesta `{ data: { message } }` de la recuperación de contraseña. */
 export const messageResponseSchema = z.object({ data: z.object({ message: z.string() }) });
 export type MessageResponse = z.infer<typeof messageResponseSchema>;
+
+/** Cuánto dura el link de recuperación de contraseña: lo usan el server (vencimiento) y los textos. */
+export const RESET_TOKEN_TTL_MINUTES = 30;
+
+export function resetTokenTtlText(): string {
+  return `${RESET_TOKEN_TTL_MINUTES} minutos`;
+}
