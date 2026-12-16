@@ -112,7 +112,6 @@ Nada abierto con prioridad alta.
 - **El purge de cuentas demo es un solo `DELETE` sin lotes:** si QStash deja de llamar un tiempo, el siguiente tick borra todo junto. _Propuesta:_ borrar de a lotes (por ejemplo 100 por tick).
 - **`forgot-password` con un email demo responde `403`** y eso revela que es demo; los emails son sintéticos (`@demo.invalid`), así que no expone nada privado.
 - **`expirationSeconds` usa `Date.now()` y no el reloj inyectado:** solo afecta a tests con reloj adelantado.
-- **Agregar la cuenta demo a la revisión en dispositivos:** "Probar sin registrarte" desde la landing y el login, el banner y que a las 24 h la cuenta desaparezca.
 
 ## Deuda técnica asumida (tapones a revisar)
 
@@ -187,7 +186,6 @@ Análisis de la Sesión 7. Las fases 1 (Recordatorios) y 2 (infraestructura push
 - Un aviso es "a lo sumo una vez": se registra antes de enviarse, así que si fallan todos los dispositivos (o el proceso muere entre el registro y el envío) no se reintenta (review `review-80e741e699b1ce13`, R3-001). _Propuesta:_ si aparece en los logs, borrar el registro cuando ningún dispositivo aceptó el envío.
 - Un recordatorio ya avisado al que se le cambia la hora el mismo día no vuelve a avisar (la clave es `id:fecha`; R3-003). _Propuesta:_ incluir la hora en la clave.
 - `notifications.job_failed` loguea solo el nombre de la tarea, sin el tipo de error (R4). _Propuesta:_ sumar el tipo como en `notifications.user_failed`.
-- Probar los avisos en Android.
 
 ### Fase 4 — Calendario
 
