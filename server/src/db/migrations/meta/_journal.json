@@ -78,6 +78,13 @@
       "when": 1797388845341,
       "tag": "0010_rate_limits_reset_at_idx",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797428964712,
+      "tag": "0011_demo_accounts",
+      "breakpoints": true
     }
   ]
 }

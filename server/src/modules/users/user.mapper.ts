@@ -15,5 +15,6 @@ export function toPublicUser(row: UserRow): PublicUser {
     emailVerified: row.emailVerified,
     cardPaymentMode: row.cardPaymentMode === 'dollars' ? 'dollars' : 'pesos',
     iibbRate: row.iibbRate,
+    ...(row.demoExpiresAt ? { demoExpiresAt: row.demoExpiresAt.toISOString() } : {}),
   };
 }

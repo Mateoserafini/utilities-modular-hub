@@ -14,11 +14,13 @@ export interface Session {
   refreshToken: { token: string; expiresAt: Date };
 }
 
-async function issueSession(db: Executor, user: repo.UserRow): Promise<Session> {
+export async function issueSession(db: Executor, user: repo.UserRow): Promise<Session> {
   // Sin cron: al emitir una sesión se borran los tokens vencidos de este usuario.
   await repo.deleteExpiredRefreshTokens(db, user.id, new Date());
-  const accessToken = await signAccessToken(user.id);
-  const refreshToken = await signRefreshToken(user.id);
+  // Una cuenta demo nunca tiene una sesión que sobreviva a su vencimiento (CU-19).
+  const cap = user.demoExpiresAt ?? undefined;
+  const accessToken = await signAccessToken(user.id, cap);
+  const refreshToken = await signRefreshToken(user.id, cap);
   await repo.insertRefreshToken(db, {
     userId: user.id,
     tokenHash: hashToken(refreshToken.token),
@@ -80,7 +82,10 @@ export async function loginUser(input: LoginInput): Promise<Session> {
   return issueSession(db, user);
 }
 
-export async function refreshSession(token: string | undefined): Promise<Session> {
+export async function refreshSession(
+  token: string | undefined,
+  now: () => Date = () => new Date(),
+): Promise<Session> {
   if (!token) throw new UnauthorizedError(INVALID_SESSION);
   try {
     await verifyRefreshToken(token);
@@ -95,7 +100,7 @@ export async function refreshSession(token: string | undefined): Promise<Session
 
   // Vencido: 401 sin tratarlo como robo. En la práctica no llega acá: el `exp` del JWT cae
   // menos de 1 s antes que `expires_at`, así que `verifyRefreshToken` ya lo rechazó.
-  if (stored.expiresAt.getTime() <= Date.now()) throw new UnauthorizedError(INVALID_SESSION);
+  if (stored.expiresAt.getTime() <= now().getTime()) throw new UnauthorizedError(INVALID_SESSION);
 
   const outcome = await db.transaction(async (tx): Promise<RefreshOutcome> => {
     const rotatedNow = await repo.revokeRefreshToken(tx, tokenHash);

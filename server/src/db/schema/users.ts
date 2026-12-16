@@ -17,23 +17,35 @@ const timestamps = {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 };
 
-export const users = pgTable('users', {
-  id: uuid('id')
-    .primaryKey()
-    .default(sql`gen_random_uuid()`),
-  email: varchar('email', { length: 255 }).notNull().unique(),
-  passwordHash: text('password_hash'),
-  googleId: varchar('google_id', { length: 255 }).unique(),
-  name: varchar('name', { length: 120 }).notNull(),
-  avatarUrl: text('avatar_url'),
-  baseCurrency: char('base_currency', { length: 3 }).notNull().default('ARS'),
-  timezone: varchar('timezone', { length: 64 }).notNull().default('America/Argentina/Buenos_Aires'),
-  theme: varchar('theme', { length: 16 }).notNull().default('light'),
-  emailVerified: boolean('email_verified').notNull().default(false),
-  cardPaymentMode: varchar('card_payment_mode', { length: 16 }).notNull().default('pesos'),
-  iibbRate: numeric('iibb_rate', { precision: 5, scale: 2 }).notNull().default('2.00'),
-  ...timestamps,
-});
+export const users = pgTable(
+  'users',
+  {
+    id: uuid('id')
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    email: varchar('email', { length: 255 }).notNull().unique(),
+    passwordHash: text('password_hash'),
+    googleId: varchar('google_id', { length: 255 }).unique(),
+    name: varchar('name', { length: 120 }).notNull(),
+    avatarUrl: text('avatar_url'),
+    baseCurrency: char('base_currency', { length: 3 }).notNull().default('ARS'),
+    timezone: varchar('timezone', { length: 64 })
+      .notNull()
+      .default('America/Argentina/Buenos_Aires'),
+    theme: varchar('theme', { length: 16 }).notNull().default('light'),
+    emailVerified: boolean('email_verified').notNull().default(false),
+    cardPaymentMode: varchar('card_payment_mode', { length: 16 }).notNull().default('pesos'),
+    iibbRate: numeric('iibb_rate', { precision: 5, scale: 2 }).notNull().default('2.00'),
+    // Solo las cuentas demo (CU-19): cuándo vencen y el tick las borra. Nulo = cuenta real.
+    demoExpiresAt: timestamp('demo_expires_at', { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    index('users_demo_expires_at_idx')
+      .on(t.demoExpiresAt)
+      .where(sql`${t.demoExpiresAt} is not null`),
+  ],
+);
 
 export const refreshTokens = pgTable(
   'refresh_tokens',

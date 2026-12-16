@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, isNull, lte, ne } from 'drizzle-orm';
+import { and, count, desc, eq, gt, isNull, lte, ne } from 'drizzle-orm';
 import { MODULE_KEYS } from '@hub/shared';
 import type { Executor } from '../../config/db';
 import {
@@ -59,10 +59,22 @@ export async function insertUser(
     timezone?: string;
     googleId?: string;
     emailVerified?: boolean;
+    demoExpiresAt?: Date;
   },
 ): Promise<UserRow> {
   const [row] = await db.insert(users).values(values).returning();
   return row!;
+}
+
+/** Cuentas demo todavía vigentes (las vencidas esperan al tick que las borra y no cuentan). */
+export async function countActiveDemoUsers(db: Executor, now: Date): Promise<number> {
+  const [row] = await db.select({ n: count() }).from(users).where(gt(users.demoExpiresAt, now));
+  return row?.n ?? 0;
+}
+
+/** Borra las cuentas demo vencidas; las tablas con FK a `users` caen en cascada. */
+export async function deleteExpiredDemoUsers(db: Executor, now: Date): Promise<void> {
+  await db.delete(users).where(lte(users.demoExpiresAt, now));
 }
 
 export async function seedUserDefaults(

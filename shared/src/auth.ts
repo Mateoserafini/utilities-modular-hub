@@ -55,6 +55,8 @@ export const publicUserSchema = z.object({
   emailVerified: z.boolean(),
   cardPaymentMode: z.enum(CARD_PAYMENT_MODES),
   iibbRate: z.string(),
+  /** Solo en cuentas demo (CU-19): instante ISO en que vence y se borra. En las reales no está la clave. */
+  demoExpiresAt: z.string().optional(),
 });
 export type PublicUser = z.infer<typeof publicUserSchema>;
 
@@ -65,6 +67,12 @@ export const authResponseSchema = z.object({
   }),
 });
 export type AuthResponse = z.infer<typeof authResponseSchema>;
+
+/** Cuánto dura una cuenta demo (CU-19). */
+export const DEMO_DURATION_HOURS = 24;
+
+export const demoInputSchema = z.object({ timezone: timeZoneSchema.optional() });
+export type DemoInput = z.infer<typeof demoInputSchema>;
 
 export const googleAuthInputSchema = z.object({
   idToken: z.string().min(1).max(4096),

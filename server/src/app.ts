@@ -40,6 +40,8 @@ export interface AppDeps {
   pushSender?: PushSender;
   /** Verifica la firma de QStash en el tick; sin él (y sin claves) el tick responde 503. */
   qstashVerifier?: QstashVerifier;
+  /** Tope de cuentas demo vigentes (CU-19); por defecto 200. */
+  demoMaxActive?: number;
   /** Tareas que corre cada tick; por defecto los avisos de CU-18. */
   tickJobs?: TickJob[];
 }
@@ -100,6 +102,8 @@ export function createApp(deps: AppDeps = {}): Express {
     '/auth',
     createAuthRouter({
       rateLimitMax: deps.authRateLimitMax ?? env.AUTH_RATE_LIMIT_MAX,
+      now,
+      ...(deps.demoMaxActive !== undefined ? { demoMaxActive: deps.demoMaxActive } : {}),
       googleVerifier:
         deps.googleVerifier ??
         (env.GOOGLE_CLIENT_ID

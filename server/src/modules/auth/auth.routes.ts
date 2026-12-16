@@ -6,6 +6,7 @@ import {
   type Response,
 } from 'express';
 import {
+  demoInputSchema,
   forgotPasswordInputSchema,
   googleAuthInputSchema,
   loginInputSchema,
@@ -15,6 +16,7 @@ import {
 } from '@hub/shared';
 import { requireAuth } from '../../core/middleware/auth-jwt';
 import { AppError, ServiceUnavailableError } from '../../core/errors/app-error';
+import { DemoAccountError, rejectDemo } from '../../core/middleware/reject-demo';
 import { authRateLimit, userRateLimit } from '../../core/middleware/rate-limit';
 import { validateBody } from '../../core/middleware/validate';
 import * as controller from './auth.controller';
@@ -36,6 +38,8 @@ import {
 } from './password-reset.service';
 
 const REFRESH_LIMIT_FACTOR = 10;
+const DEMO_RATE_WINDOW_MS = 60 * 60 * 1000;
+const DEMO_RATE_MAX = 5;
 
 /**
  * 429 con los segundos que faltan si el último mail se mandó hace menos de 60 s. Chequeo rápido
@@ -62,6 +66,7 @@ async function forgotAccount(req: Request, res: Response, next: NextFunction): P
   try {
     const locals = res.locals as ForgotLocals;
     locals.resetAccount = await findResetAccount(req.body.email);
+    if (locals.resetAccount?.demoExpiresAt) throw new DemoAccountError();
     if (locals.resetAccount) {
       // Si falla la consulta de la espera, se calla igual que un límite: no se envía ni se avisa.
       locals.resetThrottled = await isInResetCooldown(locals.resetAccount.id).catch(() => true);
@@ -93,6 +98,9 @@ export function createAuthRouter(options: {
   rateLimitMax: number;
   googleVerifier?: GoogleVerifier;
   mail: VerificationMailOptions;
+  now: () => Date;
+  /** Tope de cuentas demo vigentes (CU-19); por defecto 200. */
+  demoMaxActive?: number;
 }): Router {
   const router = Router();
   const limit = (name: string, factor = 1, failClosed = false) =>
@@ -103,6 +111,22 @@ export function createAuthRouter(options: {
     validateBody(registerInputSchema),
     controller.register(options.mail),
   );
+  router.post(
+    '/demo',
+    userRateLimit({
+      name: 'demo',
+      windowMs: DEMO_RATE_WINDOW_MS,
+      max: DEMO_RATE_MAX,
+      message: 'Ya creaste varias cuentas demo. Probá de nuevo en un rato.',
+      key: (req) => req.ip ?? 'unknown',
+      failClosed: true,
+    }),
+    validateBody(demoInputSchema),
+    controller.demo({
+      now: options.now,
+      ...(options.demoMaxActive !== undefined ? { maxActive: options.demoMaxActive } : {}),
+    }),
+  );
   router.post('/login', limit('login'), validateBody(loginInputSchema), controller.login);
   router.post(
     '/google',
@@ -111,7 +135,7 @@ export function createAuthRouter(options: {
     controller.google(options.googleVerifier),
   );
   // El client llama a refresh en cada carga de página: tolera 10 veces más que login/registro.
-  router.post('/refresh', limit('refresh', REFRESH_LIMIT_FACTOR), controller.refresh);
+  router.post('/refresh', limit('refresh', REFRESH_LIMIT_FACTOR), controller.refresh(options.now));
   router.post('/logout', controller.logout);
   router.post(
     '/verify-email',
@@ -122,6 +146,7 @@ export function createAuthRouter(options: {
   router.post(
     '/resend-verification',
     requireAuth,
+    rejectDemo,
     limit('resend', 1, true),
     resendCooldown,
     userRateLimit({

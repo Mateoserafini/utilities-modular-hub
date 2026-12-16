@@ -1,5 +1,6 @@
 import type { PushSubscriptionInput, TestPushResult } from '@hub/shared';
 import { getDb } from '../../config/db';
+import { purgeDemoAccountsJob } from '../auth/demo.jobs';
 import {
   expensesNudgeJob,
   habitsNudgeJob,
@@ -88,6 +89,7 @@ export const tickJobs: TickJob[] = [
   expensesNudgeJob,
   habitsNudgeJob,
   purgeDeliveriesJob,
+  purgeDemoAccountsJob,
 ];
 
 /** Corre cada tarea por separado: una que falla se loguea y no frena a las demás. */

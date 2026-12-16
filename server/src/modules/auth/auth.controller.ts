@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import type { AuthResponse, MessageResponse } from '@hub/shared';
+import { createDemoAccount } from './demo.service';
 import { REFRESH_COOKIE, clearRefreshCookie, setRefreshCookie } from './auth.cookies';
 import { ServiceUnavailableError, UnauthorizedError } from '../../core/errors/app-error';
 import {
@@ -42,6 +43,16 @@ export function register(mail: VerificationMailOptions) {
   return async (req: Request, res: Response): Promise<void> => {
     const session = await registerUser(req.body);
     await sendVerificationAfterRegister(session.user, mail);
+    sendSession(res, 201, session);
+  };
+}
+
+export function demo(options: { now: () => Date; maxActive?: number }) {
+  return async (req: Request, res: Response): Promise<void> => {
+    const session = await createDemoAccount(req.body, {
+      now: options.now(),
+      ...(options.maxActive !== undefined ? { maxActive: options.maxActive } : {}),
+    });
     sendSession(res, 201, session);
   };
 }
@@ -97,13 +108,15 @@ export async function login(req: Request, res: Response): Promise<void> {
   sendSession(res, 200, await loginUser(req.body));
 }
 
-export async function refresh(req: Request, res: Response): Promise<void> {
-  try {
-    sendSession(res, 200, await refreshSession(refreshCookie(req)));
-  } catch (err) {
-    clearRefreshCookie(res);
-    throw err;
-  }
+export function refresh(now: () => Date) {
+  return async (req: Request, res: Response): Promise<void> => {
+    try {
+      sendSession(res, 200, await refreshSession(refreshCookie(req), now));
+    } catch (err) {
+      clearRefreshCookie(res);
+      throw err;
+    }
+  };
 }
 
 export function google(verifier: GoogleVerifier | undefined) {
