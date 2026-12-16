@@ -4,6 +4,25 @@
 
 ---
 
+## Sesión 10 — fase 3 de notificaciones (en curso)
+
+### Resumen
+
+Avisos push de los módulos: recordatorios a su hora (con anticipación elegible por recordatorio), empujoncitos "¿Gastaste algo hoy?" y "Te faltan N hábitos", y preferencias por usuario con horario silencioso (CU-18).
+
+### Decisiones
+
+- **Tuyas:** recordatorios prendidos y empujoncitos apagados por defecto; el horario silencioso frena solo los empujoncitos; la anticipación se elige en cada recordatorio.
+- **Tu prueba de la fase 2:** la notificación de prueba llega en la computadora y en el iPhone con `1894df4`. Android sigue sin probar.
+- **Del asistente:**
+  - Idempotencia con `notification_deliveries`: cada aviso se registra antes de enviarse y solo se envía si la fila es nueva. Es "a lo sumo una vez": si el servicio push falla, ese aviso no se reintenta.
+  - Ventana de 15 minutos: un tick demorado o perdido recupera el aviso dentro de esa ventana; más tarde no se manda.
+  - Varios recordatorios del mismo tick llegan agrupados en una sola notificación.
+  - Las preferencias son de la cuenta, no del dispositivo. Un usuario sin fila tiene los valores por defecto (sin migración de datos).
+  - Un recordatorio sin hora no avisa.
+
+---
+
 ## Sesión 9 — 2026-12-15
 
 ### Resumen

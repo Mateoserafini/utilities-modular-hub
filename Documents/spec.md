@@ -260,9 +260,10 @@ Un módulo sin fila para el usuario se considera **activo** (así los usuarios a
 | `title` | `VARCHAR(120)` | `NOT NULL` (1 a 120 caracteres, recortado) |
 | `notes` | `VARCHAR(1000)` | Nullable (hasta 1000 caracteres) |
 | `date` | `DATE` | Nullable. Fecha única, o fecha de inicio si se repite, en el calendario local del usuario (`users.timezone`). Sin fecha = nota suelta. |
-| `time` | `TIME` | Nullable. Hora local (`HH:MM`); solo con fecha. Informativa en la fase 1 (no dispara avisos). |
+| `time` | `TIME` | Nullable. Hora local (`HH:MM`); solo con fecha. Desde la fase 3 dispara el aviso push (CU-18). |
 | `recurrence` | `VARCHAR(16)` | `NOT NULL DEFAULT 'none'`, `CHECK (recurrence IN ('none', 'daily', 'weekly', 'monthly'))` |
 | `weekdays` | `SMALLINT[]` | Nullable. Días de la semana de un recordatorio semanal (`0 = domingo … 6 = sábado`, sin repetidos, al menos uno). `NULL` en el resto. |
+| `notify_before_minutes` | `SMALLINT` | Nullable, `DEFAULT 0`, `CHECK (notify_before_minutes BETWEEN 0 AND 1440)`. Cuántos minutos antes de su hora avisa (`0` = a su hora); `NULL` = sin aviso. Solo cuenta si tiene hora. Migración `0009`: las filas existentes quedan en `0`. |
 | `done_at` | `TIMESTAMPTZ` | Nullable. Cuándo se marcó hecho un recordatorio que no se repite; los que se repiten usan `reminder_completions`. |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
@@ -294,6 +295,34 @@ Borrar un recordatorio es físico y se lleva sus marcas (cascada). La migración
 | `failure_count` | `INTEGER` | `NOT NULL DEFAULT 0`. Envíos fallidos seguidos (vuelve a 0 con un envío aceptado o al volver a suscribirse). |
 
 Una fila por dispositivo. `endpoint`, `p256dh` y `auth` son credenciales de envío: nunca se devuelven por la API ni se escriben en los logs. La migración `0008` solo crea esta tabla; no toca datos.
+
+#### `notification_preferences`
+| Columna | Tipo | Restricciones / Notas |
+| :--- | :--- | :--- |
+| `user_id` | `UUID` | PK, FK → `users.id` (`ON DELETE CASCADE`) |
+| `enabled` | `BOOLEAN` | `NOT NULL DEFAULT true`. Interruptor general: en `false` no llega ningún aviso (la prueba de CU-17 sí). |
+| `reminders_enabled` | `BOOLEAN` | `NOT NULL DEFAULT true`. Avisos de recordatorios. |
+| `expenses_nudge_enabled` | `BOOLEAN` | `NOT NULL DEFAULT false`. "¿Gastaste algo hoy?". |
+| `expenses_nudge_time` | `TIME` | `NOT NULL DEFAULT '21:00'`. Hora local del empujoncito de gastos. |
+| `habits_nudge_enabled` | `BOOLEAN` | `NOT NULL DEFAULT false`. "Te faltan N hábitos". |
+| `habits_nudge_time` | `TIME` | `NOT NULL DEFAULT '20:00'`. Hora local del empujoncito de hábitos. |
+| `quiet_start` | `TIME` | Nullable. Inicio del horario silencioso (hora local). |
+| `quiet_end` | `TIME` | Nullable. Fin del horario silencioso; puede ser menor que el inicio (cruza la medianoche, ej. 23:00 → 08:00). |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
+| *Constraint* | `CHECK ((quiet_start IS NULL) = (quiet_end IS NULL))` | Horario silencioso completo o ninguno. |
+
+Un usuario sin fila tiene los valores por defecto (recordatorios prendidos, empujoncitos apagados, sin horario silencioso); la fila se crea al guardar por primera vez. No hace falta migración de datos.
+
+#### `notification_deliveries`
+| Columna | Tipo | Restricciones / Notas |
+| :--- | :--- | :--- |
+| `user_id` | `UUID` | FK → `users.id` (`ON DELETE CASCADE`) |
+| `kind` | `VARCHAR(32)` | `NOT NULL`: `reminder`, `expenses_nudge` o `habits_nudge`. |
+| `ref_key` | `VARCHAR(80)` | `NOT NULL`. Qué se avisó: `<reminderId>:<YYYY-MM-DD>` (la ocurrencia) o `<YYYY-MM-DD>` (el día local del empujoncito). |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()`, indexado |
+| *Constraint* | `PRIMARY KEY(user_id, kind, ref_key)` | Cada aviso se registra **antes** de enviarse (`INSERT … ON CONFLICT DO NOTHING`) y solo se envía si la fila es nueva: repetir el tick o dos ticks simultáneos nunca lo duplican. Si el envío falla, ese aviso no se reintenta (a lo sumo una vez). |
+
+Cada tick borra las filas de más de 30 días. La migración `0009` crea las dos tablas y la columna `reminders.notify_before_minutes`; no toca datos existentes.
 
 ---
 
@@ -357,7 +386,7 @@ Una fila por dispositivo. `endpoint`, `p256dh` y `auth` son credenciales de env�
 | **Hábitos** | `DELETE /api/v1/habits/:id` | Archiva o elimina hábito del usuario. |
 | **Hábitos** | `POST /api/v1/habits/:id/toggle` | Marca o desmarca cumplimiento para una fecha local (`date`, default "hoy" en `users.timezone`); desmarcar borra el registro del día. Una fecha futura responde `400 VALIDATION_ERROR`. |
 | **Recordatorios** | `GET /api/v1/reminders` | Lista todos los recordatorios del usuario (más viejos primero), cada uno con `completions`: las fechas de ocurrencia tachadas entre 60 días atrás y 60 días adelante. `meta.today` es "hoy" en `users.timezone`; el client arma las secciones con esa fecha. |
-| **Recordatorios** | `POST /api/v1/reminders` | Crea (`201`). Body: `title`, `notes?`, `date?`, `time?`, `recurrence` (`none` por defecto \| `daily` \| `weekly` \| `monthly`), `weekdays?` (obligatorio si es semanal). Si se repite, `date` es obligatoria. |
+| **Recordatorios** | `POST /api/v1/reminders` | Crea (`201`). Body: `title`, `notes?`, `date?`, `time?`, `recurrence` (`none` por defecto \| `daily` \| `weekly` \| `monthly`), `weekdays?` (obligatorio si es semanal), `notifyBeforeMinutes?` (entero de 0 a 1440 o `null` = sin aviso; por defecto `0`, a su hora). Si se repite, `date` es obligatoria. Las respuestas incluyen `notifyBeforeMinutes`. |
 | **Recordatorios** | `PATCH /api/v1/reminders/:id` | Edición parcial. Se valida el resultado completo (los campos no enviados conservan su valor). Cambiar la recurrencia o la fecha **no borra** nada en silencio: las marcas y `doneAt` se conservan (una marca que ya no coincide con una ocurrencia simplemente no se ve). `weekdays` se descarta si la recurrencia resultante no es semanal. |
 | **Recordatorios** | `DELETE /api/v1/reminders/:id` | Borrado físico con sus marcas. `204` sin cuerpo. |
 | **Recordatorios** | `POST /api/v1/reminders/:id/complete` | Body `{ date? }`. Marca hecha una ocurrencia (recurrente: `date` obligatoria, debe ser una ocurrencia y no futura) o el recordatorio único (la `date` se ignora). Idempotente: repetirlo no cambia nada. `200` con el recordatorio. |
@@ -366,7 +395,9 @@ Una fila por dispositivo. `endpoint`, `p256dh` y `auth` son credenciales de env�
 | **Notificaciones** | `POST /api/v1/notifications/subscriptions` | Body = la `PushSubscription` del navegador (`{ endpoint, keys: { p256dh, auth } }`; `endpoint` es una URL `https` de un servicio de push conocido —`fcm.googleapis.com`, `updates.push.services.mozilla.com`, `*.push.apple.com` o `*.notify.windows.com`—, si no `400`, para que el server nunca le haga POST a hosts internos; las propiedades desconocidas, como `expirationTime`, se descartan). Guarda el dispositivo del usuario (upsert por `endpoint`: repetirlo no duplica; si el `endpoint` era de otro usuario, pasa al usuario actual y `failure_count` vuelve a 0) y responde `201 { data: { id } }`. Sin claves VAPID → `503`. |
 | **Notificaciones** | `DELETE /api/v1/notifications/subscriptions` | Body o query `{ endpoint }`. Borra solo la suscripción propia con ese `endpoint`; `204` siempre, exista o no o sea ajena (idempotente, no revela nada). Sin `endpoint` válido → `400 VALIDATION_ERROR`. Funciona aunque no haya claves VAPID. |
 | **Notificaciones** | `POST /api/v1/notifications/test` | Envía "Utilities Hub" / "¡Listo! Las notificaciones funcionan en este dispositivo." a todos los dispositivos del usuario y responde `200 { data: { sent, failed } }`. Un `404`/`410` del servicio push borra esa suscripción (cuenta como fallido); otro error suma 1 a `failure_count` y cuenta como fallido; un envío aceptado pone `failure_count = 0` y `last_success_at`. Límite: 5 pedidos cada 10 minutos por usuario (`429 RATE_LIMITED`). Sin claves VAPID → `503` (sin gastar cupo). Los logs (JSON) nunca llevan el `endpoint` ni las claves. |
-| **Notificaciones** | `POST /api/v1/internal/notifications/tick` | **Público, sin JWT**, solo para QStash. Exige la cabecera `Upstash-Signature` válida sobre el cuerpo crudo (`@upstash/qstash` `Receiver` con `QSTASH_CURRENT_SIGNING_KEY` y `QSTASH_NEXT_SIGNING_KEY`). Sin las dos claves → `503 SERVICE_UNAVAILABLE`; firma ausente o inválida → `401 UNAUTHORIZED` sin ejecutar nada. Firma válida → corre la lista de tareas de notificaciones (en la fase 2 está vacía), loguea `{ "event": "notifications.tick", "jobs": 0 }` y responde `200 { data: { ok: true } }`. Idempotente y sin estado: repetir la llamada no cambia nada. El cuerpo se lee crudo solo en esta ruta; el resto de la API sigue con `express.json`. |
+| **Notificaciones** | `GET /api/v1/notifications/preferences` | `200 { data: preferencias }`: `{ enabled, remindersEnabled, expensesNudgeEnabled, expensesNudgeTime, habitsNudgeEnabled, habitsNudgeTime, quietStart, quietEnd }` (horas `HH:MM`; sin fila, los valores por defecto). Funciona aunque no haya claves VAPID. |
+| **Notificaciones** | `PATCH /api/v1/notifications/preferences` | Edición parcial (al menos un campo; los demás conservan su valor) y `200` con las preferencias completas. Hora que no es `HH:MM` → `400` ("La hora debe tener el formato HH:MM."); solo un extremo del horario silencioso, o inicio igual al fin → `400` ("Completá el inicio y el fin del horario silencioso." / "El horario silencioso no puede empezar y terminar a la misma hora."), sin guardar nada. |
+| **Notificaciones** | `POST /api/v1/internal/notifications/tick` | **Público, sin JWT**, solo para QStash. Exige la cabecera `Upstash-Signature` válida sobre el cuerpo crudo (`@upstash/qstash` `Receiver` con `QSTASH_CURRENT_SIGNING_KEY` y `QSTASH_NEXT_SIGNING_KEY`). Sin las dos claves → `503 SERVICE_UNAVAILABLE`; firma ausente o inválida → `401 UNAUTHORIZED` sin ejecutar nada. Firma válida → corre las tareas de avisos de CU-18 (recordatorios, empujoncito de gastos, empujoncito de hábitos) con la hora actual, loguea `{ "event": "notifications.tick", "jobs": N }` y responde `200 { data: { ok: true } }`. Una tarea que falla se loguea (`{ "event": "notifications.job_failed", "job": "<nombre>" }`) y no frena a las demás; el tick igual responde `200`. Repetir la llamada no duplica avisos (`notification_deliveries`). Sin claves VAPID las tareas no envían nada. El cuerpo se lee crudo solo en esta ruta; el resto de la API sigue con `express.json`. |
 
 Variables de entorno de notificaciones (todas opcionales; si faltan o son inválidas se ignoran con un aviso que no muestra el valor, y esa función responde `503`): `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY` (par VAPID, en base64url; se necesitan las dos), `VAPID_SUBJECT` (`mailto:` o `https:`; por defecto `mailto:` con la dirección de `MAIL_FROM`, o `mailto:no-reply@matuserafini.com`), `QSTASH_CURRENT_SIGNING_KEY` y `QSTASH_NEXT_SIGNING_KEY` (claves de firma de QStash; se necesitan las dos).
 
@@ -614,9 +645,9 @@ Variables de entorno de notificaciones (todas opcionales; si faltan o son invál
 
 #### CU-16 — Recordatorios (Anotador con Fechas y Rutinas)
 - **Actor:** Usuario autenticado (email verificado).
-- **Precondiciones:** Módulo `reminders` ("Recordatorios", ruta `/reminders`, entrada "Recordatorios" en el sidebar; un usuario sin fila lo ve activo, sin migración). Fase 1: **sin notificaciones**; la fecha y la hora no disparan avisos.
+- **Precondiciones:** Módulo `reminders` ("Recordatorios", ruta `/reminders`, entrada "Recordatorios" en el sidebar; un usuario sin fila lo ve activo, sin migración). Desde la fase 3, un recordatorio con hora avisa por push (CU-18).
 - **Flujo principal:**
-  1. La pantalla tiene arriba un alta rápida: título (obligatorio) y, opcionalmente, fecha, hora, "Se repite" (`No se repite`, `Todos los días`, `Cada semana`, `Cada mes`), los días de la semana (si es semanal) y notas. "Agregar" crea el recordatorio con `POST /api/v1/reminders`.
+  1. La pantalla tiene arriba un alta rápida: título (obligatorio) y, opcionalmente, fecha, hora, "Aviso" (solo con hora: `Sin aviso`, `A su hora` —por defecto—, `5 min antes`, `15 min antes`, `30 min antes`, `1 hora antes`, `1 día antes`), "Se repite" (`No se repite`, `Todos los días`, `Cada semana`, `Cada mes`), los días de la semana (si es semanal) y notas. "Agregar" crea el recordatorio con `POST /api/v1/reminders`.
   2. El listado se arma en el client con "hoy" según `users.timezone` (`meta.today` de `GET /api/v1/reminders`) y se agrupa en secciones:
      - **Vencidos:** un recordatorio que no se repite, con fecha anterior a hoy y sin hacer; de los que se repiten, la ocurrencia pasada más reciente sin tachar dentro de los últimos 7 días (una sola por recordatorio).
      - **Hoy:** los que tienen una ocurrencia hoy, hechos o no (los hechos se ven tachados).
@@ -640,12 +671,12 @@ Variables de entorno de notificaciones (todas opcionales; si faltan o son invál
 
 #### CU-17 — Activar notificaciones
 - **Actor:** Usuario autenticado (email verificado).
-- **Precondiciones:** Fase 2 de notificaciones: solo infraestructura. Todavía no hay avisos de recordatorios ni empujoncitos, ni preferencias u horario silencioso (fase 3); lo único que llega es la notificación de prueba. Funciona en navegadores de escritorio y Android; en iPhone solo con la app instalada como PWA (iOS 16.4 o más nuevo).
+- **Precondiciones:** Activa el dispositivo; qué avisos llegan se elige en CU-18. Funciona en navegadores de escritorio y Android; en iPhone solo con la app instalada como PWA (iOS 16.4 o más nuevo).
 - **Flujo principal:**
   1. En Perfil hay una sección **Notificaciones** que muestra el estado de este dispositivo: sin soporte, permiso pendiente, bloqueado, o activo.
   2. "Activar en este dispositivo" pide el permiso del navegador **en ese toque** (nunca al abrir la app), se suscribe con la clave pública de `GET /api/v1/notifications/vapid-public-key` y guarda la suscripción con `POST /api/v1/notifications/subscriptions`.
   3. Con el dispositivo activo aparecen "Probar notificación" (`POST /api/v1/notifications/test`; muestra "Enviada a N dispositivo(s)." y la notificación llega) y "Desactivar en este dispositivo" (cancela la suscripción del navegador y `DELETE /api/v1/notifications/subscriptions`).
-  4. QStash llama cada 5 minutos a `POST /api/v1/internal/notifications/tick` (agenda creada a mano en la consola de Upstash); en esta fase el endpoint solo verifica la firma y responde `200`.
+  4. QStash llama cada 5 minutos a `POST /api/v1/internal/notifications/tick` (agenda creada a mano en la consola de Upstash); el tick verifica la firma y corre los avisos de CU-18.
 - **Flujos alternativos / Excepciones:**
   - *iPhone sin instalar (no está en modo `standalone`):* no hay botón; explica "En iPhone, primero instalá la app (Compartir → Agregar a pantalla de inicio) y abrila desde el ícono."
   - *Navegador sin service worker, `PushManager` o `Notification`:* "Este navegador no permite notificaciones." y no hay botón.
@@ -654,6 +685,30 @@ Variables de entorno de notificaciones (todas opcionales; si faltan o son invál
   - *Una suscripción que el servicio push da de baja (`404`/`410` al probar):* el server la borra y cuenta como fallida.
   - *Tick sin firma o con firma inválida:* `401`, no ejecuta nada; sin claves de QStash: `503`.
 - **Postcondiciones:** `push_subscriptions` tiene una fila por dispositivo activo del usuario (un `endpoint` pertenece a un solo usuario); desactivar la borra. La API nunca devuelve ni loguea `endpoint` o claves.
+
+#### CU-18 — Avisos de los módulos y preferencias
+- **Actor:** Usuario autenticado (email verificado) con al menos un dispositivo activo (CU-17). El tick de QStash dispara los envíos.
+- **Precondiciones:** Fase 3 de notificaciones. Todo se calcula en `users.timezone`. El tick corre cada 5 minutos, así que un aviso puede llegar hasta 5 minutos después de su hora.
+- **Preferencias (Perfil → Notificaciones → "Qué avisos recibir"):**
+  - "Recibir avisos" (interruptor general, prendido por defecto).
+  - "Recordatorios" (prendido por defecto).
+  - "¿Gastaste algo hoy?" con su hora (apagado por defecto, 21:00).
+  - "Hábitos pendientes" con su hora (apagado por defecto, 20:00).
+  - "Horario silencioso" con desde/hasta (apagado por defecto). Frena **solo los empujoncitos**; los recordatorios avisan igual, porque el usuario eligió esa hora.
+  - "Guardar avisos" hace `PATCH /api/v1/notifications/preferences` y muestra "Avisos guardados.". Las preferencias son de la cuenta (valen para todos sus dispositivos) y se ven aunque este dispositivo no tenga las notificaciones activas.
+- **Flujo del tick (cada tarea por separado):**
+  1. **Recordatorios:** para cada recordatorio con hora y con aviso (`notify_before_minutes` no nulo) de un usuario con el interruptor general y "Recordatorios" prendidos y el módulo `reminders` activo, cada ocurrencia sin tachar (un recordatorio único, sin `done_at`) cuya hora de aviso (fecha + hora local de la ocurrencia, menos los minutos de anticipación) cae en los últimos 15 minutos genera un aviso. Si un usuario tiene uno solo: título "Recordatorio" y cuerpo `<título> · HH:MM`; si tiene varios en el mismo tick, llega **una sola** notificación: título "N recordatorios" y cuerpo con los títulos separados por " · ". Al tocarla abre `/reminders`.
+  2. **¿Gastaste algo hoy?:** con el empujoncito y el módulo `expenses` activos, si la hora local está entre su hora y 15 minutos después, no está en horario silencioso y hoy no hay ningún movimiento de tipo gasto con fecha de hoy: título "Gastos", cuerpo "¿Gastaste algo hoy? Anotalo en un toque."; abre `/expenses`. A lo sumo uno por día.
+  3. **Hábitos pendientes:** con el empujoncito y el módulo `habits` activos, en la misma ventana y fuera del horario silencioso, si quedan N > 0 hábitos activos que tocan hoy sin marcar: título "Hábitos", cuerpo "Te faltan N hábitos de hoy." ("Te falta 1 hábito de hoy." con uno); abre `/habits`. A lo sumo uno por día.
+  Cada aviso se envía a todos los dispositivos del usuario con las mismas reglas que la prueba de CU-17 (`404`/`410` borra la suscripción, otro error suma a `failure_count`).
+- **Flujos alternativos / Excepciones:**
+  - *Interruptor general apagado, tipo apagado o módulo desactivado:* no llega ese aviso.
+  - *Tick repetido, demorado (dentro de los 15 minutos) o dos ticks a la vez:* cada aviso llega una sola vez.
+  - *Tick perdido por más de 15 minutos:* ese aviso no se manda tarde.
+  - *Recordatorio tachado o hecho antes de su hora, sin hora o con "Sin aviso":* no avisa.
+  - *Una tarea falla (por ejemplo, la base):* se loguea y las demás siguen.
+  - *Sin claves VAPID:* no se envía nada y la API sigue igual.
+- **Postcondiciones:** `notification_deliveries` registra cada aviso enviado (o intentado) para no repetirlo; las filas de más de 30 días se borran solas.
 
 ---
 
@@ -698,7 +753,8 @@ Reglas transversales de la suite:
   - En `client`: la pantalla con el mock estricto de la API (secciones, estados vacíos, alta, check, edición, eliminación con confirmación, validación) y el bloque del Resumen (solo con el módulo activo).
 - **`notifications`:**
   - En `shared` (`notifications.test.ts`): esquema de la suscripción (endpoint `https`, claves obligatorias, propiedades desconocidas descartadas).
-  - En `server` (`notifications.test.ts`, por HTTP, con el envío Web Push y el verificador de QStash inyectados como fakes): `401` sin token en las rutas privadas, `503` sin VAPID (clave pública, suscribir y probar) y que el resto de la API siga igual, suscribir (`201`), repetir sin duplicar, reasignar un `endpoint` ajeno, validación de la suscripción, borrar solo la propia (`204` idempotente), prueba con `sent`/`failed`, borrado de la suscripción con `410`/`404`, `failure_count` ante otros errores, rate limit de 5 cada 10 minutos, logs sin `endpoint` ni claves; el tick responde `503` sin claves de QStash, `401` sin firma o con firma inválida (sin ejecutar la lista de tareas) y `200` con firma válida sobre el cuerpo crudo, y que `express.json` siga funcionando en el resto de la API. `env.test.ts` cubre el parseo de las variables VAPID y QStash (faltantes o inválidas se ignoran con aviso).
+  - En `server` (`notifications.test.ts`, por HTTP, con el envío Web Push y el verificador de QStash inyectados como fakes): `401` sin token en las rutas privadas, `503` sin VAPID (clave pública, suscribir y probar) y que el resto de la API siga igual, suscribir (`201`), repetir sin duplicar, reasignar un `endpoint` ajeno, validación de la suscripción, borrar solo la propia (`204` idempotente), prueba con `sent`/`failed`, borrado de la suscripción con `410`/`404`, `failure_count` ante otros errores, rate limit de 5 cada 10 minutos, logs sin `endpoint` ni claves; el tick responde `503` sin claves de QStash, `401` sin firma o con firma inválida (sin ejecutar la lista de tareas) y `200` con firma válida sobre el cuerpo crudo, y que `express.json` siga funcionando en el resto de la API; una tarea que falla no frena a las demás. Avisos (CU-18, con reloj inyectado): recordatorio a su hora y con anticipación (incluido el día anterior), en la zona del usuario, agrupado si son varios, sin repetir en un segundo tick, sin aviso si está tachado, hecho, sin hora, con "Sin aviso", fuera de la ventana de 15 minutos, con el tipo, el interruptor general o el módulo apagados; empujoncitos de gastos y hábitos en su ventana, uno por día, solo si no hay gastos hoy o quedan hábitos de hoy, frenados por el horario silencioso (también el que cruza la medianoche) que no frena a los recordatorios; preferencias (`GET` con valores por defecto, `PATCH` parcial, validaciones `400` sin cambios, `401` sin token).
+  - En `shared`: conversión de fecha y hora local a instante según la zona horaria (incluido un cambio de horario de verano) y esquemas de las preferencias. `env.test.ts` cubre el parseo de las variables VAPID y QStash (faltantes o inválidas se ignoran con aviso).
   - En `client`: los helpers de detección (sin soporte, iPhone sin instalar, permiso pendiente, rechazado, concedido; con `Notification`, `PushManager`, `navigator.serviceWorker` y `matchMedia` simulados), `urlBase64ToUint8Array`, la sección de Perfil en cada estado (incluido el `503`), activar, probar y desactivar con el mock estricto de la API, y los manejadores `push` / `notificationclick` del service worker (`public/push-sw.js`) ejecutados con un `self` simulado.
 - **`landing` (en `client`, `landing.test.tsx` y `App.test.tsx`):** sin sesión, `/` muestra la landing en lugar de redirigir al login; con sesión muestra el Resumen; las demás rutas privadas siguen yendo a `/login`; los botones llevan a `/register` y `/login`.
 - **`shared`:** esquemas Zod, cálculo exacto de la tasa efectiva y del desglose (reproduce USD 10 → $ 20.377,41), normalización de montos y fechas por zona horaria.
@@ -717,7 +773,7 @@ Suite E2E (`pnpm e2e`, en `e2e/`) ejecutable en Chromium real (`Desktop 1440×90
 10. **Cómo pagar (CU-15):** "Cómo pagar" aparece en el sidebar; cargar contado $ 100.000, un plan de 6 cuotas con 10 % de recargo y 50 % anual recomienda pagar en cuotas (con el valor presente y el ahorro), y al recargar la pantalla vuelve vacía.
 11. **Recordatorios (CU-16):** "Recordatorios" aparece en el sidebar; crear un recordatorio único para hoy y uno semanal, verlos en "Hoy" y "Próximos", tachar uno y verlo tachado en el bloque "Recordatorios de hoy" del Resumen, y eliminar otro con confirmación.
 12. **Landing pública:** sin sesión, `/` muestra la landing (título, un `h1` y una sección por módulo) sin redirigir al login; "Crear cuenta" lleva a `/register` y "Volver al inicio" regresa a `/`; la landing no desborda horizontalmente en 360 y 390 px.
-13. **Notificaciones (CU-17):** Perfil muestra la sección "Notificaciones" con su estado y el botón "Activar en este dispositivo" (o la explicación del estado); no se exige un servicio push real.
+13. **Notificaciones (CU-17 y CU-18):** Perfil muestra la sección "Notificaciones" con su estado y el botón "Activar en este dispositivo" (o la explicación del estado); no se exige un servicio push real. Prender "¿Gastaste algo hoy?" y guardar persiste tras recargar.
 
 ### 6.3. Reglas Innegociables de Calidad y Entrega
 1. **Inmutabilidad de tests:** Una vez escrito y validado un test, **no puede modificarse, relajarse ni saltearse** para hacerlo pasar. Si un test falla tras un cambio, debe corregirse el código de producción. Solo se puede modificar un test si el requerimiento cambió explícitamente y se documentó/justificó previamente.
