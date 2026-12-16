@@ -4,20 +4,20 @@
 >
 > Prioridad: **Alta** = antes de publicar lo último o riesgo de seguridad · **Media** = conviene antes de sumar módulos · **Baja** = cuando haya tiempo · **Futuro** = ideas y preparación, sin fecha.
 >
-> Última actualización: Sesión 9 (2026-12-15).
+> Última actualización: Sesión 10.
 
 ## Cómo retomar la próxima sesión
 
 1. `git checkout develop` y `git pull`.
 2. `pnpm install`.
 3. Abrir **Docker Desktop** y correr `pnpm db:up`.
-4. `pnpm --filter server db:migrate`: la base local `hub_dev` necesita las migraciones hasta la `0008` (`push_subscriptions`).
+4. `pnpm --filter server db:migrate`: la base local `hub_dev` necesita las migraciones hasta la `0009` (`notification_preferences`, `notification_deliveries`).
 5. Parar `pnpm dev` antes de correr `pnpm e2e` (Playwright reusa lo que escuche en `:3000`/`:5173`).
 6. Leer `CLAUDE.md`, la sesión de arriba de [`decisiones.md`](./decisiones.md) y este archivo. Para saber dónde está cada documento, ver ["Dónde está cada cosa"](./README.md#dónde-está-cada-cosa).
 7. Para publicar, en este orden: (1) migraciones nuevas a Neon con `pnpm db:migrate:prod` (crea el respaldo y usa la URL **directa** sin mostrarla); (2) variables nuevas en Vercel; (3) `develop` → `production` por fast-forward y push; (4) igualar `main`.
 8. Neon y Vercel: las CLIs por `npx` (`npx neonctl`, `npx vercel`) ya tienen la sesión iniciada en esta máquina. En Vercel Hobby los logs de ejecución duran cerca de 1 hora: `npx vercel logs --deployment <url> -s 55m --json`.
 9. El CI de GitHub Actions corre `pnpm gate` en cada push a `develop`.
-10. Estado al cierre de la Sesión 9: `develop` y `production` en `1894df4`, con Recordatorios (CU-16) y la infraestructura de notificaciones (CU-17, migración `0008`) publicados. Gate: shared 206, client 250, server 451, E2E 76. Para sumar otro módulo, seguir el checklist "Agregar un módulo" de `CLAUDE.md`.
+10. Estado al cierre de la Sesión 10: `develop` en `8739681` con la fase 3 de notificaciones (CU-18, migración `0009`) sin publicar; `production` sigue en `1894df4`. Gate: shared 217, client 263, server 514, E2E 78. Para sumar otro módulo, seguir el checklist "Agregar un módulo" de `CLAUDE.md`.
 
 ## Próximos pasos recomendados
 
