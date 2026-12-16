@@ -6,7 +6,7 @@ export type ReminderRow = typeof reminders.$inferSelect;
 export type ReminderValues = Pick<
   ReminderRow,
   'title' | 'notes' | 'date' | 'time' | 'recurrence' | 'weekdays'
->;
+> & { notifyBeforeMinutes?: number | null };
 
 const owned = (userId: string, id: string) =>
   and(eq(reminders.userId, userId), eq(reminders.id, id));

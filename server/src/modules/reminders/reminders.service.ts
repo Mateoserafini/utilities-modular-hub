@@ -32,6 +32,7 @@ function toReminder(row: repo.ReminderRow, completions: string[]): Reminder {
     time: row.time ? row.time.slice(0, 5) : null,
     recurrence: row.recurrence as Recurrence,
     weekdays: row.weekdays,
+    notifyBeforeMinutes: row.notifyBeforeMinutes,
     doneAt: row.doneAt ? row.doneAt.toISOString() : null,
     completions,
   };
@@ -118,6 +119,10 @@ export async function updateReminder(
           ? input.weekdays
           : current.weekdays
         : null,
+    notifyBeforeMinutes:
+      input.notifyBeforeMinutes !== undefined
+        ? input.notifyBeforeMinutes
+        : current.notifyBeforeMinutes,
   };
   const [issue] = scheduleIssues(merged);
   if (issue) throw new ValidationError([], issue.message);

@@ -8,7 +8,10 @@ import {
 import { Button } from '../../core/components/Button';
 import { TextField } from '../../core/components/TextField';
 import { FormError } from '../auth/FormError';
-import { RECURRENCE_OPTIONS, WEEKDAYS } from './labels';
+import { NOTIFY_BEFORE_OPTIONS, RECURRENCE_OPTIONS, WEEKDAYS } from './labels';
+
+/** `null` (Sin aviso) viaja como 'none' en el select. */
+const toOption = (minutes: number | null) => (minutes === null ? 'none' : String(minutes));
 
 interface Props {
   /** Nombre accesible del formulario ("Nuevo recordatorio" / "Editar …"). */
@@ -35,6 +38,10 @@ export function ReminderForm({
   const [time, setTime] = useState(initial?.time ?? '');
   const [recurrence, setRecurrence] = useState<Recurrence>(initial?.recurrence ?? 'none');
   const [weekdays, setWeekdays] = useState<number[]>(initial?.weekdays ?? []);
+  // Un recordatorio sin el dato (anterior a la fase 3) equivale al default: avisa a su hora.
+  const initialNotify =
+    initial?.notifyBeforeMinutes === undefined ? 0 : initial.notifyBeforeMinutes;
+  const [notify, setNotify] = useState(toOption(initialNotify));
   const [notes, setNotes] = useState(initial?.notes ?? '');
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -51,6 +58,10 @@ export function ReminderForm({
       time: time || null,
       recurrence,
       weekdays: recurrence === 'weekly' ? weekdays : null,
+      // Solo si cambia: sin enviarlo el server conserva o aplica "A su hora".
+      ...(time && notify !== toOption(initialNotify)
+        ? { notifyBeforeMinutes: notify === 'none' ? null : Number(notify) }
+        : {}),
     });
     if (!parsed.success)
       return setLocalError(parsed.error.issues[0]?.message ?? 'Datos inválidos.');
@@ -98,6 +109,25 @@ export function ReminderForm({
           </select>
         </div>
       </div>
+      {time && (
+        <div className="flex flex-col gap-1.5 sm:max-w-xs">
+          <label htmlFor={`${title}-notify`} className="text-sm font-medium">
+            Aviso
+          </label>
+          <select
+            id={`${title}-notify`}
+            value={notify}
+            onChange={(e) => setNotify(e.target.value)}
+            className="field"
+          >
+            {NOTIFY_BEFORE_OPTIONS.map((o) => (
+              <option key={o.value} value={toOption(o.value)}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       {recurrence === 'weekly' && (
         <div className="flex gap-1.5" role="group" aria-label="Días de la semana">
           {WEEKDAYS.map((d) => {

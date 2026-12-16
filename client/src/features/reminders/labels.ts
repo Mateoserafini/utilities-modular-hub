@@ -18,6 +18,17 @@ export const RECURRENCE_OPTIONS: { value: Recurrence; label: string }[] = [
   { value: 'monthly', label: 'Cada mes' },
 ];
 
+/** Cuánto antes de su hora avisa un recordatorio con hora (`null` = sin aviso). */
+export const NOTIFY_BEFORE_OPTIONS: { value: number | null; label: string }[] = [
+  { value: null, label: 'Sin aviso' },
+  { value: 0, label: 'A su hora' },
+  { value: 5, label: '5 min antes' },
+  { value: 15, label: '15 min antes' },
+  { value: 30, label: '30 min antes' },
+  { value: 60, label: '1 hora antes' },
+  { value: 1440, label: '1 día antes' },
+];
+
 const MS_PER_DAY = 86_400_000;
 
 function daysBetween(from: string, to: string): number {

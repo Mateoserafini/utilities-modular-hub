@@ -31,6 +31,14 @@ const weekdaysSchema = z
   .refine((days) => new Set(days).size === days.length, 'Los días no pueden repetirse.')
   .transform((days) => [...days].sort((a, b) => a - b));
 
+/** Minutos de anticipación del aviso push: 0 = a su hora, null = sin aviso. */
+const notifyBeforeSchema = z
+  .number()
+  .int('Anticipación inválida.')
+  .min(0, 'Anticipación inválida.')
+  .max(1440, 'Anticipación inválida.')
+  .nullable();
+
 const recurrenceSchema = z.enum(RECURRENCES, { message: 'Repetición inválida.' });
 
 export interface ReminderSchedule {
@@ -76,6 +84,7 @@ const fields = {
   time: timeSchema.nullable(),
   recurrence: recurrenceSchema,
   weekdays: weekdaysSchema.nullable(),
+  notifyBeforeMinutes: notifyBeforeSchema,
 };
 
 export const createReminderInputSchema = z
@@ -86,6 +95,8 @@ export const createReminderInputSchema = z
     time: fields.time.default(null),
     recurrence: fields.recurrence.default('none'),
     weekdays: fields.weekdays.default(null),
+    // Sin enviar queda sin valor y la base aplica su default (0 = a su hora).
+    notifyBeforeMinutes: fields.notifyBeforeMinutes.optional(),
   })
   .superRefine((value, ctx) => {
     for (const issue of scheduleIssues(value)) {
@@ -119,6 +130,11 @@ export const reminderSchema = z.object({
   time: z.string().nullable(),
   recurrence: recurrenceSchema,
   weekdays: z.array(z.number()).nullable(),
+  /**
+   * Minutos antes de su hora en que avisa por push (0 = a su hora, null = sin aviso).
+   * Opcional en el contrato para no invalidar clientes y fixtures anteriores; el server siempre lo envía.
+   */
+  notifyBeforeMinutes: z.number().int().nullable().optional(),
   /** Cuándo se marcó hecho un recordatorio que no se repite. */
   doneAt: z.string().nullable(),
   /** Ocurrencias tachadas entre 60 días atrás y 60 días adelante, ordenadas. */
