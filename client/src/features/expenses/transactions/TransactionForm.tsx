@@ -151,10 +151,10 @@ export function TransactionForm(props: Props) {
         paymentMode,
       })
     : null;
-  const modeChanged = initial ? paymentMode !== initialMode : true;
-  const currencyChanged = initial ? currency !== initial.currency : foreign;
+  const paymentModeEdited = initial ? paymentMode !== initialMode : true;
+  const currencyEdited = initial ? currency !== initial.currency : foreign;
   // Al editar sin tocar moneda, modo ni tasa, se muestra el snapshot guardado y no el de hoy.
-  const showStored = !!initial && foreign && !currencyChanged && !modeChanged && !manualRate;
+  const showStored = !!initial && foreign && !currencyEdited && !paymentModeEdited && !manualRate;
   const breakdown = calc && normalizedAmount ? cardBreakdown(normalizedAmount, calc.details) : null;
   const manualTotal =
     manualRate && normalizedAmount
@@ -176,7 +176,7 @@ export function TransactionForm(props: Props) {
     if (foreign && rateInput.trim() && !manualRate) {
       return setLocalError('La cotización debe ser mayor a cero, con hasta 4 decimales.');
     }
-    if (foreign && auto.isError && !manualRate && (currencyChanged || modeChanged)) {
+    if (foreign && auto.isError && !manualRate && (currencyEdited || paymentModeEdited)) {
       return setLocalError('Ingresá la cotización manual.');
     }
     setLocalError(null);
@@ -186,9 +186,9 @@ export function TransactionForm(props: Props) {
       occurredAt,
       description: description.trim() || null,
       isRecurring,
-      ...(currencyChanged ? { currency } : {}),
+      ...(currencyEdited ? { currency } : {}),
       ...(foreign && manualRate ? { exchangeRate: manualRate } : {}),
-      ...(foreign && !manualRate && (currencyChanged || modeChanged) ? { paymentMode } : {}),
+      ...(foreign && !manualRate && (currencyEdited || paymentModeEdited) ? { paymentMode } : {}),
     };
     // Al editar, la categoría solo se envía si el usuario la cambió.
     if (props.initial) {
