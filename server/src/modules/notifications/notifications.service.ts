@@ -1,5 +1,11 @@
 import type { PushSubscriptionInput, TestPushResult } from '@hub/shared';
 import { getDb } from '../../config/db';
+import {
+  expensesNudgeJob,
+  habitsNudgeJob,
+  purgeDeliveriesJob,
+  reminderAlertsJob,
+} from './alerts.jobs';
 import * as repo from './notifications.repository';
 import type { PushPayload, PushSender } from './push-sender';
 
@@ -77,7 +83,12 @@ export interface TickContext {
 
 /** Una tarea del despertador (CU-18). Su nombre de función identifica la tarea en los logs. */
 export type TickJob = (ctx: TickContext) => Promise<void>;
-export const tickJobs: TickJob[] = [];
+export const tickJobs: TickJob[] = [
+  reminderAlertsJob,
+  expensesNudgeJob,
+  habitsNudgeJob,
+  purgeDeliveriesJob,
+];
 
 /** Corre cada tarea por separado: una que falla se loguea y no frena a las demás. */
 export async function runTick(jobs: TickJob[], ctx: TickContext): Promise<void> {

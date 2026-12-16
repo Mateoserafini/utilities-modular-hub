@@ -1,0 +1,613 @@
+import { count } from 'drizzle-orm';
+import request from 'supertest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { authResponseSchema, categoryListResponseSchema } from '@hub/shared';
+import { createApp } from '../../../app';
+import { closeDb, getDb } from '../../../config/db';
+import { notificationDeliveries, notificationPreferences } from '../../../db/schema';
+import { register } from '../../../test/auth-helpers';
+import { resetDb } from '../../../test/db';
+import type { PushPayload, PushSender, PushTarget } from '../push-sender';
+import type { QstashVerifier } from '../qstash-verifier';
+
+// Miércoles 9/12/2026, 09:00 en Buenos Aires (UTC-3).
+const NINE_BA = '2026-12-09T12:00:00Z';
+let now = new Date(NINE_BA);
+const at = (iso: string) => {
+  now = new Date(iso);
+};
+
+const send = vi.fn<(target: PushTarget, payload: PushPayload) => Promise<void>>(async () => {});
+const sender: PushSender = { publicKey: 'BKey', send };
+const verify = vi.fn<QstashVerifier>(async ({ signature }) => signature === 'valid-signature');
+const app = createApp({ now: () => now, pushSender: sender, qstashVerifier: verify });
+const withoutSender = createApp({ now: () => now, qstashVerifier: verify });
+
+const TICK = '/api/v1/internal/notifications/tick';
+const tick = (target = app) =>
+  request(target).post(TICK).set('Upstash-Signature', 'valid-signature').send('');
+
+beforeEach(async () => {
+  await resetDb();
+  send.mockReset();
+  send.mockImplementation(async () => {});
+  at(NINE_BA);
+});
+afterAll(closeDb);
+
+interface Session {
+  id: string;
+  auth: { Authorization: string };
+  endpoint: string;
+}
+
+let counter = 0;
+/** Usuario verificado con un dispositivo suscripto (salvo `subscribed: false`). */
+async function user(
+  options: { timezone?: string; subscribed?: boolean; email?: string } = {},
+): Promise<Session> {
+  counter += 1;
+  const email = options.email ?? `user${counter}@example.com`;
+  const res = await register(app, {
+    email,
+    ...(options.timezone ? { timezone: options.timezone } : {}),
+  });
+  const { data } = authResponseSchema.parse(res.body);
+  const session: Session = {
+    id: data.user.id,
+    auth: { Authorization: `Bearer ${data.accessToken}` },
+    endpoint: `https://fcm.googleapis.com/send/device-${counter}`,
+  };
+  if (options.subscribed !== false) {
+    const sub = await request(app)
+      .post('/api/v1/notifications/subscriptions')
+      .set(session.auth)
+      .send({
+        endpoint: session.endpoint,
+        keys: { p256dh: 'p256dh-secret-key', auth: 'auth-secret-key' },
+      });
+    expect(sub.status).toBe(201);
+  }
+  return session;
+}
+
+// Las preferencias todavía no se pueden fijar por la API en este módulo: se insertan directo.
+async function prefs(s: Session, values: Partial<typeof notificationPreferences.$inferInsert>) {
+  await getDb()
+    .insert(notificationPreferences)
+    .values({ userId: s.id, ...values });
+}
+
+async function reminder(s: Session, body: object) {
+  const res = await request(app).post('/api/v1/reminders').set(s.auth).send(body);
+  expect(res.status).toBe(201);
+  return res.body.data as { id: string };
+}
+
+async function disableModule(s: Session, key: string) {
+  const res = await request(app)
+    .patch(`/api/v1/users/me/modules/${key}`)
+    .set(s.auth)
+    .send({ enabled: false });
+  expect(res.status).toBe(200);
+}
+
+const deliveries = async () =>
+  (await getDb().select({ n: count() }).from(notificationDeliveries))[0]!.n;
+const sentTo = (endpoint: string) => send.mock.calls.filter(([t]) => t.endpoint === endpoint);
+
+describe('avisos de recordatorios', () => {
+  it('avisa a su hora, a todos los dispositivos, con título, hora y destino', async () => {
+    const s = await user();
+    await request(app)
+      .post('/api/v1/notifications/subscriptions')
+      .set(s.auth)
+      .send({
+        endpoint: 'https://fcm.googleapis.com/send/second',
+        keys: { p256dh: 'p256dh-secret-key', auth: 'auth-secret-key' },
+      });
+    await reminder(s, { title: 'Pagar patente', date: '2026-12-09', time: '09:00' });
+    expect((await tick()).status).toBe(200);
+    expect(send).toHaveBeenCalledTimes(2);
+    for (const [, payload] of send.mock.calls) {
+      expect(payload).toEqual({
+        title: 'Recordatorio',
+        body: 'Pagar patente · 09:00',
+        url: '/reminders',
+      });
+    }
+  });
+
+  it('un segundo tick, o dos a la vez, no repiten el aviso', async () => {
+    const s = await user();
+    await reminder(s, { title: 'Uno', date: '2026-12-09', time: '09:00' });
+    await Promise.all([tick(), tick()]);
+    await tick();
+    expect(sentTo(s.endpoint)).toHaveLength(1);
+    expect(await deliveries()).toBe(1);
+  });
+
+  it('ventana de 15 minutos: demorado sí, justo 15 minutos después o antes de la hora no', async () => {
+    const s = await user();
+    await reminder(s, { title: 'Uno', date: '2026-12-09', time: '09:00' });
+    at('2026-12-09T11:59:00Z');
+    await tick();
+    expect(send).not.toHaveBeenCalled();
+    at('2026-12-09T12:15:00Z');
+    await tick();
+    expect(send).not.toHaveBeenCalled();
+    at('2026-12-09T12:14:00Z');
+    await tick();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('con anticipación avisa antes y el cuerpo sigue mostrando la hora del recordatorio', async () => {
+    const s = await user();
+    await reminder(s, {
+      title: 'Turno',
+      date: '2026-12-09',
+      time: '09:00',
+      notifyBeforeMinutes: 15,
+    });
+    at('2026-12-09T11:45:00Z'); // 08:45 local
+    await tick();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0]![1].body).toBe('Turno · 09:00');
+    at('2026-12-09T12:00:00Z'); // la hora del recordatorio: ya avisó antes
+    await tick();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('con un día de anticipación avisa el día anterior', async () => {
+    const s = await user();
+    await reminder(s, {
+      title: 'Cumple',
+      date: '2026-12-10',
+      time: '09:00',
+      notifyBeforeMinutes: 1440,
+    });
+    await tick(); // 9/12 09:00 local
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('avisa un recordatorio de ayer cuando el aviso cae pasada la medianoche local', async () => {
+    const s = await user();
+    // 23:55 del 9/12 local; el tick llega a las 00:05 del 10/12 local.
+    await reminder(s, { title: 'Tarde', date: '2026-12-09', time: '23:55' });
+    at('2026-12-10T03:05:00Z');
+    await tick();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0]![1].body).toBe('Tarde · 23:55');
+  });
+
+  it('usa la zona del usuario, también con horario de verano (Nueva York, 9/3/2026)', async () => {
+    const s = await user({ timezone: 'America/New_York' });
+    await reminder(s, { title: 'Reunión', date: '2026-03-09', time: '09:00' });
+    at('2026-03-09T14:00:00Z'); // 09:00 con el desfase de invierno: todavía no era la hora
+    await tick();
+    expect(send).not.toHaveBeenCalled();
+    at('2026-03-09T13:00:00Z'); // 09:00 EDT (UTC-4)
+    await tick();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('agrupa varios del mismo tick en una sola notificación', async () => {
+    const s = await user();
+    await reminder(s, { title: 'Segundo', date: '2026-12-09', time: '09:05' });
+    await reminder(s, { title: 'Primero', date: '2026-12-09', time: '09:00' });
+    at('2026-12-09T12:10:00Z');
+    await tick();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0]![1]).toEqual({
+      title: '2 recordatorios',
+      body: 'Primero · Segundo',
+      url: '/reminders',
+    });
+    expect(await deliveries()).toBe(2);
+    // Uno nuevo en un tick posterior llega solo, sin repetir los anteriores.
+    await reminder(s, { title: 'Tercero', date: '2026-12-09', time: '09:12' });
+    at('2026-12-09T12:15:00Z');
+    await tick();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[1]![1]).toEqual({
+      title: 'Recordatorio',
+      body: 'Tercero · 09:12',
+      url: '/reminders',
+    });
+  });
+
+  it('un recordatorio que se repite avisa la ocurrencia de hoy y no la tachada', async () => {
+    const s = await user();
+    const r = await reminder(s, {
+      title: 'Agua',
+      date: '2026-12-01',
+      time: '09:00',
+      recurrence: 'daily',
+    });
+    const done = await request(app)
+      .post(`/api/v1/reminders/${r.id}/complete`)
+      .set(s.auth)
+      .send({ date: '2026-12-09' });
+    expect(done.status).toBe(200);
+    await tick();
+    expect(send).not.toHaveBeenCalled();
+    await request(app).delete(`/api/v1/reminders/${r.id}/complete?date=2026-12-09`).set(s.auth);
+    await tick();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0]![1].body).toBe('Agua · 09:00');
+  });
+
+  it('no avisa si está hecho, sin hora, con "Sin aviso" o ya pasó la ventana', async () => {
+    const s = await user();
+    const done = await reminder(s, { title: 'Hecho', date: '2026-12-09', time: '09:00' });
+    await request(app).post(`/api/v1/reminders/${done.id}/complete`).set(s.auth).send({});
+    await reminder(s, { title: 'Sin hora', date: '2026-12-09' });
+    await reminder(s, {
+      title: 'Sin aviso',
+      date: '2026-12-09',
+      time: '09:00',
+      notifyBeforeMinutes: null,
+    });
+    await reminder(s, { title: 'Ayer', date: '2026-12-08', time: '09:00' });
+    await tick();
+    expect(send).not.toHaveBeenCalled();
+    expect(await deliveries()).toBe(0);
+  });
+
+  it('solo avisa a usuarios con un dispositivo y solo lo suyo', async () => {
+    const ana = await user();
+    const beto = await user();
+    const sinDispositivo = await user({ subscribed: false });
+    await reminder(ana, { title: 'De Ana', date: '2026-12-09', time: '09:00' });
+    await reminder(beto, { title: 'De Beto', date: '2026-12-09', time: '09:00' });
+    await reminder(sinDispositivo, { title: 'Nadie', date: '2026-12-09', time: '09:00' });
+    await tick();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(sentTo(ana.endpoint)[0]![1].body).toBe('De Ana · 09:00');
+    expect(sentTo(beto.endpoint)[0]![1].body).toBe('De Beto · 09:00');
+    expect(await deliveries()).toBe(2);
+  });
+
+  it('sin envío configurado no manda ni registra nada, y después sí avisa', async () => {
+    const s = await user();
+    await reminder(s, { title: 'Uno', date: '2026-12-09', time: '09:00' });
+    expect((await tick(withoutSender)).status).toBe(200);
+    expect(await deliveries()).toBe(0);
+    await tick();
+    expect(sentTo(s.endpoint)).toHaveLength(1);
+  });
+
+  it.each([
+    ['el interruptor general apagado', { enabled: false }],
+    ['el tipo Recordatorios apagado', { remindersEnabled: false }],
+  ])('con %s no avisa', async (_name, values) => {
+    const s = await user();
+    await prefs(s, values);
+    await reminder(s, { title: 'Uno', date: '2026-12-09', time: '09:00' });
+    await tick();
+    expect(send).not.toHaveBeenCalled();
+    expect(await deliveries()).toBe(0);
+  });
+
+  it('con el módulo Recordatorios desactivado no avisa', async () => {
+    const s = await user();
+    await reminder(s, { title: 'Uno', date: '2026-12-09', time: '09:00' });
+    await disableModule(s, 'reminders');
+    await tick();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('el horario silencioso (incluso el que cruza la medianoche) no frena los recordatorios', async () => {
+    const s = await user();
+    await prefs(s, { quietStart: '22:00', quietEnd: '10:00' });
+    await reminder(s, { title: 'Uno', date: '2026-12-09', time: '09:00' });
+    await tick();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('borra los avisos de más de 30 días y conserva los recientes', async () => {
+    const s = await user();
+    await reminder(s, { title: 'Uno', date: '2026-12-09', time: '09:00' });
+    await tick();
+    expect(await deliveries()).toBe(1);
+    at('2027-01-07T12:00:00Z'); // 29 días
+    await tick();
+    expect(await deliveries()).toBe(1);
+    at('2027-01-09T12:00:00Z'); // 31 días
+    await tick();
+    expect(await deliveries()).toBe(0);
+  });
+
+  it('purga aunque no haya envío configurado', async () => {
+    const s = await user();
+    await reminder(s, { title: 'Uno', date: '2026-12-09', time: '09:00' });
+    await tick();
+    at('2027-01-09T12:00:00Z');
+    await tick(withoutSender);
+    expect(await deliveries()).toBe(0);
+  });
+});
+
+const EXPENSES_BODY = '¿Gastaste algo hoy? Anotalo en un toque.';
+// 21:00 en Buenos Aires del 9/12.
+const NINE_PM = '2026-12-10T00:00:00Z';
+
+async function expenseCategory(s: Session, type: 'expense' | 'income') {
+  const res = await request(app).get('/api/v1/expenses/categories').set(s.auth);
+  return categoryListResponseSchema.parse(res.body).data.find((c) => c.type === type)!.id;
+}
+
+async function addTransaction(s: Session, type: 'expense' | 'income', occurredAt: string) {
+  const res = await request(app)
+    .post('/api/v1/expenses/transactions')
+    .set(s.auth)
+    .send({ type, amount: '100', categoryId: await expenseCategory(s, type), occurredAt });
+  expect(res.status).toBe(201);
+}
+
+describe('empujoncito de gastos', () => {
+  it('por defecto está apagado', async () => {
+    await user();
+    at(NINE_PM);
+    await tick();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('avisa a su hora, una sola vez por día', async () => {
+    const s = await user();
+    await prefs(s, { expensesNudgeEnabled: true });
+    at(NINE_PM);
+    await tick();
+    await tick();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0]![1]).toEqual({
+      title: 'Gastos',
+      body: EXPENSES_BODY,
+      url: '/expenses',
+    });
+    at('2026-12-10T00:10:00Z');
+    await tick();
+    expect(send).toHaveBeenCalledTimes(1);
+    at('2026-12-11T00:00:00Z'); // el día siguiente
+    await tick();
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('respeta su ventana: [hora, hora + 15 min)', async () => {
+    const s = await user();
+    await prefs(s, { expensesNudgeEnabled: true });
+    at('2026-12-09T23:59:00Z');
+    await tick();
+    at('2026-12-10T00:15:00Z');
+    await tick();
+    expect(send).not.toHaveBeenCalled();
+    at('2026-12-10T00:14:00Z');
+    await tick();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('usa la hora elegida', async () => {
+    const s = await user();
+    await prefs(s, { expensesNudgeEnabled: true, expensesNudgeTime: '18:30' });
+    at(NINE_PM);
+    await tick();
+    expect(send).not.toHaveBeenCalled();
+    at('2026-12-09T21:30:00Z');
+    await tick();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('no avisa si hoy ya hay un gasto, pero un ingreso o un gasto de otro día no cuentan', async () => {
+    const s = await user();
+    await prefs(s, { expensesNudgeEnabled: true });
+    await addTransaction(s, 'income', '2026-12-09');
+    await addTransaction(s, 'expense', '2026-12-08');
+    at(NINE_PM);
+    await tick();
+    expect(send).toHaveBeenCalledTimes(1);
+
+    const otro = await user();
+    await prefs(otro, { expensesNudgeEnabled: true });
+    await addTransaction(otro, 'expense', '2026-12-09');
+    send.mockClear();
+    await tick();
+    expect(sentTo(otro.endpoint)).toHaveLength(0);
+  });
+
+  it('"hoy" es el de la zona del usuario, no el de UTC', async () => {
+    const s = await user();
+    await prefs(s, { expensesNudgeEnabled: true });
+    // Son las 00:00 del 10/12 en UTC pero las 21:00 del 9/12 local: el gasto del 9 cuenta.
+    await addTransaction(s, 'expense', '2026-12-09');
+    at(NINE_PM);
+    await tick();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['el interruptor general apagado', { enabled: false }],
+    ['horario silencioso 20:00 → 22:00', { quietStart: '20:00', quietEnd: '22:00' }],
+    [
+      'horario silencioso que cruza la medianoche 18:00 → 08:00',
+      { quietStart: '18:00', quietEnd: '08:00' },
+    ],
+  ])('con %s no avisa y no lo registra', async (_name, values) => {
+    const s = await user();
+    await prefs(s, { expensesNudgeEnabled: true, ...values });
+    at(NINE_PM);
+    await tick();
+    expect(send).not.toHaveBeenCalled();
+    expect(await deliveries()).toBe(0);
+  });
+
+  it('el horario silencioso que cruza la medianoche frena también después de las 00:00', async () => {
+    const s = await user();
+    await prefs(s, {
+      expensesNudgeEnabled: true,
+      expensesNudgeTime: '07:30',
+      quietStart: '22:00',
+      quietEnd: '08:00',
+    });
+    at('2026-12-09T10:30:00Z'); // 07:30 local
+    await tick();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('un horario silencioso que no incluye la hora no frena', async () => {
+    const s = await user();
+    await prefs(s, { expensesNudgeEnabled: true, quietStart: '22:00', quietEnd: '08:00' });
+    at(NINE_PM);
+    await tick();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('con el módulo Gastos desactivado no avisa', async () => {
+    const s = await user();
+    await prefs(s, { expensesNudgeEnabled: true });
+    await disableModule(s, 'expenses');
+    at(NINE_PM);
+    await tick();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('sin dispositivo o sin envío configurado no avisa ni registra', async () => {
+    const sin = await user({ subscribed: false });
+    await prefs(sin, { expensesNudgeEnabled: true });
+    const con = await user();
+    await prefs(con, { expensesNudgeEnabled: true });
+    at(NINE_PM);
+    await tick(withoutSender);
+    expect(send).not.toHaveBeenCalled();
+    expect(await deliveries()).toBe(0);
+    await tick();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(sentTo(con.endpoint)).toHaveLength(1);
+  });
+});
+
+// 20:00 en Buenos Aires del miércoles 9/12.
+const EIGHT_PM = '2026-12-09T23:00:00Z';
+
+async function habit(s: Session, body: object = {}) {
+  const res = await request(app)
+    .post('/api/v1/habits')
+    .set(s.auth)
+    .send({ name: `Hábito ${counter++}`, ...body });
+  expect(res.status).toBe(201);
+  return res.body.data as { id: string };
+}
+const check = (s: Session, id: string) =>
+  request(app).post(`/api/v1/habits/${id}/toggle`).set(s.auth).send({});
+
+describe('empujoncito de hábitos', () => {
+  it('por defecto está apagado', async () => {
+    const s = await user();
+    await habit(s);
+    at(EIGHT_PM);
+    await tick();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('cuenta los que faltan, una vez por día', async () => {
+    const s = await user();
+    await prefs(s, { habitsNudgeEnabled: true });
+    const done = await habit(s);
+    await habit(s);
+    await habit(s);
+    await check(s, done.id);
+    at(EIGHT_PM);
+    await tick();
+    await tick();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0]![1]).toEqual({
+      title: 'Hábitos',
+      body: 'Te faltan 2 hábitos de hoy.',
+      url: '/habits',
+    });
+  });
+
+  it('con uno solo usa el singular', async () => {
+    const s = await user();
+    await prefs(s, { habitsNudgeEnabled: true });
+    await habit(s);
+    at(EIGHT_PM);
+    await tick();
+    expect(send.mock.calls[0]![1].body).toBe('Te falta 1 hábito de hoy.');
+  });
+
+  it('no avisa si no queda ninguno', async () => {
+    const s = await user();
+    await prefs(s, { habitsNudgeEnabled: true });
+    await check(s, (await habit(s)).id);
+    at(EIGHT_PM);
+    await tick();
+    expect(send).not.toHaveBeenCalled();
+    expect(await deliveries()).toBe(0);
+  });
+
+  it('no avisa sin hábitos', async () => {
+    const s = await user();
+    await prefs(s, { habitsNudgeEnabled: true });
+    at(EIGHT_PM);
+    await tick();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('solo cuenta los que tocan hoy (días ISO: lunes = 1, miércoles = 3) y los activos', async () => {
+    const s = await user();
+    await prefs(s, { habitsNudgeEnabled: true });
+    await habit(s, { frequencyType: 'weekdays', targetDays: [1] }); // lunes: hoy no
+    await habit(s, { frequencyType: 'weekdays', targetDays: [3, 5] }); // miércoles: sí
+    const archived = await habit(s);
+    await check(s, archived.id);
+    await request(app).delete(`/api/v1/habits/${archived.id}`).set(s.auth); // con historial: se archiva
+    at(EIGHT_PM);
+    await tick();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0]![1].body).toBe('Te falta 1 hábito de hoy.');
+  });
+
+  it('respeta su ventana, el horario silencioso y el interruptor general', async () => {
+    const quiet = await user();
+    await prefs(quiet, { habitsNudgeEnabled: true, quietStart: '19:00', quietEnd: '21:00' });
+    await habit(quiet);
+    const off = await user();
+    await prefs(off, { habitsNudgeEnabled: true, enabled: false });
+    await habit(off);
+    const normal = await user();
+    await prefs(normal, { habitsNudgeEnabled: true });
+    await habit(normal);
+    at('2026-12-09T22:59:00Z');
+    await tick();
+    at('2026-12-09T23:15:00Z');
+    await tick();
+    expect(send).not.toHaveBeenCalled();
+    at('2026-12-09T23:10:00Z');
+    await tick();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(sentTo(normal.endpoint)).toHaveLength(1);
+  });
+
+  it('con el módulo Hábitos desactivado no avisa', async () => {
+    const s = await user();
+    await prefs(s, { habitsNudgeEnabled: true });
+    await habit(s);
+    await disableModule(s, 'habits');
+    at(EIGHT_PM);
+    await tick();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('los dos empujoncitos son independientes', async () => {
+    const s = await user();
+    await prefs(s, {
+      expensesNudgeEnabled: true,
+      expensesNudgeTime: '20:00',
+      habitsNudgeEnabled: true,
+    });
+    await habit(s);
+    at(EIGHT_PM);
+    await tick();
+    expect(send.mock.calls.map(([, p]) => p.title).sort()).toEqual(['Gastos', 'Hábitos']);
+  });
+});
