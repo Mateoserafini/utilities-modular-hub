@@ -28,6 +28,8 @@ export const reminders = pgTable(
     time: time('time'),
     recurrence: varchar('recurrence', { length: 16 }).notNull().default('none'),
     weekdays: smallint('weekdays').array(),
+    // Minutos de anticipación del aviso (0 = a su hora); null = sin aviso.
+    notifyBeforeMinutes: smallint('notify_before_minutes').default(0),
     doneAt: timestamp('done_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -47,6 +49,7 @@ export const reminders = pgTable(
       sql`(${t.recurrence} = 'weekly' AND ${t.weekdays} IS NOT NULL AND cardinality(${t.weekdays}) > 0) OR (${t.recurrence} <> 'weekly' AND ${t.weekdays} IS NULL)`,
     ),
     check('reminders_time_needs_date_check', sql`${t.time} IS NULL OR ${t.date} IS NOT NULL`),
+    check('reminders_notify_before_check', sql`${t.notifyBeforeMinutes} BETWEEN 0 AND 1440`),
   ],
 );
 
