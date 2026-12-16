@@ -1,11 +1,16 @@
 import express, { Router, type RequestHandler } from 'express';
-import { deleteSubscriptionInputSchema, pushSubscriptionInputSchema } from '@hub/shared';
+import {
+  deleteSubscriptionInputSchema,
+  pushSubscriptionInputSchema,
+  updateNotificationPreferencesInputSchema,
+} from '@hub/shared';
 import { ServiceUnavailableError, UnauthorizedError } from '../../core/errors/app-error';
 import { getUserId, requireAuth } from '../../core/middleware/auth-jwt';
 import { userRateLimit } from '../../core/middleware/rate-limit';
 import { requireVerified } from '../../core/middleware/require-verified';
 import { validateBody } from '../../core/middleware/validate';
 import * as service from './notifications.service';
+import * as preferences from './preferences.service';
 import type { PushSender } from './push-sender';
 import type { QstashVerifier } from './qstash-verifier';
 
@@ -29,6 +34,18 @@ export function createNotificationsRouter(options: { pushSender?: PushSender }):
   });
 
   router.use(requireAuth, requireVerified);
+
+  // Las preferencias son de la cuenta y no dependen de VAPID: sin `requirePush`.
+  router.get('/preferences', async (req, res) => {
+    res.json({ data: await preferences.get(getUserId(req)) });
+  });
+  router.patch(
+    '/preferences',
+    validateBody(updateNotificationPreferencesInputSchema),
+    async (req, res) => {
+      res.json({ data: await preferences.update(getUserId(req), req.body) });
+    },
+  );
 
   router.post(
     '/subscriptions',

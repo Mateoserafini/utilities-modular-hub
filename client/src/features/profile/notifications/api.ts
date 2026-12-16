@@ -1,7 +1,10 @@
 import {
+  notificationPreferencesResponseSchema,
   testPushResponseSchema,
   vapidPublicKeyResponseSchema,
+  type NotificationPreferences,
   type TestPushResult,
+  type UpdateNotificationPreferencesInput,
 } from '@hub/shared';
 import { apiRequest } from '../../../core/api/http';
 
@@ -29,6 +32,26 @@ export async function sendTestNotification(): Promise<TestPushResult> {
     await apiRequest('/api/v1/notifications/test', {
       method: 'POST',
       schema: testPushResponseSchema,
+    })
+  ).data;
+}
+
+export async function fetchNotificationPreferences(): Promise<NotificationPreferences> {
+  return (
+    await apiRequest('/api/v1/notifications/preferences', {
+      schema: notificationPreferencesResponseSchema,
+    })
+  ).data;
+}
+
+export async function updateNotificationPreferences(
+  input: UpdateNotificationPreferencesInput,
+): Promise<NotificationPreferences> {
+  return (
+    await apiRequest('/api/v1/notifications/preferences', {
+      method: 'PATCH',
+      body: input,
+      schema: notificationPreferencesResponseSchema,
     })
   ).data;
 }

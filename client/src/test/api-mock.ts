@@ -24,11 +24,30 @@ export const unmatchedRequests: string[] = [];
 
 type Route = (body: unknown, method: string, url: URL) => [number, unknown?];
 
+/** Preferencias de avisos por defecto (CU-18): Perfil las pide siempre. Una ruta propia la pisa. */
+export const defaultNotificationPreferences = {
+  data: {
+    enabled: true,
+    remindersEnabled: true,
+    expensesNudgeEnabled: false,
+    expensesNudgeTime: '21:00',
+    habitsNudgeEnabled: false,
+    habitsNudgeTime: '20:00',
+    quietStart: null,
+    quietEnd: null,
+  },
+};
+
+const defaultRoutes: Record<string, Route> = {
+  '/notifications/preferences': () => [200, defaultNotificationPreferences],
+};
+
 export function mockApi(routes: Record<string, Route>) {
+  const allRoutes = { ...defaultRoutes, ...routes };
   const fn = vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const url = String(input);
     const parsed = new URL(url, 'http://localhost');
-    const route = Object.entries(routes).find(([path]) => parsed.pathname.endsWith(path));
+    const route = Object.entries(allRoutes).find(([path]) => parsed.pathname.endsWith(path));
     const body = typeof init.body === 'string' ? JSON.parse(init.body) : undefined;
     if (!route) {
       const unmatched = `Unmocked: ${init.method ?? 'GET'} ${parsed.pathname}`;

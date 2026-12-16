@@ -7,6 +7,7 @@ import { TextField } from '../../core/components/TextField';
 import { FormError } from '../auth/FormError';
 import { AvatarField } from './AvatarField';
 import { CardPreferences } from './CardPreferences';
+import { NotificationPreferencesForm } from './notifications/NotificationPreferencesForm';
 import { NotificationsSection } from './notifications/NotificationsSection';
 import { useMe, useUpdateMe } from './useMe';
 
@@ -136,6 +137,7 @@ export function ProfilePage() {
           <ProfileForm me={data} />
           {data.user.baseCurrency === 'ARS' && <CardPreferences me={data} />}
           <NotificationsSection />
+          <NotificationPreferencesForm />
         </>
       ) : (
         <p className="text-sm text-ink-muted" role="status">

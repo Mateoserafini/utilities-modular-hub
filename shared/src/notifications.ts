@@ -45,3 +45,38 @@ export const testPushResponseSchema = z.object({
   data: z.object({ sent: z.number().int().min(0), failed: z.number().int().min(0) }),
 });
 export type TestPushResult = z.infer<typeof testPushResponseSchema>['data'];
+
+const timeOfDay = z
+  .string({ message: 'La hora debe tener el formato HH:MM.' })
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'La hora debe tener el formato HH:MM.');
+
+export const QUIET_INCOMPLETE_MESSAGE = 'Completá el inicio y el fin del horario silencioso.';
+export const QUIET_EQUAL_MESSAGE =
+  'El horario silencioso no puede empezar y terminar a la misma hora.';
+
+/** Qué avisos recibe el usuario (CU-18). Horas locales `HH:MM`; sin horario silencioso, `null`. */
+export const notificationPreferencesSchema = z.object({
+  enabled: z.boolean(),
+  remindersEnabled: z.boolean(),
+  expensesNudgeEnabled: z.boolean(),
+  expensesNudgeTime: timeOfDay,
+  habitsNudgeEnabled: z.boolean(),
+  habitsNudgeTime: timeOfDay,
+  quietStart: timeOfDay.nullable(),
+  quietEnd: timeOfDay.nullable(),
+});
+export type NotificationPreferences = z.infer<typeof notificationPreferencesSchema>;
+
+export const notificationPreferencesResponseSchema = z.object({
+  data: notificationPreferencesSchema,
+});
+
+/** Edición parcial: al menos un campo; los desconocidos se descartan. */
+export const updateNotificationPreferencesInputSchema = notificationPreferencesSchema
+  .partial()
+  .refine((input) => Object.values(input).some((value) => value !== undefined), {
+    message: 'Enviá al menos un campo para actualizar.',
+  });
+export type UpdateNotificationPreferencesInput = z.infer<
+  typeof updateNotificationPreferencesInputSchema
+>;
