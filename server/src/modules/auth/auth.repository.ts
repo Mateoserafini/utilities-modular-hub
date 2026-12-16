@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull, lte } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, lte, ne } from 'drizzle-orm';
 import { MODULE_KEYS } from '@hub/shared';
 import type { Executor } from '../../config/db';
 import {
@@ -196,7 +196,32 @@ export async function replacePasswordResetToken(
   await db.insert(passwordResetTokens).values(values);
 }
 
-/** Cuándo se emitió el token de recuperación vigente del usuario. */
+/** Guarda un token de recuperación sin tocar los anteriores del usuario. */
+export async function insertPasswordResetToken(
+  db: Executor,
+  values: { userId: string; tokenHash: string; createdAt: Date; expiresAt: Date },
+): Promise<void> {
+  await db.insert(passwordResetTokens).values(values);
+}
+
+export async function deletePasswordResetToken(db: Executor, tokenHash: string): Promise<void> {
+  await db.delete(passwordResetTokens).where(eq(passwordResetTokens.tokenHash, tokenHash));
+}
+
+/** Borra los tokens de recuperación del usuario salvo el indicado. */
+export async function deleteOtherPasswordResetTokens(
+  db: Executor,
+  userId: string,
+  keepTokenHash: string,
+): Promise<void> {
+  await db
+    .delete(passwordResetTokens)
+    .where(
+      and(eq(passwordResetTokens.userId, userId), ne(passwordResetTokens.tokenHash, keepTokenHash)),
+    );
+}
+
+/** Cuándo se emitió el token de recuperación más reciente del usuario. */
 export async function findPasswordResetTokenCreatedAt(
   db: Executor,
   userId: string,
@@ -205,6 +230,7 @@ export async function findPasswordResetTokenCreatedAt(
     .select({ createdAt: passwordResetTokens.createdAt })
     .from(passwordResetTokens)
     .where(eq(passwordResetTokens.userId, userId))
+    .orderBy(desc(passwordResetTokens.createdAt))
     .limit(1);
   return row?.createdAt;
 }

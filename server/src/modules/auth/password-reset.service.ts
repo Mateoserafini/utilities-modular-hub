@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { RESET_TOKEN_TTL_MINUTES } from '@hub/shared';
 import { getDb } from '../../config/db';
 import { AppError } from '../../core/errors/app-error';
 import * as repo from './auth.repository';
@@ -7,7 +8,7 @@ import { passwordResetEmail, type Mailer } from './mailer';
 import { hashPassword } from './password';
 import { hashToken } from './tokens';
 
-export const RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
+export const RESET_TOKEN_TTL_MS = RESET_TOKEN_TTL_MINUTES * 60 * 1000;
 export const RESET_COOLDOWN_MS = 60 * 1000;
 export const RESET_HOURLY_CAP = 5;
 export const RESET_WINDOW_MS = 60 * 60 * 1000;
@@ -30,19 +31,35 @@ export async function isInResetCooldown(userId: string): Promise<boolean> {
   return !!issuedAt && issuedAt.getTime() + RESET_COOLDOWN_MS > Date.now();
 }
 
-/** Manda el mail y recién entonces guarda el token (invalida los anteriores). */
+/**
+ * Guarda el token nuevo, manda el mail y, solo si salió, borra los anteriores del usuario. Si el
+ * envío falla se borra el nuevo y los anteriores siguen sirviendo: un mail enviado nunca lleva un
+ * link que no se guardó.
+ */
 async function sendAndIssue(mailer: Mailer, appUrl: string, user: ResetUser): Promise<void> {
+  const db = getDb();
   const token = randomBytes(32).toString('base64url');
-  await mailer(passwordResetEmail(user, `${appUrl}/reset-password?token=${token}`));
+  const tokenHash = hashToken(token);
   const now = Date.now();
-  await getDb().transaction((tx) =>
-    repo.replacePasswordResetToken(tx, {
-      userId: user.id,
-      tokenHash: hashToken(token),
-      createdAt: new Date(now),
-      expiresAt: new Date(now + RESET_TOKEN_TTL_MS),
-    }),
-  );
+  await repo.insertPasswordResetToken(db, {
+    userId: user.id,
+    tokenHash,
+    createdAt: new Date(now),
+    expiresAt: new Date(now + RESET_TOKEN_TTL_MS),
+  });
+  try {
+    await mailer(passwordResetEmail(user, `${appUrl}/reset-password?token=${token}`));
+  } catch (err) {
+    // Si el borrado también falla, el token nuevo no lo conoce nadie: vence solo.
+    await repo.deletePasswordResetToken(db, tokenHash).catch(() => undefined);
+    throw err;
+  }
+  try {
+    await repo.deleteOtherPasswordResetTokens(db, user.id, tokenHash);
+  } catch (err) {
+    // El mail ya salió con un link guardado y válido: no se borra, solo se avisa.
+    logSendFailure('auth.password_reset.cleanup_failed', user.id, err);
+  }
 }
 
 /**

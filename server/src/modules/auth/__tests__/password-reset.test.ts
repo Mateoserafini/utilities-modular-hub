@@ -211,6 +211,31 @@ describe('POST /api/v1/auth/forgot-password', () => {
     expect((await reset(app, { token: second, password: NEW_PASSWORD })).status).toBe(200);
   });
 
+  it('guarda el token nuevo antes de enviar y borra los anteriores solo después de un envío exitoso', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { sent, mailer: base } = fakeMailer();
+    const during: string[][] = [];
+    let spying = false;
+    const mailer: Mailer = async (message) => {
+      if (spying) {
+        during.push((await resetRows()).map((row) => row.token_hash));
+        expect(tokenOf(message)).toBeTruthy();
+      }
+      await base(message);
+    };
+    const app = createApp({ mailer });
+    await registered(app);
+    const first = await requestToken(app, sent);
+    advance(61_000);
+    spying = true;
+    const second = await requestToken(app, sent);
+    expect(during).toHaveLength(1);
+    expect([...during[0]!].sort()).toEqual([sha256(first), sha256(second)].sort());
+    expect((await resetRows()).map((row) => row.token_hash)).toEqual([sha256(second)]);
+    expect((await reset(app, { token: first, password: NEW_PASSWORD })).status).toBe(400);
+    expect((await reset(app, { token: second, password: NEW_PASSWORD })).status).toBe(200);
+  });
+
   describe('límites por cuenta (60 s y 5 por hora): siempre 202, sin avisar', () => {
     it('un segundo pedido dentro de los 60 s responde 202 igual, sin mail y con el token intacto', async () => {
       vi.useFakeTimers({ toFake: ['Date'] });
@@ -318,6 +343,31 @@ describe('POST /api/v1/auth/forgot-password', () => {
       expect(sent).toHaveLength(5);
     });
 
+    it('el token nuevo queda inutilizable (400 INVALID_TOKEN) y el link anterior sigue sirviendo', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { sent, state, mailer: base } = flakyMailer();
+      const attempted: MailMessage[] = [];
+      const mailer: Mailer = async (message) => {
+        attempted.push(message);
+        await base(message);
+      };
+      const app = createApp({ mailer });
+      await registered(app);
+      sent.length = 0;
+      const oldToken = await requestToken(app, sent);
+      advance(61_000);
+      state.failing = true;
+      expect((await forgot(app)).status).toBe(202);
+      const lostToken = tokenOf(attempted.at(-1)!);
+      expect(lostToken).not.toBe(oldToken);
+      expect((await resetRows()).map((row) => row.token_hash)).toEqual([sha256(oldToken)]);
+      const res = await reset(app, { token: lostToken, password: NEW_PASSWORD });
+      expect(res.status).toBe(400);
+      expect(apiErrorSchema.parse(res.body).error).toMatchObject(INVALID_TOKEN);
+      expect((await reset(app, { token: oldToken, password: NEW_PASSWORD })).status).toBe(200);
+    });
+
     it('no deja el link anterior inutilizado', async () => {
       vi.useFakeTimers({ toFake: ['Date'] });
       vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -410,6 +460,28 @@ describe('rate limit de forgot-password por IP', () => {
       { event: 'auth.rate_limit.store_error', name: 'forgot-user' },
     ]);
     expect(JSON.stringify(warn.mock.calls)).not.toContain('ana@example.com');
+  });
+
+  it('si falla la consulta de la espera → el mismo 202 que un email desconocido, sin enviar ni guardar nada', async () => {
+    const { sent, mailer } = fakeMailer();
+    const app = createApp({ mailer });
+    await registered(app);
+    sent.length = 0;
+    const unknown = await forgot(app, 'nadie@example.com');
+    const db = getDb();
+    const realSelect = db.select.bind(db);
+    let calls = 0;
+    // La primera consulta (buscar la cuenta) sigue; la siguiente (la espera) falla.
+    vi.spyOn(db, 'select').mockImplementation(((...args: unknown[]) => {
+      if (++calls > 1) throw new Error('db caída con ana@example.com');
+      return (realSelect as (...a: unknown[]) => unknown)(...args);
+    }) as never);
+    const known = await forgot(app);
+    expect(calls).toBeGreaterThan(1);
+    expect(known.status).toBe(202);
+    expect(known.body).toEqual(unknown.body);
+    expect(sent).toHaveLength(0);
+    expect(await resetRows()).toHaveLength(0);
   });
 
   it('si falla la base del limitador por IP → 503 sin mandar el mail y con el log sin datos personales', async () => {
