@@ -21,19 +21,71 @@
 
 ## Próximos pasos recomendados
 
-1. **Vos: revisión en los tres dispositivos** (web en Desktop, iPhone con la PWA instalada y Android), con las notificaciones activadas en cada uno desde Perfil:
-   - [ ] "Probar notificación" llega y al tocarla abre la app.
-   - [ ] Un recordatorio con hora y "A su hora" avisa (hasta 5 minutos después); uno con "15 min antes" avisa antes; uno tachado no avisa.
-   - [ ] Dos recordatorios a la misma hora llegan agrupados en una sola notificación.
-   - [ ] "¿Gastaste algo hoy?" prendido a una hora cercana avisa si hoy no hay gastos, y no avisa si ya cargaste uno.
-   - [ ] "Hábitos pendientes" avisa "Te faltan N hábitos de hoy." con hábitos sin marcar.
-   - [ ] El horario silencioso frena los empujoncitos pero no los recordatorios; el interruptor general apaga todo.
-   - [ ] Tocar cada aviso abre su pantalla (Recordatorios, Gastos, Hábitos).
-   - [ ] Android: instalar la PWA y probar todo lo anterior (primera vez en Android).
-   - [ ] Recuperar contraseña: el mail dice "30 minutos" y el link funciona; reenviar la verificación de email funciona.
-2. Borrar la rama de Neon `backup-pre-migrate-20261215-2334` (y el respaldo que cree la próxima publicación) cuando la revisión esté bien.
+1. **Vos: revisión de todo lo publicado en la Sesión 10 y 11** (guía detallada abajo, en "Revisión en dispositivos").
+2. Borrar las ramas de respaldo de Neon (`backup-pre-migrate-20261215-2334`, `backup-pre-migrate-20261216-1037` y la de la publicación de la demo) cuando la revisión esté bien.
 3. Fase 4: la vista de calendario (ver abajo).
 4. Los hallazgos de Media que quedan y después Baja.
+
+## Revisión en dispositivos
+
+Plataformas: **PC** = navegador de escritorio (Chrome o Edge) en https://modular-hub.matuserafini.com, y la app de escritorio si la tenés instalada; **iPhone** = la app instalada desde Safari (Compartir → Agregar a pantalla de inicio), las notificaciones no andan en Safari sin instalar; **Android** = Chrome, instalada con "Instalar app" o "Agregar a pantalla principal" (primera prueba en Android).
+
+Antes de empezar: si ves "Hay una versión nueva", tocá **Recargar**. Las notificaciones llegan con el despertador de QStash, que pasa cada 5 minutos: esperá hasta 5 minutos después de la hora elegida.
+
+### A. Notificaciones: activar (PC, iPhone, Android)
+
+- [ ] Perfil → Notificaciones → "Activar en este dispositivo" pide el permiso al tocarlo (no antes).
+- [ ] "Probar notificación" llega y muestra "Enviada a N dispositivo(s)."; N cuenta todos tus dispositivos activos.
+- [ ] Tocar la notificación abre la app en Perfil.
+- [ ] "Desactivar en este dispositivo" y volver a activar funciona.
+- [ ] Android: es la primera vez; probar todo este bloque con la app instalada.
+
+### B. Avisos de recordatorios (activar en PC, recibir en los tres)
+
+Creá los recordatorios en un dispositivo; el aviso llega a todos los que tengan las notificaciones activas.
+
+- [ ] Recordatorio para hoy, hora = ahora + 10 min, "Aviso: A su hora" → llega "Recordatorio" / "<título> · HH:MM" a esa hora (hasta 5 min después).
+- [ ] Otro con "15 min antes" → llega 15 minutos antes de su hora, y el cuerpo muestra la hora del recordatorio.
+- [ ] Dos recordatorios a la misma hora → llega **una sola** notificación "2 recordatorios" con los dos títulos.
+- [ ] Uno que tachás antes de su hora → no avisa.
+- [ ] Uno con "Sin aviso" o sin hora → no avisa.
+- [ ] Tocar el aviso abre Recordatorios.
+- [ ] El campo "Aviso" solo aparece cuando elegís una hora (PC y celular).
+
+### C. Empujoncitos y preferencias (configurar en PC o celular, recibir en los tres)
+
+Perfil → "Qué avisos recibir". Las preferencias son de la cuenta: valen para todos tus dispositivos.
+
+- [ ] Prender "¿Gastaste algo hoy?" con la hora = ahora + 10 min y "Guardar avisos" → muestra "Avisos guardados." y persiste al recargar.
+- [ ] Sin gastos cargados hoy → llega "Gastos" / "¿Gastaste algo hoy? Anotalo en un toque."; al tocarlo abre Gastos.
+- [ ] Al día siguiente (o con otra cuenta), cargar un gasto antes de la hora → no avisa. Un ingreso no cuenta como gasto.
+- [ ] Prender "Hábitos pendientes" con hábitos de hoy sin marcar → llega "Te faltan N hábitos de hoy." (o "Te falta 1 hábito de hoy."); abre Hábitos.
+- [ ] Horario silencioso que incluya la hora del empujoncito → el empujoncito no llega, pero un recordatorio en ese horario **sí** llega.
+- [ ] Apagar "Recibir avisos" → no llega nada (la "Probar notificación" sí).
+- [ ] Desactivar el módulo Gastos o Hábitos en Módulos → no llega su empujoncito.
+- [ ] Cada empujoncito llega una sola vez por día.
+
+### D. Cuenta demo (PC y un celular, sin sesión: ventana privada o cerrar sesión)
+
+- [ ] "Probar sin registrarte" aparece en la landing (`/`) y en el login.
+- [ ] Al tocarlo entra al Resumen con datos: gastos del mes (ARS y uno en USD), hábitos "Tomar agua" y "Leer 20 minutos" con racha, recordatorios para hoy y los próximos días.
+- [ ] Arriba aparece "Cuenta demo: se borra en 24 horas." con "Crear cuenta".
+- [ ] "Crear cuenta" cierra la demo y lleva al registro vacío.
+- [ ] En Perfil no se puede subir foto ("No disponible en la cuenta demo…") y no se ve el email.
+- [ ] Se pueden activar notificaciones en la demo (opcional).
+- [ ] Al día siguiente, esa demo ya no existe: la sesión manda a `/login`.
+- [ ] En un celular, la franja de la demo no tapa el menú ni desborda.
+
+### E. Arreglos de cuenta (PC)
+
+- [ ] "¿Olvidaste tu contraseña?" con tu email → el mail dice "30 minutos" y su link cambia la contraseña.
+- [ ] Pedirlo dos veces seguidas → el segundo no manda otro mail (espera de 60 s) y el link del primero sigue sirviendo.
+- [ ] Un link ya usado muestra el error de link inválido con la opción de pedir otro.
+
+### F. Lo de siempre, rápido (iPhone y Android)
+
+- [ ] Login, Gastos (cargar un USD), Hábitos (marcar uno), Recordatorios (tachar uno), Dividir gastos y Cómo pagar abren y funcionan.
+- [ ] Sin scroll horizontal y el menú lateral abre y cierra.
 
 ## Recomendaciones
 
