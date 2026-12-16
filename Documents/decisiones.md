@@ -4,11 +4,27 @@
 
 ---
 
-## Sesión 10 — fase 3 de notificaciones (en curso)
+## Sesión 10 — fase 3 de notificaciones
 
 ### Resumen
 
-Avisos push de los módulos: recordatorios a su hora (con anticipación elegible por recordatorio), empujoncitos "¿Gastaste algo hoy?" y "Te faltan N hábitos", y preferencias por usuario con horario silencioso (CU-18).
+Avisos push de los módulos: recordatorios a su hora (con anticipación elegible por recordatorio), empujoncitos "¿Gastaste algo hoy?" y "Te faltan N hábitos", y preferencias por usuario con horario silencioso (CU-18). Hecha en `develop`; falta publicar (migración `0009`).
+
+### Qué se hizo
+
+| Commit | Qué cambió |
+| :--- | :--- |
+| `ea92070` docs | CU-18 en el spec: tablas, endpoints de preferencias, el tick con sus tareas y los tests. |
+| `c4f3bdb` feat(db) | Migración `0009`: `notification_preferences`, `notification_deliveries` y `reminders.notify_before_minutes`. |
+| `e8f6265` feat(server) | El tick corre cada tarea por separado (una que falla no frena a las demás) y les pasa la hora y el envío push. |
+| `4ab221c` feat(reminders) | Campo "Aviso" en cada recordatorio y conversión de fecha y hora local a instante (con horario de verano). |
+| `f5bbac8` feat(server) | Tareas del tick: avisos de recordatorios (agrupados), "¿Gastaste algo hoy?", "Te faltan N hábitos" y la limpieza de registros de más de 30 días. |
+| `5fe4ac2` feat(users) | Preferencias (`GET`/`PATCH /notifications/preferences`) y el formulario "Qué avisos recibir" en Perfil, con E2E. |
+| `e7b7254` docs | README, `intent.md`, `pendientes.md`. |
+
+Review nativa `review-80e741e699b1ce13` (riesgo, resiliencia y confiabilidad, desde la migración hasta los avisos): aprobada, con 4 hallazgos que no bloquean. Se arregló en esta sesión el de resiliencia: un usuario que falla dentro de una tarea ya no corta el aviso de los demás. Los otros quedaron en `pendientes.md`. Gate al cierre: shared 217, client 263, server 514, E2E 78.
+
+Resuelto de `pendientes.md`: tu prueba de la notificación (computadora e iPhone) y la fase 3.
 
 ### Decisiones
 
@@ -20,6 +36,7 @@ Avisos push de los módulos: recordatorios a su hora (con anticipación elegible
   - Varios recordatorios del mismo tick llegan agrupados en una sola notificación.
   - Las preferencias son de la cuenta, no del dispositivo. Un usuario sin fila tiene los valores por defecto (sin migración de datos).
   - Un recordatorio sin hora no avisa.
+- **Tomadas al implementar (revisables):** un `PATCH` de preferencias vacío responde "Enviá al menos un campo para actualizar."; al prender el horario silencioso no se completan horas solas; `notifyBeforeMinutes` es opcional en el esquema de respuesta (el server siempre lo manda) para no tocar los tests viejos del client; un empujoncito con hora cerca de la medianoche no se manda después de las 00:00.
 - **Cambio de requerimiento en un test:** `notifications.test.ts` tenía "sin tareas registradas (fase 2) loguea jobs: 0". Con la fase 3 el tick trae sus tareas por defecto, así que ese test ahora verifica que loguea `jobs` igual a la cantidad de tareas por defecto (`tickJobs.length`).
 
 ---

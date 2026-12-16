@@ -163,7 +163,9 @@ Análisis de la Sesión 7. Las fases 1 (Recordatorios) y 2 (infraestructura push
 ### Fase 3 — Detalles abiertos
 
 - Un empujoncito con hora cerca de la medianoche (ej. 23:55) tiene la ventana cortada a las 00:00: si el tick se demora más allá, ese día no llega. _Propuesta:_ aceptarlo o limitar la hora elegible a 23:45.
-- Si un usuario falla dentro de una tarea (por ejemplo, la base), los usuarios siguientes de esa tarea en ese tick no reciben el aviso; en el tick siguiente se recupera si sigue dentro de la ventana de 15 minutos.
+- Un aviso es "a lo sumo una vez": se registra antes de enviarse, así que si fallan todos los dispositivos (o el proceso muere entre el registro y el envío) no se reintenta (review `review-80e741e699b1ce13`, R3-001). _Propuesta:_ si aparece en los logs, borrar el registro cuando ningún dispositivo aceptó el envío.
+- Un recordatorio ya avisado al que se le cambia la hora el mismo día no vuelve a avisar (la clave es `id:fecha`; R3-003). _Propuesta:_ incluir la hora en la clave.
+- `notifications.job_failed` loguea solo el nombre de la tarea, sin el tipo de error (R4). _Propuesta:_ sumar el tipo como en `notifications.user_failed`.
 - Probar los avisos en Android.
 
 ### Fase 4 — Calendario

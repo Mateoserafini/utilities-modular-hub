@@ -56,6 +56,25 @@ async function alertUsers(
   return candidates.filter((user) => !disabled.has(user.id));
 }
 
+/**
+ * Corre el aviso de cada usuario por separado: si uno falla (la base, una zona horaria inválida),
+ * se loguea solo el tipo de error y los demás siguen.
+ */
+async function eachUser(
+  job: string,
+  users: repo.AlertUser[],
+  run: (user: repo.AlertUser) => Promise<void>,
+): Promise<void> {
+  for (const user of users) {
+    try {
+      await run(user);
+    } catch (error) {
+      const name = error instanceof Error ? error.name : 'unknown';
+      console.warn(JSON.stringify({ event: 'notifications.user_failed', job, error: name }));
+    }
+  }
+}
+
 interface DueReminder {
   ref: string;
   title: string;
@@ -104,9 +123,10 @@ async function dueReminders(user: repo.AlertUser, now: Date): Promise<DueReminde
 
 /** Recordatorios con hora cuyo aviso cae en los últimos 15 minutos; una sola notificación por usuario. */
 export async function reminderAlertsJob(ctx: TickContext): Promise<void> {
-  for (const user of await alertUsers(ctx, 'reminders', 'remindersEnabled')) {
+  const users = await alertUsers(ctx, 'reminders', 'remindersEnabled');
+  await eachUser('reminderAlertsJob', users, async (user) => {
     const due = await dueReminders(user, ctx.now);
-    if (due.length === 0) continue;
+    if (due.length === 0) return;
     const fresh = new Set(
       await repo.claimDeliveries(
         getDb(),
@@ -118,7 +138,7 @@ export async function reminderAlertsJob(ctx: TickContext): Promise<void> {
     );
     const toSend = due.filter((item) => fresh.has(item.ref));
     const [first] = toSend;
-    if (!first) continue;
+    if (!first) return;
     const payload: PushPayload =
       toSend.length === 1
         ? { title: 'Recordatorio', body: `${first.title} · ${first.time}`, url: '/reminders' }
@@ -128,7 +148,7 @@ export async function reminderAlertsJob(ctx: TickContext): Promise<void> {
             url: '/reminders',
           };
     await sendToUser(user.id, payload, ctx.sender!);
-  }
+  });
 }
 
 /** Un empujoncito por día: ventana, horario silencioso y condición se revisan antes de registrarlo. */
@@ -151,19 +171,21 @@ async function nudge(
 
 /** "¿Gastaste algo hoy?" si no hay ningún gasto con fecha de hoy. */
 export async function expensesNudgeJob(ctx: TickContext): Promise<void> {
-  for (const user of await alertUsers(ctx, 'expenses', 'expensesNudgeEnabled')) {
-    await nudge(ctx, user, 'expenses_nudge', user.preferences.expensesNudgeTime, async (today) =>
+  const users = await alertUsers(ctx, 'expenses', 'expensesNudgeEnabled');
+  await eachUser('expensesNudgeJob', users, (user) =>
+    nudge(ctx, user, 'expenses_nudge', user.preferences.expensesNudgeTime, async (today) =>
       (await repo.hasExpenseOn(getDb(), user.id, today))
         ? null
         : { title: 'Gastos', body: '¿Gastaste algo hoy? Anotalo en un toque.', url: '/expenses' },
-    );
-  }
+    ),
+  );
 }
 
 /** "Te faltan N hábitos de hoy." si quedan hábitos de hoy sin marcar. */
 export async function habitsNudgeJob(ctx: TickContext): Promise<void> {
-  for (const user of await alertUsers(ctx, 'habits', 'habitsNudgeEnabled')) {
-    await nudge(ctx, user, 'habits_nudge', user.preferences.habitsNudgeTime, async (today) => {
+  const users = await alertUsers(ctx, 'habits', 'habitsNudgeEnabled');
+  await eachUser('habitsNudgeJob', users, (user) =>
+    nudge(ctx, user, 'habits_nudge', user.preferences.habitsNudgeTime, async (today) => {
       const rows = await repo.activeHabitsWithLog(getDb(), user.id, today);
       const pending = rows.filter(
         (habit) =>
@@ -179,8 +201,8 @@ export async function habitsNudgeJob(ctx: TickContext): Promise<void> {
         body: pending === 1 ? 'Te falta 1 hábito de hoy.' : `Te faltan ${pending} hábitos de hoy.`,
         url: '/habits',
       };
-    });
-  }
+    }),
+  );
 }
 
 /** Borra los registros de avisos de más de 30 días (no necesita envío). */

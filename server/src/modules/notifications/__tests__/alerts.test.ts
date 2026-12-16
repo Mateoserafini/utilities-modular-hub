@@ -1,10 +1,10 @@
-import { count } from 'drizzle-orm';
+import { count, eq } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authResponseSchema, categoryListResponseSchema } from '@hub/shared';
 import { createApp } from '../../../app';
 import { closeDb, getDb } from '../../../config/db';
-import { notificationDeliveries, notificationPreferences } from '../../../db/schema';
+import { notificationDeliveries, notificationPreferences, users } from '../../../db/schema';
 import { register } from '../../../test/auth-helpers';
 import { resetDb } from '../../../test/db';
 import type { PushPayload, PushSender, PushTarget } from '../push-sender';
@@ -303,6 +303,27 @@ describe('avisos de recordatorios', () => {
     await reminder(s, { title: 'Uno', date: '2026-12-09', time: '09:00' });
     await tick();
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('si falla un usuario, los demás de la misma tarea reciben su aviso', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const broken = await user();
+    const healthy = await user();
+    await reminder(broken, { title: 'Roto', date: '2026-12-09', time: '09:00' });
+    await reminder(healthy, { title: 'Sano', date: '2026-12-09', time: '09:00' });
+    // Una zona inválida hace fallar a Intl; la API no la acepta, así que se fuerza en la base.
+    await getDb().update(users).set({ timezone: 'Not/AZone' }).where(eq(users.id, broken.id));
+    expect((await tick()).status).toBe(200);
+    expect(sentTo(healthy.endpoint)).toHaveLength(1);
+    expect(sentTo(broken.endpoint)).toHaveLength(0);
+    expect(warn).toHaveBeenCalledWith(
+      JSON.stringify({
+        event: 'notifications.user_failed',
+        job: 'reminderAlertsJob',
+        error: 'RangeError',
+      }),
+    );
+    warn.mockRestore();
   });
 
   it('borra los avisos de más de 30 días y conserva los recientes', async () => {

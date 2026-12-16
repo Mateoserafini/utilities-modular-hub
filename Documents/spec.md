@@ -706,7 +706,7 @@ Variables de entorno de notificaciones (todas opcionales; si faltan o son invál
   - *Tick repetido, demorado (dentro de los 15 minutos) o dos ticks a la vez:* cada aviso llega una sola vez.
   - *Tick perdido por más de 15 minutos:* ese aviso no se manda tarde.
   - *Recordatorio tachado o hecho antes de su hora, sin hora o con "Sin aviso":* no avisa.
-  - *Una tarea falla (por ejemplo, la base):* se loguea y las demás siguen.
+  - *Una tarea falla (por ejemplo, la base):* se loguea y las demás siguen. *Falla un usuario dentro de una tarea (por ejemplo, una zona horaria inválida):* se loguea `{ "event": "notifications.user_failed", "job": "<tarea>", "error": "<tipo de error>" }` y los demás usuarios reciben su aviso.
   - *Sin claves VAPID:* no se envía nada y la API sigue igual.
 - **Postcondiciones:** `notification_deliveries` registra cada aviso enviado (o intentado) para no repetirlo; las filas de más de 30 días se borran solas.
 
