@@ -1,6 +1,6 @@
 import { Calculator, Check, Flame, Plus, Receipt } from 'lucide-react';
 import { Link } from 'react-router';
-import { classifyReminders, todayInTimeZone, type Habit } from '@hub/shared';
+import { classifyReminders, todayInTimeZone, type Habit, type ModuleKey } from '@hub/shared';
 import { useAuth } from '../../app/auth/useAuth';
 import { HabitIcon } from '../../core/components/HabitIcon';
 import { inkClass } from '../../core/utils/color';
@@ -246,7 +246,7 @@ const CALCULATORS = [
 ] as const;
 
 /** Las calculadoras no tienen bloque propio en el Hub: solo un acceso directo cada una. */
-function CalculatorShortcuts({ enabled }: { enabled: readonly string[] }) {
+function CalculatorShortcuts({ enabled }: { enabled: readonly ModuleKey[] }) {
   const items = CALCULATORS.filter((c) => enabled.includes(c.key));
   return (
     <section aria-label="Calculadoras" className="card flex min-w-0 flex-col gap-2 p-6 sm:p-7">
@@ -278,7 +278,7 @@ export function HubPage() {
   const splits = useModuleEnabled('splits');
   const payments = useModuleEnabled('payments');
   const calculators = [splits && 'splits', payments && 'payments'].filter(
-    (k): k is string => k !== false,
+    (k): k is ModuleKey => k !== false,
   );
   const month = todayInTimeZone(user?.timezone ?? 'America/Argentina/Buenos_Aires').slice(0, 7);
 

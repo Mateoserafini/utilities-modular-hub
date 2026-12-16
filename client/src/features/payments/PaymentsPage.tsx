@@ -14,6 +14,7 @@ import {
 } from '@hub/shared';
 import { Button } from '../../core/components/Button';
 import { PageHeader } from '../../core/components/PageHeader';
+import { ValidationRegion } from '../../core/components/ValidationRegion';
 import { TextField } from '../../core/components/TextField';
 import { formatMoney } from '../../core/utils/money';
 
@@ -168,14 +169,7 @@ export function PaymentsPage() {
         </section>
 
         <section aria-label="Resultado" className="card flex min-w-0 flex-col gap-5 p-5 sm:p-6">
-          {/* Región viva persistente: la validación se anuncia sin interrumpir (no es un alert). */}
-          <div aria-live="polite" className="empty:hidden">
-            {'error' in outcome && !outcome.empty && (
-              <p className="rounded-stock bg-danger-soft px-3 py-2 text-sm text-danger">
-                {outcome.error}
-              </p>
-            )}
-          </div>
+          <ValidationRegion error={'error' in outcome && !outcome.empty ? outcome.error : null} />
           {'error' in outcome ? (
             outcome.empty && <p className="text-base text-ink-muted">{outcome.error}</p>
           ) : (
