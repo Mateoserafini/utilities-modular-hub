@@ -337,6 +337,28 @@ describe('POST /api/v1/auth/resend-verification', () => {
     expect(await isVerified(userId)).toBe(true);
   });
 
+  it('dos reenvíos simultáneos: un solo mail, un 204, un 429 y un único token válido', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { sent, mailer: base } = fakeMailer();
+    const mailer: Mailer = async (message) => {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      await base(message);
+    };
+    const app = createApp({ mailer });
+    const { accessToken } = await registered(app);
+    advance(61_000);
+    sent.length = 0;
+    const results = await Promise.all([resend(app, accessToken), resend(app, accessToken)]);
+    const statuses = results.map((res) => res.status).sort();
+    expect(statuses).toEqual([204, 429]);
+    const limited = results.find((res) => res.status === 429)!;
+    expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
+    expect(sent).toHaveLength(1);
+    const rows = await tokenRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.token_hash).toBe(sha256(tokenOf(sent[0]!)));
+  });
+
   describe('si el envío falla (Resend caído)', () => {
     afterEach(() => {
       vi.useRealTimers();

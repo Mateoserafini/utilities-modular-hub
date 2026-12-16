@@ -13,6 +13,7 @@ import {
 import type { GoogleIdentity, GoogleVerifier } from './google-verifier';
 import { getUserId } from '../../core/middleware/auth-jwt';
 import {
+  ResendCooldownError,
   resendVerification,
   sendVerificationAfterRegister,
   verifyEmail,
@@ -80,7 +81,14 @@ export async function resetPasswordHandler(req: Request, res: Response): Promise
 
 export function resend(mail: VerificationMailOptions) {
   return async (req: Request, res: Response): Promise<void> => {
-    await resendVerification(getUserId(req), mail);
+    try {
+      await resendVerification(getUserId(req), mail);
+    } catch (err) {
+      if (err instanceof ResendCooldownError) {
+        res.setHeader('Retry-After', String(err.retryAfterSeconds));
+      }
+      throw err;
+    }
     res.status(204).end();
   };
 }

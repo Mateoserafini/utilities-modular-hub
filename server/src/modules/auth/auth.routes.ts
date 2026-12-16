@@ -20,6 +20,7 @@ import { validateBody } from '../../core/middleware/validate';
 import * as controller from './auth.controller';
 import type { ForgotLocals } from './auth.controller';
 import {
+  RESEND_COOLDOWN_MESSAGE,
   RESEND_HOURLY_CAP,
   RESEND_WINDOW_MS,
   isEmailVerified,
@@ -36,13 +37,16 @@ import {
 
 const REFRESH_LIMIT_FACTOR = 10;
 
-/** 429 con los segundos que faltan si el último mail se mandó hace menos de 60 s. */
+/**
+ * 429 con los segundos que faltan si el último mail se mandó hace menos de 60 s. Chequeo rápido
+ * antes de los límites; el definitivo corre bajo el candado del usuario en `resendVerification`.
+ */
 async function resendCooldown(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const seconds = await resendCooldownSeconds(req.userId!);
     if (seconds > 0) {
       res.setHeader('Retry-After', String(seconds));
-      throw new AppError(429, 'RATE_LIMITED', 'Esperá un minuto antes de pedir otro email.');
+      throw new AppError(429, 'RATE_LIMITED', RESEND_COOLDOWN_MESSAGE);
     }
     next();
   } catch (err) {
