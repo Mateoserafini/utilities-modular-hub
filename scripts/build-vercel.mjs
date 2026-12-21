@@ -45,11 +45,35 @@ writeFileSync(
       launcherType: 'Nodejs',
       shouldAddHelpers: false,
       supportsResponseStreaming: true,
+      maxDuration: 30,
     },
     null,
     2,
   ),
 );
+
+const SPA_SECURITY_HEADERS = {
+  'Strict-Transport-Security': 'max-age=63072000; includeSubDomains',
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  'Content-Security-Policy': [
+    "default-src 'self'",
+    "script-src 'self' https://accounts.google.com/gsi/client",
+    "style-src 'self' 'unsafe-inline' https://api.fontshare.com https://accounts.google.com/gsi/style",
+    "font-src 'self' https://cdn.fontshare.com",
+    "img-src 'self' data: blob: https://res.cloudinary.com https://*.googleusercontent.com",
+    "connect-src 'self' https://accounts.google.com/gsi/",
+    "frame-src https://accounts.google.com/gsi/",
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "object-src 'none'",
+    "worker-src 'self'",
+    "manifest-src 'self'",
+  ].join('; '),
+};
 
 writeFileSync(
   `${out}/config.json`,
@@ -57,6 +81,8 @@ writeFileSync(
     {
       version: 3,
       routes: [
+        // Cabeceras de seguridad para el SPA y los estáticos (la API las pone con helmet).
+        { src: '^/(?!api(?:/|$)).*', headers: SPA_SECURITY_HEADERS, continue: true },
         { handle: 'filesystem' },
         // Toda la API la atiende la función; Express enruta por /api/v1/...
         { src: '^/api(/.*)?$', dest: '/api' },
