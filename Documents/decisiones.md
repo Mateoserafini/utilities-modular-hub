@@ -4,6 +4,23 @@
 
 ---
 
+## Sesión 13 — fase 4: calendario de recordatorios (en curso)
+
+### Resumen
+
+Vista de calendario (mes y semana) sobre los recordatorios que ya existen (CU-20). Sin migración.
+
+### Decisiones
+
+- **Tuyas:** muestra solo recordatorios (sin hábitos ni gastos por ahora); va dentro de Recordatorios con un selector Lista / Calendario; tiene vista de mes y de semana. La revisión en dispositivos de las sesiones 10 a 12 queda pospuesta en [`pendientes.md`](./pendientes.md).
+- **Del asistente:**
+  - `GET /reminders` acepta `from` y `to` opcionales: `completions` solo cubría 60 días hacia cada lado, y un mes más viejo mostraría como pendiente algo que sí se tachó.
+  - La semana es una agenda de 7 días con las horas escritas, no una grilla por horas: un recordatorio tiene hora pero no duración.
+  - La vista y la fecha viven en la URL; no se guarda ninguna preferencia.
+  - Sin librería de calendario: la grilla son fechas y `shared` ya tiene la recurrencia.
+
+---
+
 ## Sesión 12 — auditoría integral, convivencia Antigravity/Impeccable y pulido
 
 ### Resumen
