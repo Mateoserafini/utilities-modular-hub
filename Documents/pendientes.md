@@ -21,9 +21,9 @@
 
 ## Próximos pasos recomendados
 
-1. **Vos: revisión de todo lo publicado en la Sesión 10 y 11** (guía detallada abajo, en "Revisión en dispositivos").
-2. Borrar las ramas de respaldo de Neon (`backup-pre-migrate-20261215-2334`, `backup-pre-migrate-20261216-1037` y la de la publicación de la demo) cuando la revisión esté bien.
-3. Fase 4: la vista de calendario (ver abajo).
+1. **Vos: revisión de todo lo publicado en las Sesiones 10, 11 y 12. Pospuesta por decisión tuya** para empezar la fase 4; no hay ningún casillero confirmado todavía. La guía completa está abajo, en "Revisión en dispositivos" (bloques A a G). Lo primero cuando la retomes: el bloque G, login con Google y subir foto en producción, que los tests locales no cubren.
+2. Cuando la revisión esté bien: borrar las ramas de respaldo de Neon (`backup-pre-migrate-20261215-2334`, `backup-pre-migrate-20261216-1037` y `backup-pre-migrate-20261216-1123`) y la copia local de la Sesión 12 (`git stash list`, "session 12 safety snapshot").
+3. Fase 4: la vista de calendario (ver abajo). **Es lo que se está haciendo ahora.**
 4. Los hallazgos de Media que quedan y después Baja.
 
 ## Revisión en dispositivos
