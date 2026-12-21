@@ -4,6 +4,7 @@ import {
   completeReminderInputSchema,
   createReminderInputSchema,
   reminderDateQuerySchema,
+  reminderRangeQuerySchema,
   updateReminderInputSchema,
 } from '@hub/shared';
 import { getUserId, requireAuth } from '../../core/middleware/auth-jwt';
@@ -20,7 +21,8 @@ export function createRemindersRouter(options: { now: service.Clock }): Router {
   router.use(requireAuth, requireVerified);
 
   router.get('/', async (req, res) => {
-    res.json(await service.listReminders(getUserId(req), now));
+    const range = reminderRangeQuerySchema.parse(req.query);
+    res.json(await service.listReminders(getUserId(req), now, range));
   });
   router.post('/', validateBody(createReminderInputSchema), async (req, res) => {
     res.status(201).json({ data: await service.createReminder(getUserId(req), req.body, now) });

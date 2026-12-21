@@ -69,11 +69,13 @@ async function findOrThrow(db: Executor, userId: string, id: string) {
 export async function listReminders(
   userId: string,
   now: Clock,
+  range: { from?: string; to?: string } = {},
 ): Promise<{ data: Reminder[]; meta: { today: string } }> {
   const db = getDb();
   const today = await userToday(db, userId, now);
   const rows = await repo.listByUser(db, userId);
-  const { from, to } = windowOf(today);
+  // Con rango (calendario) las marcas son las de ese rango en lugar de la ventana de 60 días.
+  const { from, to } = range.from && range.to ? { from: range.from, to: range.to } : windowOf(today);
   const dates = await repo.completionDates(
     db,
     rows.map((r) => r.id),

@@ -13,3 +13,4 @@ export * from './splits';
 export * from './payments';
 export * from './reminders';
 export * from './notifications';
+export * from './calendar';
