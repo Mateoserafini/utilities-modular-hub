@@ -82,6 +82,19 @@ Perfil → "Qué avisos recibir". Las preferencias son de la cuenta: valen para 
 - [ ] Pedirlo dos veces seguidas → el segundo no manda otro mail (espera de 60 s) y el link del primero sigue sirviendo.
 - [ ] Un link ya usado muestra el error de link inválido con la opción de pedir otro.
 
+### G. Cambios de la Sesión 12 (PC, iPhone y Android)
+
+- [ ] Login con Google funciona en producción (con los headers de seguridad nuevos) y la foto de perfil se ve.
+- [ ] Subir una foto de perfil (cuenta real) funciona.
+- [ ] El ojo de "ver/ocultar contraseña" en login, registro y reseteo.
+- [ ] Modo oscuro: los checks de Recordatorios, el resumen del Hub y los colores nuevos de categorías y hábitos (paleta Hum) se leen bien.
+- [ ] Celular (390 px): el menú lateral atrapa el foco y no deja scrollear el fondo; la franja de la demo no tapa nada.
+- [ ] Recordatorios en el celular: la barra compacta con "Más opciones" despliega fecha, hora, aviso y repetición.
+- [ ] Perfil: "Detectar automáticamente" la zona horaria y la vista previa del tema.
+- [ ] Cerrar sesión con notificaciones activas: ese dispositivo deja de recibir avisos.
+- [ ] Cambiar de cuenta (o entrar a la demo) en la misma pestaña no muestra datos de la cuenta anterior.
+- [ ] Si aparece un error de carga, el botón "Reintentar" lo recupera.
+
 ### F. Lo de siempre, rápido (iPhone y Android)
 
 - [ ] Login, Gastos (cargar un USD), Hábitos (marcar uno), Recordatorios (tachar uno), Dividir gastos y Cómo pagar abren y funcionan.
@@ -111,6 +124,7 @@ Nada abierto con prioridad alta.
 
 ### Revisión de la Sesión 12 (no bloquean)
 
+- **Sin review nativa:** el cambio de la Sesión 12 (~5.700 líneas) superó el tope de contexto de los revisores (`lens_context_budget_exceeded`). Quedó cubierto por una revisión independiente de solo lectura y el gate completo. _Propuesta:_ si se quiere review nativa, revisar por partes los commits `dc49451` (server) y `0238913` (client) en un worktree.
 - **Tope de dispositivos push (`409`) sin mensaje propio en el client:** al pasar de 10 dispositivos (2 en la demo) se ve un error genérico. _Propuesta:_ mostrar "Llegaste al máximo de dispositivos; desactivá uno".
 - **`rate_limits` solo se purga en el tick de QStash:** si QStash deja de llamar, la tabla crece. _Propuesta:_ aceptarlo o volver a un purge ocasional en la request.
 - **CSP sin fase de prueba:** se publicó directo (sin `Content-Security-Policy-Report-Only`); un dominio faltante se vería como algo roto. Revisar la consola del navegador en producción.
