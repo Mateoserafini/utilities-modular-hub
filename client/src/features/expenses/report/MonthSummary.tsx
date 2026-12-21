@@ -4,7 +4,8 @@ import type {
   MonthlyReport,
   OtherCurrencyTotal,
 } from '@hub/shared';
-import { CategoryIcon } from '../../../core/components/CategoryIcon';
+import { CategoryBadge } from '../../../core/components/CategoryIcon';
+import { LoadingRegion, QueryError, Skeleton } from '../../../core/components/Skeleton';
 import { formatMoney } from '../../../core/utils/money';
 import { useMonthlyReport } from './useMonthlyReport';
 
@@ -50,9 +51,7 @@ function CategoryBars({ items, currency }: { items: CategoryTotal[]; currency: s
         return (
           <li key={c.categoryId} className="flex flex-col gap-1.5">
             <div className="flex items-center gap-2 text-base">
-              <span style={{ color: c.color }} className="shrink-0">
-                <CategoryIcon icon={c.icon as CategoryIconKey} size={16} />
-              </span>
+              <CategoryBadge icon={c.icon as CategoryIconKey} color={c.color} size="sm" />
               <span className="min-w-0 flex-1 truncate">{c.name}</span>
               <span className="shrink-0 text-ink-muted tabular-nums">{`${pct.toLocaleString('es-AR')} %`}</span>
               <span
@@ -140,15 +139,21 @@ function Summary({ report }: { report: MonthlyReport }) {
 }
 
 export function MonthSummary({ month }: { month: string }) {
-  const { data, isError } = useMonthlyReport(month);
+  const { data, isError, refetch } = useMonthlyReport(month);
   return (
     <section aria-label="Resumen del mes" className="flex flex-col gap-3">
       {data ? (
         <Summary report={data} />
+      ) : isError ? (
+        <QueryError message="No se pudo cargar el resumen." onRetry={() => void refetch()} />
       ) : (
-        <p className="text-sm text-ink-muted">
-          {isError ? 'No se pudo cargar el resumen.' : 'Cargando resumen…'}
-        </p>
+        <LoadingRegion label="Cargando resumen…" className="card flex flex-col gap-4 p-6 sm:p-7">
+          <Skeleton className="h-10 w-1/2" />
+          <div className="grid grid-cols-2 gap-4">
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-full" />
+          </div>
+        </LoadingRegion>
       )}
     </section>
   );

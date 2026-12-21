@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { resetPasswordInputSchema } from '@hub/shared';
+import { useAuth } from '../../app/auth/useAuth';
 import { Button } from '../../core/components/Button';
-import { TextField } from '../../core/components/TextField';
 import { resetPassword } from './api';
 import { AuthLayout } from './AuthLayout';
 import { FormError } from './FormError';
+import { PasswordField } from './PasswordField';
 import { useSubmit } from './useSubmit';
 
 const INVALID_LINK =
@@ -17,9 +18,18 @@ const linkClass =
 /** Destino del link del mail: pública y accesible con o sin sesión. */
 export function ResetPasswordPage() {
   const [params] = useSearchParams();
-  const token = params.get('token') ?? '';
+  const [token] = useState(() => params.get('token') ?? '');
+  const { state, clearLocalSession } = useAuth();
   const [done, setDone] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
+
+  // Sacamos ?token= de la barra de direcciones e historial apenas lo leemos en memoria.
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.location.search.includes('token=')) {
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+  }, []);
+
   const { error, errorCode, pending, onSubmit } = useSubmit(async (form) => {
     setLocalError(null);
     const password = String(form.get('password'));
@@ -32,7 +42,10 @@ export function ResetPasswordPage() {
       setLocalError(input.error.issues[0]?.message ?? INVALID_LINK);
       return;
     }
-    setDone(await resetPassword(input.data));
+    const message = await resetPassword(input.data);
+    // El servidor revocó las sesiones; limpiamos también la sesión local para que "Iniciar sesión" no rebote al Hub.
+    if (state.status === 'authenticated') clearLocalSession();
+    setDone(message);
   });
 
   const failure = error ?? localError ?? (token ? null : INVALID_LINK);
@@ -56,24 +69,22 @@ export function ResetPasswordPage() {
     <AuthLayout title="Contraseña nueva">
       {token && (
         <form className="flex flex-col gap-4" onSubmit={onSubmit} noValidate>
-          <TextField
+          <PasswordField
             label="Contraseña nueva"
             name="password"
-            type="password"
             autoComplete="new-password"
             hint="Mínimo 8 caracteres."
             required
           />
-          <TextField
+          <PasswordField
             label="Repetir contraseña"
             name="confirm"
-            type="password"
             autoComplete="new-password"
             required
           />
           <FormError message={failure} />
-          <Button type="submit" disabled={pending}>
-            Guardar contraseña
+          <Button type="submit" disabled={pending} aria-busy={pending}>
+            {pending ? 'Guardando…' : 'Guardar contraseña'}
           </Button>
         </form>
       )}

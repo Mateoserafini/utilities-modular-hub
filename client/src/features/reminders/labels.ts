@@ -2,13 +2,13 @@ import { type Recurrence, type ReminderLike } from '@hub/shared';
 
 /** 0 = domingo … 6 = sábado, en el orden en que se muestran (lunes primero). */
 export const WEEKDAYS = [
-  { value: 1, short: 'L', abbr: 'lun', label: 'Lunes' },
-  { value: 2, short: 'M', abbr: 'mar', label: 'Martes' },
-  { value: 3, short: 'M', abbr: 'mié', label: 'Miércoles' },
-  { value: 4, short: 'J', abbr: 'jue', label: 'Jueves' },
-  { value: 5, short: 'V', abbr: 'vie', label: 'Viernes' },
-  { value: 6, short: 'S', abbr: 'sáb', label: 'Sábado' },
-  { value: 0, short: 'D', abbr: 'dom', label: 'Domingo' },
+  { value: 1, short: 'Lu', abbr: 'lun', label: 'Lunes' },
+  { value: 2, short: 'Ma', abbr: 'mar', label: 'Martes' },
+  { value: 3, short: 'Mi', abbr: 'mié', label: 'Miércoles' },
+  { value: 4, short: 'Ju', abbr: 'jue', label: 'Jueves' },
+  { value: 5, short: 'Vi', abbr: 'vie', label: 'Viernes' },
+  { value: 6, short: 'Sá', abbr: 'sáb', label: 'Sábado' },
+  { value: 0, short: 'Do', abbr: 'dom', label: 'Domingo' },
 ] as const;
 
 export const RECURRENCE_OPTIONS: { value: Recurrence; label: string }[] = [

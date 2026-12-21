@@ -49,7 +49,6 @@ h3 {
   text-wrap: balance;
 }
 h1 {
-  max-width: 20ch;
   font-size: var(--text-display);
 }
 h2 {
@@ -149,13 +148,29 @@ td.num {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  *:not(.keep-motion),
-  *:not(.keep-motion)::before,
-  *:not(.keep-motion)::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+  html {
     scroll-behavior: auto !important;
+  }
+  .stock,
+  .stock-primary,
+  .stock-danger,
+  .stock-ink,
+  .stock-pressed {
+    transition: none !important;
+  }
+  .stock:hover,
+  .stock:active,
+  .stock-primary:hover,
+  .stock-primary:active,
+  .stock-danger:hover,
+  .stock-danger:active,
+  .stock-ink:hover,
+  .stock-ink:active,
+  .stock-pressed:active {
+    translate: none !important;
+  }
+  .animate-pulse {
+    animation: none !important;
   }
 }
 /* photographs: natural vib=12 exp=4 */

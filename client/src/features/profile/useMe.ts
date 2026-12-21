@@ -10,7 +10,7 @@ export function useMe() {
   return useQuery({
     queryKey: ME_KEY,
     queryFn: api.fetchMe,
-    enabled: state.status === 'authenticated',
+    enabled: state.status === 'authenticated' && state.user.emailVerified,
   });
 }
 
@@ -24,10 +24,18 @@ function useApplyMe() {
 }
 
 export function useUpdateMe() {
+  const client = useQueryClient();
   const apply = useApplyMe();
   return useMutation({
     mutationFn: (input: UpdateMeInput) => api.updateMe(input),
-    onSuccess: apply,
+    onSuccess: (me, input) => {
+      apply(me);
+      if (input.baseCurrency !== undefined || input.timezone !== undefined) {
+        void client.invalidateQueries({ queryKey: ['expenses'] });
+        void client.invalidateQueries({ queryKey: ['habits'] });
+        void client.invalidateQueries({ queryKey: ['reminders'] });
+      }
+    },
   });
 }
 

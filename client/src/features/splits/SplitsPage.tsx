@@ -1,4 +1,4 @@
-import { Check, Copy, Plus, X } from 'lucide-react';
+import { Check, Copy, Plus, RotateCcw, X } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   SPLIT_SETTLED_MESSAGE,
@@ -40,6 +40,8 @@ export function SplitsPage() {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
 
+  const hasData = rows.some((r) => r.name.trim() !== '' || r.amount.trim() !== '');
+
   const outcome = useMemo((): Outcome => {
     // Una fila totalmente vacía se ignora; el resto se valida junto.
     const filled = rows.filter((r) => r.name.trim() !== '' || r.amount.trim() !== '');
@@ -54,6 +56,12 @@ export function SplitsPage() {
 
   const update = (id: number, changes: Partial<Row>) =>
     setRows((current) => current.map((r) => (r.id === id ? { ...r, ...changes } : r)));
+
+  function clearAll() {
+    setRows([emptyRow(nextId.current++), emptyRow(nextId.current++), emptyRow(nextId.current++)]);
+    setCopiedMessage(null);
+    setFailedMessage(null);
+  }
 
   async function copy(message: string) {
     try {
@@ -95,7 +103,10 @@ export function SplitsPage() {
           </div>
           <ul className="flex flex-col gap-3">
             {rows.map((row, i) => (
-              <li key={row.id} className="grid grid-cols-[minmax(0,1fr)_minmax(0,8rem)_auto] gap-2">
+              <li
+                key={row.id}
+                className="grid grid-cols-[minmax(0,1fr)_minmax(0,6.75rem)_auto] gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,8rem)_auto]"
+              >
                 <input
                   type="text"
                   aria-label={`Nombre de la persona ${i + 1}`}
@@ -104,7 +115,7 @@ export function SplitsPage() {
                   autoComplete="off"
                   value={row.name}
                   onChange={(e) => update(row.id, { name: e.target.value })}
-                  className="field placeholder:text-ink-muted"
+                  className="field min-w-0 placeholder:text-ink-muted"
                 />
                 <input
                   type="text"
@@ -114,7 +125,7 @@ export function SplitsPage() {
                   autoComplete="off"
                   value={row.amount}
                   onChange={(e) => update(row.id, { amount: e.target.value })}
-                  className="field text-right tabular-nums placeholder:text-ink-muted"
+                  className="field min-w-0 text-right tabular-nums placeholder:text-ink-muted"
                 />
                 <Button
                   type="button"
@@ -129,7 +140,7 @@ export function SplitsPage() {
               </li>
             ))}
           </ul>
-          <div>
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               variant="secondary"
@@ -138,6 +149,12 @@ export function SplitsPage() {
               <Plus aria-hidden size={18} strokeWidth={2.5} />
               Agregar persona
             </Button>
+            {hasData && (
+              <Button type="button" variant="ghost" onClick={clearAll}>
+                <RotateCcw aria-hidden size={16} />
+                Limpiar
+              </Button>
+            )}
           </div>
         </section>
 
@@ -148,15 +165,15 @@ export function SplitsPage() {
           ) : (
             <>
               <dl className="grid grid-cols-2 gap-4">
-                <div>
+                <div className="min-w-0">
                   <dt className="text-sm text-ink-muted">Total</dt>
-                  <dd className="text-xl font-semibold tabular-nums">
+                  <dd className="text-xl font-semibold tabular-nums wrap-anywhere">
                     {outcome.format(outcome.result.total)}
                   </dd>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <dt className="text-sm text-ink-muted">Cada uno</dt>
-                  <dd className="text-xl font-semibold tabular-nums">
+                  <dd className="text-xl font-semibold tabular-nums wrap-anywhere">
                     {`${outcome.result.exact ? '' : 'aprox. '}${outcome.format(outcome.result.each)}`}
                   </dd>
                 </div>
@@ -166,8 +183,12 @@ export function SplitsPage() {
               ) : (
                 <ul className="flex flex-col divide-y divide-dashed divide-line">
                   {outcome.result.transfers.map((t, i) => (
-                    <li key={i} className="py-3 text-base">
-                      {`${t.from} le paga ${outcome.format(t.amount)} a ${t.to}`}
+                    <li key={i} className="py-3 text-base wrap-anywhere">
+                      {`${t.from} le paga `}
+                      <span className="rounded-input bg-sunken px-1.5 py-0.5 font-semibold tabular-nums">
+                        {outcome.format(t.amount)}
+                      </span>
+                      {` a ${t.to}`}
                     </li>
                   ))}
                 </ul>

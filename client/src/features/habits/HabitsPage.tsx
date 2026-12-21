@@ -6,8 +6,9 @@ import { ApiRequestError } from '../../core/api/http';
 import { Button } from '../../core/components/Button';
 import { HabitIcon } from '../../core/components/HabitIcon';
 import { PageHeader } from '../../core/components/PageHeader';
-import { FormError } from '../auth/FormError';
+import { LoadingRegion, QueryError, Skeleton } from '../../core/components/Skeleton';
 import { inkClass } from '../../core/utils/color';
+import { FormError } from '../auth/FormError';
 import { HabitForm } from './HabitForm';
 import {
   useCreateHabit,
@@ -23,7 +24,6 @@ const message = (err: unknown) =>
 /** Cartulina presionada en el color del usuario: el día (o el check) queda hundido. */
 function pressedOn(color: string) {
   return {
-    '--edge': '1px',
     background: `var(--grain), ${color}`,
     boxShadow: `0 var(--edge) 0 0 color-mix(in oklab, ${color} 65%, black)`,
   } as React.CSSProperties;
@@ -52,7 +52,7 @@ function HabitCard({
   const error = message(toggle.error);
 
   return (
-    <article aria-label={habit.name} className="card flex flex-col gap-4 p-5 sm:p-6">
+    <article aria-label={habit.name} className="card flex flex-col gap-4 p-4 sm:p-6">
       <div className="flex items-start gap-3">
         <button
           type="button"
@@ -64,10 +64,16 @@ function HabitCard({
           }
           disabled={pendingDate !== null}
           onClick={() => toggle.mutate({ id: habit.id })}
-          className={`stock grid size-16 shrink-0 place-items-center rounded-full disabled:opacity-60 ${
-            habit.doneToday ? inkClass(habit.color) : ''
+          className={`grid size-16 shrink-0 cursor-pointer place-items-center rounded-full disabled:cursor-not-allowed disabled:opacity-60 ${
+            habit.doneToday ? `stock-pressed ${inkClass(habit.color)}` : 'stock text-ink'
           }`}
-          style={habit.doneToday ? pressedOn(habit.color) : { color: habit.color }}
+          style={
+            habit.doneToday
+              ? pressedOn(habit.color)
+              : {
+                  boxShadow: `inset 0 0 0 2px ${habit.color}, 0 var(--edge) 0 0 var(--color-edge)`,
+                }
+          }
         >
           {habit.doneToday ? (
             <Check aria-hidden size={28} strokeWidth={3} />
@@ -91,7 +97,7 @@ function HabitCard({
             type="button"
             aria-label={`Editar ${habit.name}`}
             onClick={onEdit}
-            className="grid size-11 place-items-center rounded-stock text-ink-muted hover:bg-sunken hover:text-ink active:bg-paper-3"
+            className="grid size-11 cursor-pointer place-items-center rounded-stock text-ink-muted hover:bg-sunken hover:text-ink active:bg-paper-3"
           >
             <Pencil aria-hidden size={18} />
           </button>
@@ -99,39 +105,42 @@ function HabitCard({
             type="button"
             aria-label={`Eliminar ${habit.name}`}
             onClick={onDelete}
-            className="grid size-11 place-items-center rounded-stock text-ink-muted hover:bg-sunken hover:text-danger active:bg-paper-3"
+            className="grid size-11 cursor-pointer place-items-center rounded-stock text-ink-muted hover:bg-sunken hover:text-danger active:bg-paper-3"
           >
             <Trash2 aria-hidden size={18} />
           </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-7 gap-1.5 pb-1">
-        {habit.week.map((day) => (
-          <button
-            key={day.date}
-            type="button"
-            aria-pressed={day.done}
-            aria-label={`${habit.name}, ${dayLabel(day.date)}: ${day.done ? 'hecho' : 'sin hacer'}${day.target ? '' : ' (no toca)'}`}
-            disabled={pendingDate !== null}
-            onClick={() => toggle.mutate({ id: habit.id, date: day.date })}
-            className={`flex h-14 flex-col items-center justify-center rounded-stock ${
-              day.done
-                ? `stock ${inkClass(habit.color)}`
-                : day.target
-                  ? 'stock text-ink-muted hover:text-ink'
-                  : 'border border-dashed border-edge text-ink-muted hover:bg-sunken hover:text-ink'
-            }`}
-            style={day.done ? pressedOn(habit.color) : undefined}
-          >
-            <span aria-hidden className="text-xs">
-              {weekdayShort.format(new Date(`${day.date}T12:00:00Z`))}
-            </span>
-            <span aria-hidden className="text-base font-semibold tabular-nums">
-              {Number(day.date.slice(8))}
-            </span>
-          </button>
-        ))}
+      <div className="grid grid-cols-7 gap-1 pb-1 sm:gap-1.5">
+        {habit.week.map((day, index) => {
+          const isToday = index === habit.week.length - 1;
+          return (
+            <button
+              key={day.date}
+              type="button"
+              aria-pressed={day.done}
+              aria-label={`${habit.name}, ${dayLabel(day.date)}: ${day.done ? 'hecho' : 'sin hacer'}${day.target ? '' : ' (no toca)'}`}
+              disabled={pendingDate !== null}
+              onClick={() => toggle.mutate({ id: habit.id, date: day.date })}
+              className={`flex h-14 cursor-pointer flex-col items-center justify-center rounded-stock disabled:cursor-not-allowed disabled:opacity-60 ${
+                day.done
+                  ? `stock-pressed ${inkClass(habit.color)}`
+                  : day.target
+                    ? 'stock text-ink-muted hover:text-ink'
+                    : 'border border-dashed border-edge text-ink-muted hover:bg-sunken hover:text-ink'
+              } ${isToday ? 'ring-2 ring-ink/40 ring-offset-1 ring-offset-surface' : ''}`}
+              style={day.done ? pressedOn(habit.color) : undefined}
+            >
+              <span aria-hidden className={`text-xs ${isToday ? 'font-semibold' : ''}`}>
+                {isToday ? 'Hoy' : weekdayShort.format(new Date(`${day.date}T12:00:00Z`))}
+              </span>
+              <span aria-hidden className="text-base font-semibold tabular-nums">
+                {Number(day.date.slice(8))}
+              </span>
+            </button>
+          );
+        })}
       </div>
       <FormError message={error} />
     </article>
@@ -145,7 +154,7 @@ type Mode =
   | { kind: 'confirm'; id: string };
 
 export function HabitsPage() {
-  const { data: habits, isPending, isError } = useHabits();
+  const { data: habits, isPending, isError, refetch } = useHabits();
   const [mode, setMode] = useState<Mode>({ kind: 'idle' });
   const [notice, setNotice] = useState<string | null>(null);
   const create = useCreateHabit();
@@ -156,6 +165,7 @@ export function HabitsPage() {
     setMode({ kind: 'idle' });
     create.reset();
     update.reset();
+    remove.reset();
   };
 
   return (
@@ -182,8 +192,17 @@ export function HabitsPage() {
           </Button>
         )}
 
-        {isPending && <p className="text-sm text-ink-muted">Cargando…</p>}
-        {isError && <FormError message="No se pudieron cargar los hábitos." />}
+        {isPending && (
+          <LoadingRegion className="flex flex-col gap-4">
+            <div className="card flex flex-col gap-3 p-5">
+              <Skeleton className="h-14 w-full" />
+              <Skeleton className="h-14 w-full" />
+            </div>
+          </LoadingRegion>
+        )}
+        {isError && (
+          <QueryError message="No se pudieron cargar los hábitos." onRetry={() => void refetch()} />
+        )}
         {habits && habits.length === 0 && (
           <p className="text-sm text-ink-muted">Todavía no tenés hábitos. Creá el primero.</p>
         )}
@@ -209,11 +228,12 @@ export function HabitsPage() {
                 className="flex flex-wrap items-center justify-between gap-3 card p-4"
               >
                 <p className="text-sm">{`¿Eliminar ${habit.name}?`}</p>
-                <div className="flex gap-1">
-                  <Button variant="ghost" onClick={() => setMode({ kind: 'idle' })}>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button variant="ghost" onClick={close}>
                     Cancelar
                   </Button>
                   <Button
+                    variant="danger"
                     disabled={remove.isPending}
                     onClick={() =>
                       remove.mutate(habit.id, {
@@ -240,9 +260,13 @@ export function HabitsPage() {
               habit={habit}
               onEdit={() => {
                 update.reset();
+                remove.reset();
                 setMode({ kind: 'edit', id: habit.id });
               }}
-              onDelete={() => setMode({ kind: 'confirm', id: habit.id })}
+              onDelete={() => {
+                remove.reset();
+                setMode({ kind: 'confirm', id: habit.id });
+              }}
             />
           );
         })}

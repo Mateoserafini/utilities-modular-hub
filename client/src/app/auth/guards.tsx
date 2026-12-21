@@ -12,6 +12,16 @@ function Splash() {
   );
 }
 
+function safeFrom(state: unknown): string {
+  if (!state || typeof state !== 'object' || !('from' in state)) return '/';
+  const from = (state as { from?: unknown }).from;
+  if (typeof from !== 'string') return '/';
+  // Solo rutas internas relativas a la misma app (evita open redirect como "//evil.com").
+  if (!from.startsWith('/') || from.startsWith('//') || from.startsWith('/\\')) return '/';
+  if (from === '/login' || from === '/register') return '/';
+  return from;
+}
+
 export function RequireAuth() {
   const { state } = useAuth();
   const location = useLocation();
@@ -23,7 +33,8 @@ export function RequireAuth() {
   if (state.status === 'loading') return <Splash />;
   if (state.status === 'anonymous') {
     if (location.pathname === '/' && !hadSession.current) return <LandingPage />;
-    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+    const from = `${location.pathname}${location.search}${location.hash}`;
+    return <Navigate to="/login" replace state={{ from }} />;
   }
   // Sin email verificado no hay Hub: solo la pantalla para revisar el correo.
   if (!state.user.emailVerified) return <CheckEmailPage email={state.user.email} />;
@@ -32,7 +43,10 @@ export function RequireAuth() {
 
 export function PublicOnly() {
   const { state } = useAuth();
+  const location = useLocation();
   if (state.status === 'loading') return <Splash />;
-  if (state.status === 'authenticated') return <Navigate to="/" replace />;
+  if (state.status === 'authenticated') {
+    return <Navigate to={safeFrom(location.state)} replace />;
+  }
   return <Outlet />;
 }

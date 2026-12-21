@@ -31,8 +31,8 @@ export function ForgotPasswordPage() {
           </p>
         )}
         <FormError message={error} />
-        <Button type="submit" disabled={pending}>
-          Enviar link
+        <Button type="submit" disabled={pending} aria-busy={pending}>
+          {pending ? 'Enviando…' : 'Enviar link'}
         </Button>
       </form>
       <p className="text-sm text-ink-muted">

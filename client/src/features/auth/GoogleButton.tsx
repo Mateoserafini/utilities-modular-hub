@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 const GIS_SRC = 'https://accounts.google.com/gsi/client';
 let loading: Promise<void> | null = null;
@@ -24,6 +24,7 @@ export function GoogleButton({ onCredential }: { onCredential: (idToken: string)
   const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
   const container = useRef<HTMLDivElement>(null);
   const callback = useRef(onCredential);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
   callback.current = onCredential;
 
   useEffect(() => {
@@ -33,6 +34,9 @@ export function GoogleButton({ onCredential }: { onCredential: (idToken: string)
       .then(() => {
         const id = window.google?.accounts.id;
         if (cancelled || !id || !container.current) return;
+        const available = container.current.clientWidth;
+        const width = available > 0 ? Math.min(320, available) : 320;
+        const dark = document.documentElement.dataset.theme === 'dark';
         id.initialize({
           client_id: clientId,
           callback: ({ credential }) => callback.current(credential),
@@ -40,26 +44,31 @@ export function GoogleButton({ onCredential }: { onCredential: (idToken: string)
         });
         container.current.replaceChildren();
         id.renderButton(container.current, {
-          theme: 'outline',
+          theme: dark ? 'filled_black' : 'outline',
           size: 'large',
           text: 'continue_with',
-          width: 320,
+          width,
           locale: 'es',
         });
+        setStatus('ready');
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (!cancelled) setStatus('failed');
+      });
     return () => {
       cancelled = true;
     };
   }, [clientId]);
 
-  if (!clientId) return null;
+  if (!clientId || status === 'failed') return null;
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-3 text-sm text-ink-muted">
-        <span className="h-px flex-1 bg-line" />o<span className="h-px flex-1 bg-line" />
-      </div>
-      <div ref={container} className="flex min-h-11 justify-center" />
+      {status === 'ready' && (
+        <div className="flex items-center gap-3 text-sm text-ink-muted">
+          <span className="h-px flex-1 bg-line" />o<span className="h-px flex-1 bg-line" />
+        </div>
+      )}
+      <div ref={container} className="flex min-h-11 justify-center overflow-hidden" />
     </div>
   );
 }

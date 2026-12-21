@@ -3,7 +3,15 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { todayInTimeZone } from '@hub/shared';
 import { setAccessToken } from '../../core/api/http';
-import { authOk, emptyReport, meOk, mockApi, unauthorized } from '../../test/api-mock';
+import {
+  authOk,
+  defaultNotificationPreferences,
+  emptyReport,
+  internalError,
+  meOk,
+  mockApi,
+  unauthorized,
+} from '../../test/api-mock';
 import { App } from '../App';
 
 function renderAt(path: string) {
@@ -91,9 +99,10 @@ describe('login con Google', () => {
 
 describe('foto de perfil', () => {
   const url = 'https://res.cloudinary.com/demo/image/upload/avatars/u.webp';
+  const prefsRoute = { '/notifications/preferences': () => [200, defaultNotificationPreferences] as [number, unknown] };
 
   it('sin foto muestra la inicial del nombre', async () => {
-    mockApi({ '/auth/refresh': () => [200, authOk], '/users/me': () => [200, meOk()] });
+    mockApi({ '/auth/refresh': () => [200, authOk], '/users/me': () => [200, meOk()], ...prefsRoute });
     renderAt('/profile');
     await screen.findByLabelText('Cambiar foto');
     expect(screen.getAllByTestId('avatar-initial')[0]).toHaveTextContent('A');
@@ -104,6 +113,7 @@ describe('foto de perfil', () => {
     const api = mockApi({
       '/auth/refresh': () => [200, authOk],
       '/users/me': () => [200, meOk()],
+      ...prefsRoute,
       '/users/me/avatar': () => [200, meOk({ user: { avatarUrl: url as never } })],
     });
     renderAt('/profile');
@@ -128,10 +138,8 @@ describe('foto de perfil', () => {
     mockApi({
       '/auth/refresh': () => [200, authOk],
       '/users/me': () => [200, meOk()],
-      '/users/me/avatar': () => [
-        500,
-        { error: { code: 'INTERNAL', message: 'Error interno.', details: [] } },
-      ],
+      ...prefsRoute,
+      '/users/me/avatar': () => [500, internalError()],
     });
     renderAt('/profile');
     const u = userEvent.setup();
@@ -148,6 +156,7 @@ describe('foto de perfil', () => {
     mockApi({
       '/auth/refresh': () => [200, authOk],
       '/users/me': () => [200, meOk()],
+      ...prefsRoute,
       '/users/me/avatar': () => [200],
     });
     renderAt('/profile');
@@ -161,7 +170,11 @@ describe('foto de perfil', () => {
   });
 
   it('rechaza archivos de más de 2 MB sin llamar a la API', async () => {
-    const api = mockApi({ '/auth/refresh': () => [200, authOk], '/users/me': () => [200, meOk()] });
+    const api = mockApi({
+      '/auth/refresh': () => [200, authOk],
+      '/users/me': () => [200, meOk()],
+      ...prefsRoute,
+    });
     renderAt('/profile');
     const u = userEvent.setup();
     const big = new File([new Uint8Array(2 * 1024 * 1024 + 1)], 'big.png', { type: 'image/png' });

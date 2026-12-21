@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
+import { useId, useState, type FormEvent } from 'react';
 import {
   createReminderInputSchema,
   type CreateReminderInput,
@@ -18,6 +19,9 @@ interface Props {
   title: string;
   initial?: Reminder;
   submitLabel: string;
+  /** En el alta de Recordatorios arranca en 1 línea y despliega los campos secundarios con "Más opciones". */
+  compact?: boolean;
+  defaultExpanded?: boolean;
   pending: boolean;
   error: string | null;
   onSubmit: (values: CreateReminderInput) => void;
@@ -28,11 +32,17 @@ export function ReminderForm({
   title,
   initial,
   submitLabel,
+  compact = false,
+  defaultExpanded = false,
   pending,
   error,
   onSubmit,
   onCancel,
 }: Props) {
+  const titleId = useId();
+  const repeatId = useId();
+  const notifyId = useId();
+  const [expanded, setExpanded] = useState(!compact || defaultExpanded);
   const [text, setText] = useState(initial?.title ?? '');
   const [date, setDate] = useState(initial?.date ?? '');
   const [time, setTime] = useState(initial?.time ?? '');
@@ -51,6 +61,7 @@ export function ReminderForm({
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (pending) return;
     const parsed = createReminderInputSchema.safeParse({
       title: text,
       notes: notes || null,
@@ -70,103 +81,161 @@ export function ReminderForm({
   }
 
   return (
-    <form aria-label={title} onSubmit={submit} noValidate className="flex flex-col gap-4 card p-4">
-      <TextField
-        label="Título"
-        placeholder="¿Qué querés recordar?"
-        value={text}
-        maxLength={120}
-        onChange={(e) => setText(e.target.value)}
-      />
-      <div className="grid gap-4 sm:grid-cols-3">
-        <TextField
-          label="Fecha"
-          type="date"
-          value={date}
-          onChange={(e) => setDate(e.target.value)}
-        />
-        <TextField
-          label="Hora"
-          type="time"
-          value={time}
-          onChange={(e) => setTime(e.target.value)}
-        />
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={`${title}-repeat`} className="text-sm font-medium">
-            Se repite
-          </label>
-          <select
-            id={`${title}-repeat`}
-            value={recurrence}
-            onChange={(e) => setRecurrence(e.target.value as Recurrence)}
-            className="field"
+    <form
+      aria-label={title}
+      {...(expanded ? { 'data-hide-fab': '' } : {})}
+      onSubmit={submit}
+      noValidate
+      className="flex flex-col gap-4 card p-4"
+    >
+      {compact ? (
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <label htmlFor={titleId} className={expanded ? 'text-sm font-medium' : 'sr-only'}>
+              Título
+            </label>
+            <input
+              id={titleId}
+              placeholder="¿Qué querés recordar?"
+              value={text}
+              maxLength={120}
+              onChange={(e) => setText(e.target.value)}
+              className="field min-w-0 placeholder:text-ink-muted"
+            />
+          </div>
+          {!expanded && (
+            <Button type="submit" disabled={pending} aria-busy={pending} className="shrink-0">
+              {pending ? 'Guardando…' : submitLabel}
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="ghost"
+            aria-expanded={expanded}
+            onClick={() => setExpanded((v) => !v)}
+            className="shrink-0 px-3"
           >
-            {RECURRENCE_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-      {time && (
-        <div className="flex flex-col gap-1.5 sm:max-w-xs">
-          <label htmlFor={`${title}-notify`} className="text-sm font-medium">
-            Aviso
-          </label>
-          <select
-            id={`${title}-notify`}
-            value={notify}
-            onChange={(e) => setNotify(e.target.value)}
-            className="field"
-          >
-            {NOTIFY_BEFORE_OPTIONS.map((o) => (
-              <option key={o.value} value={toOption(o.value)}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-      {recurrence === 'weekly' && (
-        <div className="flex gap-1.5" role="group" aria-label="Días de la semana">
-          {WEEKDAYS.map((d) => {
-            const on = weekdays.includes(d.value);
-            return (
-              <button
-                key={d.value}
-                type="button"
-                role="checkbox"
-                aria-checked={on}
-                aria-label={d.label}
-                onClick={() => toggleDay(d.value)}
-                className={`grid size-10 place-items-center rounded-full text-sm font-medium transition-colors ${
-                  on ? 'bg-ink text-canvas' : 'bg-sunken text-ink-muted hover:text-ink'
-                }`}
-              >
-                {d.short}
-              </button>
-            );
-          })}
-        </div>
-      )}
-      <TextField
-        label="Notas (opcional)"
-        value={notes}
-        maxLength={1000}
-        onChange={(e) => setNotes(e.target.value)}
-      />
-      <FormError message={localError ?? error} />
-      <div className="flex gap-2">
-        <Button type="submit" disabled={pending}>
-          {submitLabel}
-        </Button>
-        {onCancel && (
-          <Button type="button" variant="ghost" onClick={onCancel}>
-            Cancelar
+            {expanded ? (
+              <>
+                <ChevronUp aria-hidden size={16} />
+                Menos opciones
+              </>
+            ) : (
+              <>
+                <ChevronDown aria-hidden size={16} />
+                Más opciones
+              </>
+            )}
           </Button>
-        )}
-      </div>
+        </div>
+      ) : (
+        <TextField
+          id={titleId}
+          label="Título"
+          placeholder="¿Qué querés recordar?"
+          value={text}
+          maxLength={120}
+          onChange={(e) => setText(e.target.value)}
+        />
+      )}
+
+      {expanded && (
+        <>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <TextField
+              label="Fecha"
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+            />
+            <TextField
+              label="Hora"
+              type="time"
+              value={time}
+              onChange={(e) => setTime(e.target.value)}
+            />
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor={repeatId} className="text-sm font-medium">
+                Se repite
+              </label>
+              <select
+                id={repeatId}
+                value={recurrence}
+                onChange={(e) => setRecurrence(e.target.value as Recurrence)}
+                className="field"
+              >
+                {RECURRENCE_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          {time && (
+            <div className="flex flex-col gap-1.5 sm:max-w-xs">
+              <label htmlFor={notifyId} className="text-sm font-medium">
+                Aviso
+              </label>
+              <select
+                id={notifyId}
+                value={notify}
+                onChange={(e) => setNotify(e.target.value)}
+                className="field"
+              >
+                {NOTIFY_BEFORE_OPTIONS.map((o) => (
+                  <option key={o.value} value={toOption(o.value)}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          {recurrence === 'weekly' && (
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Días de la semana">
+              {WEEKDAYS.map((d) => {
+                const on = weekdays.includes(d.value);
+                return (
+                  <button
+                    key={d.value}
+                    type="button"
+                    role="checkbox"
+                    aria-checked={on}
+                    aria-label={d.label}
+                    onClick={() => toggleDay(d.value)}
+                    className={`grid size-11 cursor-pointer place-items-center rounded-full text-sm font-medium transition-colors ${
+                      on ? 'bg-ink text-canvas' : 'bg-sunken text-ink-muted hover:text-ink'
+                    }`}
+                  >
+                    {d.short}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <TextField
+            label="Notas (opcional)"
+            value={notes}
+            maxLength={1000}
+            onChange={(e) => setNotes(e.target.value)}
+          />
+        </>
+      )}
+
+      <FormError message={localError ?? error} />
+
+      {expanded && (
+        <div className="flex gap-2">
+          <Button type="submit" disabled={pending} aria-busy={pending}>
+            {pending ? 'Guardando…' : submitLabel}
+          </Button>
+          {onCancel && (
+            <Button type="button" variant="ghost" onClick={onCancel}>
+              Cancelar
+            </Button>
+          )}
+        </div>
+      )}
     </form>
   );
 }

@@ -18,13 +18,16 @@ export const authOk = { data: { user, accessToken: 'token-1' } };
 export const unauthorized = (message = 'La sesión expiró.') => ({
   error: { code: 'UNAUTHORIZED', message, details: [] },
 });
+export const internalError = (message = 'Error interno.') => ({
+  error: { code: 'INTERNAL_ERROR', message, details: [] },
+});
 
 /** Rutas sin mock que la app pidió; setup.ts hace fallar el test si quedó alguna. */
 export const unmatchedRequests: string[] = [];
 
 type Route = (body: unknown, method: string, url: URL) => [number, unknown?];
 
-/** Preferencias de avisos por defecto (CU-18): Perfil las pide siempre. Una ruta propia la pisa. */
+/** Preferencias de avisos por defecto (CU-18): los tests de Perfil la montan explícitamente. */
 export const defaultNotificationPreferences = {
   data: {
     enabled: true,
@@ -38,16 +41,11 @@ export const defaultNotificationPreferences = {
   },
 };
 
-const defaultRoutes: Record<string, Route> = {
-  '/notifications/preferences': () => [200, defaultNotificationPreferences],
-};
-
 export function mockApi(routes: Record<string, Route>) {
-  const allRoutes = { ...defaultRoutes, ...routes };
   const fn = vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const url = String(input);
     const parsed = new URL(url, 'http://localhost');
-    const route = Object.entries(allRoutes).find(([path]) => parsed.pathname.endsWith(path));
+    const route = Object.entries(routes).find(([path]) => parsed.pathname.endsWith(path));
     const body = typeof init.body === 'string' ? JSON.parse(init.body) : undefined;
     if (!route) {
       const unmatched = `Unmocked: ${init.method ?? 'GET'} ${parsed.pathname}`;
@@ -55,7 +53,10 @@ export function mockApi(routes: Record<string, Route>) {
       throw new Error(unmatched);
     }
     const [status, payload] = route[1](body, init.method ?? 'GET', parsed);
-    return new Response(payload === undefined ? null : JSON.stringify(payload), { status });
+    return new Response(payload === undefined ? null : JSON.stringify(payload), {
+      status,
+      ...(payload !== undefined ? { headers: { 'Content-Type': 'application/json' } } : {}),
+    });
   });
   vi.stubGlobal('fetch', fn);
   return fn;

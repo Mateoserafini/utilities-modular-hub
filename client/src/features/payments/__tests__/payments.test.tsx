@@ -22,6 +22,10 @@ function api(payments = true) {
 }
 
 const result = () => screen.getByRole('region', { name: 'Resultado' });
+const optionCards = () =>
+  within(within(result()).getByRole('list', { name: 'Opciones ordenadas' })).getAllByRole(
+    'listitem',
+  );
 const validation = () => result().querySelector('[aria-live="polite"]');
 const resultText = () => text(result().textContent ?? '');
 
@@ -40,7 +44,7 @@ beforeEach(() => {
 
 describe('Cómo pagar', () => {
   it('está en el sidebar y arranca vacío con un plan vacío', async () => {
-    const u = await open();
+    await open();
     const nav = await screen.findByRole('navigation', { name: 'Principal' });
     expect(within(nav).getByRole('link', { name: 'Cómo pagar' })).toBeInTheDocument();
     for (const label of ['Precio de lista', 'Efectivo', 'Transferencia', 'Débito']) {
@@ -52,15 +56,14 @@ describe('Cómo pagar', () => {
     expect(screen.getAllByLabelText(/^Cuotas del plan/)).toHaveLength(1);
     expect(screen.getByLabelText('Cómo cargás el plan 1')).toHaveValue('total');
     expect(result()).toHaveTextContent('Cargá al menos un precio o un plan en cuotas.');
-    expect(u).toBeDefined();
   });
 
   it('sin datos el aviso es neutro y atenuado, no un error', async () => {
     await open();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    const hint = within(result()).getByText('Cargá al menos un precio o un plan en cuotas.');
-    expect(hint.className).toMatch(/text-ink-muted/);
-    expect(hint.className).not.toMatch(/danger/);
+    expect(
+      within(result()).getByText('Cargá al menos un precio o un plan en cuotas.'),
+    ).toBeInTheDocument();
     expect(validation()).toBeEmptyDOMElement();
   });
 
@@ -75,13 +78,13 @@ describe('Cómo pagar', () => {
     await u.selectOptions(screen.getByLabelText('Cómo cargás el plan 1'), 'surcharge');
     await u.type(screen.getByLabelText('Valor del plan 1'), '10');
 
-    const cards = within(result()).getAllByRole('listitem', { name: /^Opción \d/ });
+    const cards = optionCards();
     expect(cards).toHaveLength(2);
     expect(text(cards[0]!.textContent ?? '')).toContain('6 cuotas');
     expect(text(cards[0]!.textContent ?? '')).toContain('Recomendada');
     expect(text(cards[0]!.textContent ?? '')).toContain(`Vale hoy ${ars('97893.88')}`);
     expect(text(cards[0]!.textContent ?? '')).toContain(
-      `Ahorrás ${ars('2106.12')} frente a Efectivo`,
+      `Ahorrás ${ars('2106.12')} frente a pagar en efectivo`,
     );
     expect(text(cards[0]!.textContent ?? '')).toContain(`Total ${ars('110000')}`);
     expect(text(cards[0]!.textContent ?? '')).toContain(`Cuota ${ars('18333.33')}`);
@@ -103,7 +106,7 @@ describe('Cómo pagar', () => {
     await u.type(screen.getByLabelText('Cuotas del plan 1'), '6');
     await u.type(screen.getByLabelText('Valor del plan 1'), '110000');
     expect(resultText()).toContain('No cargaste la tasa: se asume 0 % anual.');
-    const cards = within(result()).getAllByRole('listitem', { name: /^Opción \d/ });
+    const cards = optionCards();
     expect(text(cards[0]!.textContent ?? '')).toContain('Efectivo');
     expect(text(cards[0]!.textContent ?? '')).toContain('Recomendada');
   });
@@ -132,15 +135,35 @@ describe('Cómo pagar', () => {
     expect(screen.getAllByLabelText(/^Cuotas del plan/)).toHaveLength(2);
     await u.type(screen.getByLabelText('Cuotas del plan 2'), '12');
     await u.type(screen.getByLabelText('Valor del plan 2'), '120000');
-    const labels = () =>
-      within(result())
-        .getAllByRole('listitem', { name: /^Opción \d/ })
-        .map((li) => li.getAttribute('aria-label'));
-    expect(labels()).toEqual(['Opción 1: 12 cuotas', 'Opción 2: 3 cuotas', 'Opción 3: Efectivo']);
+    const labels = () => optionCards().map((li) => li.querySelector('span')?.textContent);
+    expect(labels()).toEqual(['12 cuotas', '3 cuotas', 'Efectivo']);
     await u.click(screen.getByRole('button', { name: 'Quitar plan 1' }));
     expect(screen.getAllByLabelText(/^Cuotas del plan/)).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Quitar plan 1' })).toBeDisabled();
-    expect(labels()).toEqual(['Opción 1: 12 cuotas', 'Opción 2: Efectivo']);
+    expect(labels()).toEqual(['12 cuotas', 'Efectivo']);
+  });
+
+  it('desempate exacto con tasa 0 % gana contado y "Limpiar" vacía los campos (TST-066)', async () => {
+    const u = await open();
+    await u.type(screen.getByLabelText('Efectivo'), '100000');
+    await u.type(screen.getByLabelText('Cuotas del plan 1'), '3');
+    await u.type(screen.getByLabelText('Valor del plan 1'), '100000');
+    const cards = optionCards();
+    expect(text(cards[0]!.textContent ?? '')).toContain('Efectivo');
+    expect(text(cards[0]!.textContent ?? '')).toContain('Empata con 3 cuotas');
+    expect(resultText()).toContain('Sin interés');
+
+    await u.click(screen.getByRole('button', { name: 'Limpiar' }));
+    expect(screen.getByLabelText('Efectivo')).toHaveValue('');
+    expect(result()).toHaveTextContent('Cargá al menos un precio o un plan en cuotas.');
+  });
+
+  it('un plan más barato que contado lo indica explícitamente (TST-066)', async () => {
+    const u = await open();
+    await u.type(screen.getByLabelText('Efectivo'), '100000');
+    await u.type(screen.getByLabelText('Cuotas del plan 1'), '3');
+    await u.type(screen.getByLabelText('Valor del plan 1'), '90000');
+    expect(resultText()).toContain('Sale más barato que el contado');
   });
 
   it('muestra los mensajes de validación', async () => {

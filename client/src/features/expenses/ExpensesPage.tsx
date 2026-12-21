@@ -7,6 +7,7 @@ import { ApiRequestError } from '../../core/api/http';
 import { Button } from '../../core/components/Button';
 import { CategoryBadge } from '../../core/components/CategoryIcon';
 import { PageHeader } from '../../core/components/PageHeader';
+import { LoadingRegion, QueryError, Skeleton } from '../../core/components/Skeleton';
 import { formatDay, formatMoney, formatMonth } from '../../core/utils/money';
 import { FormError } from '../auth/FormError';
 import { useMe } from '../profile/useMe';
@@ -48,7 +49,7 @@ export function ExpensesPage() {
     setParams({}, { replace: true });
   }, [params, setParams]);
 
-  const { data: transactions, isPending, isError } = useTransactions(month);
+  const { data: transactions, isPending, isError, refetch } = useTransactions(month);
   const { data: categories = [] } = useCategories();
   const create = useCreateTransaction();
   const update = useUpdateTransaction();
@@ -58,18 +59,24 @@ export function ExpensesPage() {
     setMode({ kind: 'idle' });
     create.reset();
     update.reset();
+    remove.reset();
   };
+
+  function changeMonth(delta: number) {
+    remove.reset();
+    setMonth((m) => shiftMonth(m, delta));
+  }
 
   return (
     <>
       <PageHeader title="Gastos" />
       <div className="mb-6 flex items-center gap-2">
-        <div className="stock flex min-w-0 flex-1 items-center justify-between gap-1 sm:flex-none">
+        <div className="flex min-w-0 flex-1 items-center justify-between gap-1 rounded-stock bg-surface ring-1 ring-line sm:flex-none">
           <button
             type="button"
             aria-label="Mes anterior"
-            onClick={() => setMonth((m) => shiftMonth(m, -1))}
-            className="grid size-10 place-items-center rounded-stock text-ink-muted sm:size-11 hover:text-ink"
+            onClick={() => changeMonth(-1)}
+            className="grid size-11 cursor-pointer place-items-center rounded-stock text-ink-muted hover:bg-sunken hover:text-ink"
           >
             <ChevronLeft aria-hidden size={18} />
           </button>
@@ -82,8 +89,8 @@ export function ExpensesPage() {
           <button
             type="button"
             aria-label="Mes siguiente"
-            onClick={() => setMonth((m) => shiftMonth(m, 1))}
-            className="grid size-10 place-items-center rounded-stock text-ink-muted sm:size-11 hover:text-ink"
+            onClick={() => changeMonth(1)}
+            className="grid size-11 cursor-pointer place-items-center rounded-stock text-ink-muted hover:bg-sunken hover:text-ink"
           >
             <ChevronRight aria-hidden size={18} />
           </button>
@@ -129,8 +136,18 @@ export function ExpensesPage() {
           </Button>
         )}
 
-        {isPending && <p className="text-sm text-ink-muted">Cargando…</p>}
-        {isError && <FormError message="No se pudieron cargar los movimientos." />}
+        {isPending && (
+          <LoadingRegion className="card flex flex-col gap-3 p-4">
+            <Skeleton className="h-14 w-full" />
+            <Skeleton className="h-14 w-full" />
+          </LoadingRegion>
+        )}
+        {isError && (
+          <QueryError
+            message="No se pudieron cargar los movimientos."
+            onRetry={() => void refetch()}
+          />
+        )}
 
         {transactions && (
           <ul aria-label="Movimientos" className="flex flex-col divide-y divide-line card">
@@ -155,36 +172,42 @@ export function ExpensesPage() {
                   />
                 </li>
               ) : (
-                <li key={t.id} className="flex items-center gap-3 px-4 py-3">
-                  <div className="shrink-0">
-                    <CategoryBadge icon={t.category.icon} color={t.category.color} />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-base font-medium">{titleOf(t)}</p>
-                    <p className="flex items-center gap-1.5 truncate text-sm text-ink-muted">
-                      {t.description ? `${t.category.name}, ` : ''}
-                      {formatDay(t.occurredAt)}
-                      {t.isRecurring && <Repeat aria-label="Mensual" size={14} />}
+                <li
+                  key={t.id}
+                  className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-3"
+                >
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <div className="shrink-0">
+                      <CategoryBadge icon={t.category.icon} color={t.category.color} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-base font-medium">{titleOf(t)}</p>
+                      <p className="flex items-center gap-1.5 truncate text-sm text-ink-muted">
+                        {t.description ? `${t.category.name}, ` : ''}
+                        {formatDay(t.occurredAt)}
+                        {t.isRecurring && <Repeat role="img" aria-label="Mensual" size={14} />}
+                      </p>
+                    </div>
+                    <p
+                      className={`shrink-0 text-right text-sm font-semibold tabular-nums ${
+                        t.type === 'income' ? 'text-positive' : 'text-ink'
+                      }`}
+                    >
+                      {`${t.type === 'income' ? '+' : '−'}${formatMoney(t.amount, t.currency)}`}
+                      {t.currency !== t.baseCurrency && (
+                        <span className="block text-right text-xs font-normal text-ink-muted">
+                          {`≈ ${formatMoney(t.baseAmount, t.baseCurrency)}`}
+                        </span>
+                      )}
                     </p>
                   </div>
-                  <p
-                    className={`shrink-0 text-right text-sm font-semibold tabular-nums ${
-                      t.type === 'income' ? 'text-positive' : 'text-ink'
-                    }`}
-                  >
-                    {`${t.type === 'income' ? '+' : '−'}${formatMoney(t.amount, t.currency)}`}
-                    {t.currency !== t.baseCurrency && (
-                      <span className="block text-right text-xs font-normal text-ink-muted">
-                        {`≈ ${formatMoney(t.baseAmount, t.baseCurrency)}`}
-                      </span>
-                    )}
-                  </p>
                   {mode.kind === 'confirm' && mode.id === t.id ? (
-                    <div className="flex shrink-0 items-center gap-1">
-                      <Button variant="ghost" onClick={() => setMode({ kind: 'idle' })}>
+                    <div className="flex flex-wrap items-center justify-end gap-2 sm:shrink-0">
+                      <Button variant="ghost" onClick={close}>
                         Cancelar
                       </Button>
                       <Button
+                        variant="danger"
                         disabled={remove.isPending}
                         onClick={() =>
                           remove.mutate(t.id, { onSuccess: () => setMode({ kind: 'idle' }) })
@@ -194,23 +217,27 @@ export function ExpensesPage() {
                       </Button>
                     </div>
                   ) : (
-                    <div className="-mr-2 flex shrink-0 items-center">
+                    <div className="-mr-2 flex items-center justify-end sm:shrink-0">
                       <button
                         type="button"
                         aria-label={`Editar ${titleOf(t)}`}
                         onClick={() => {
                           update.reset();
+                          remove.reset();
                           setMode({ kind: 'edit', id: t.id });
                         }}
-                        className="grid size-10 place-items-center rounded-stock text-ink-muted sm:size-11 hover:bg-sunken hover:text-ink active:bg-line"
+                        className="grid size-11 cursor-pointer place-items-center rounded-stock text-ink-muted hover:bg-sunken hover:text-ink active:bg-line"
                       >
                         <Pencil aria-hidden size={18} />
                       </button>
                       <button
                         type="button"
                         aria-label={`Eliminar ${titleOf(t)}`}
-                        onClick={() => setMode({ kind: 'confirm', id: t.id })}
-                        className="grid size-10 place-items-center rounded-stock text-ink-muted sm:size-11 hover:bg-sunken hover:text-danger active:bg-line"
+                        onClick={() => {
+                          remove.reset();
+                          setMode({ kind: 'confirm', id: t.id });
+                        }}
+                        className="grid size-11 cursor-pointer place-items-center rounded-stock text-ink-muted hover:bg-sunken hover:text-danger active:bg-line"
                       >
                         <Trash2 aria-hidden size={18} />
                       </button>

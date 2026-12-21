@@ -3,7 +3,14 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { todayInTimeZone } from '@hub/shared';
 import { setAccessToken } from '../../core/api/http';
-import { emptyReport, meOk, mockApi, unauthorized, user } from '../../test/api-mock';
+import {
+  defaultNotificationPreferences,
+  emptyReport,
+  meOk,
+  mockApi,
+  unauthorized,
+  user,
+} from '../../test/api-mock';
 import { App } from '../App';
 
 function renderAt(path: string) {
@@ -73,6 +80,41 @@ describe('botón "Probar sin registrarte"', () => {
     expect(window.location.pathname).toBe('/login');
   });
 
+  it('muestra el error si el servidor devuelve 503 (tope global) o falla la red y rehabilita el botón', async () => {
+    mockApi({
+      '/auth/refresh': () => [401, unauthorized()],
+      '/auth/demo': () => [
+        503,
+        {
+          error: {
+            code: 'SERVICE_UNAVAILABLE',
+            message: 'Hay muchas cuentas demo activas en este momento.',
+            details: [],
+          },
+        },
+      ],
+    });
+    renderAt('/login');
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole('button', { name: 'Probar sin registrarte' }));
+    expect(
+      await screen.findByText('Hay muchas cuentas demo activas en este momento.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Probar sin registrarte' })).toBeEnabled();
+
+    mockApi({
+      '/auth/refresh': () => [401, unauthorized()],
+      '/auth/demo': () => {
+        throw new TypeError('Failed to fetch');
+      },
+    });
+    await u.click(screen.getByRole('button', { name: 'Probar sin registrarte' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'No se pudo conectar con el servidor.',
+    );
+    expect(screen.getByRole('button', { name: 'Probar sin registrarte' })).toBeEnabled();
+  });
+
   it('queda deshabilitado mientras el pedido está en curso', async () => {
     let release: () => void = () => {};
     const gate = new Promise<void>((resolve) => (release = resolve));
@@ -114,6 +156,18 @@ describe('banner de cuenta demo', () => {
     expect(screen.getByLabelText('Nombre')).toHaveValue('');
   });
 
+  it('muestra "1 hora" en singular si falta menos de 1 hora o si ya venció', async () => {
+    const expired = { ...user, name: 'Cuenta demo', demoExpiresAt: new Date(Date.now() - 60_000).toISOString() };
+    mockApi({
+      '/auth/refresh': () => [200, { data: { user: expired, accessToken: 't' } }],
+      '/users/me': () => [200, meOk({ user: expired })],
+      ...hubData,
+    });
+    renderAt('/');
+    const banner = await screen.findByRole('region', { name: 'Cuenta demo' });
+    expect(banner).toHaveTextContent('Cuenta demo: se borra en 1 hora.');
+  });
+
   it('una cuenta real no muestra banner', async () => {
     mockApi({
       '/auth/refresh': () => [200, { data: { user, accessToken: 't' } }],
@@ -127,10 +181,11 @@ describe('banner de cuenta demo', () => {
 });
 
 describe('Perfil de cuenta demo', () => {
-  it('no deja subir foto ni muestra el email, y explica por qué', async () => {
+  it('no deja subir foto ni muestra el email, pero sí muestra Notificaciones y avisos', async () => {
     mockApi({
       '/auth/refresh': () => [200, { data: { user: demoUser(), accessToken: 't' } }],
       '/users/me': () => [200, meOk({ user: demoUser() })],
+      '/notifications/preferences': () => [200, defaultNotificationPreferences],
     });
     renderAt('/profile');
     expect(
@@ -139,12 +194,15 @@ describe('Perfil de cuenta demo', () => {
     expect(screen.queryByLabelText('Cambiar foto')).not.toBeInTheDocument();
     expect(screen.queryByText(/Email:/)).not.toBeInTheDocument();
     expect(screen.getByLabelText('Nombre')).toBeEnabled();
+    expect(screen.getByRole('heading', { name: 'Notificaciones' })).toBeInTheDocument();
+    expect(await screen.findByRole('form', { name: 'Qué avisos recibir' })).toBeInTheDocument();
   });
 
   it('una cuenta real conserva la subida de foto y el email', async () => {
     mockApi({
       '/auth/refresh': () => [200, { data: { user, accessToken: 't' } }],
       '/users/me': () => [200, meOk()],
+      '/notifications/preferences': () => [200, defaultNotificationPreferences],
     });
     renderAt('/profile');
     expect(await screen.findByLabelText('Cambiar foto')).toBeInTheDocument();

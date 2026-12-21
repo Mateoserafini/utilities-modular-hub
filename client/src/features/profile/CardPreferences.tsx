@@ -20,6 +20,7 @@ export function CardPreferences({ me }: { me: Me }) {
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
+    if (update.isPending) return;
     const iibbRate = normalizePercent(iibb);
     if (!iibbRate) return setLocalError('IIBB debe estar entre 0 y 10 %.');
     setLocalError(null);
@@ -39,7 +40,7 @@ export function CardPreferences({ me }: { me: Me }) {
       aria-label="Compras en dólares"
       onSubmit={onSubmit}
       noValidate
-      className="mt-10 flex max-w-xl flex-col gap-5 border-t border-line pt-8"
+      className="card flex flex-col gap-5 p-6"
     >
       <div>
         <h2 className="text-lg font-semibold tracking-tight">Compras en dólares</h2>
@@ -53,7 +54,7 @@ export function CardPreferences({ me }: { me: Me }) {
         {MODES.map((m) => (
           <label
             key={m.value}
-            className="flex cursor-pointer items-start gap-3 stock p-3 has-[:checked]:border-ink has-[:checked]:bg-sunken"
+            className="flex cursor-pointer items-start gap-3 stock p-3 has-[:checked]:bg-sunken has-[:checked]:ring-2 has-[:checked]:ring-ink"
           >
             <input
               type="radio"
@@ -89,8 +90,8 @@ export function CardPreferences({ me }: { me: Me }) {
           Preferencias guardadas.
         </p>
       )}
-      <Button type="submit" disabled={update.isPending} className="self-start">
-        Guardar preferencias
+      <Button type="submit" disabled={update.isPending} aria-busy={update.isPending} className="self-start">
+        {update.isPending ? 'Guardando…' : 'Guardar preferencias'}
       </Button>
     </form>
   );

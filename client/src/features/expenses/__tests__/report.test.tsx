@@ -5,7 +5,7 @@ import { shiftMonth, todayInTimeZone, type MonthlyReport } from '@hub/shared';
 import { App } from '../../../app/App';
 import { setAccessToken } from '../../../core/api/http';
 import { formatMoney } from '../../../core/utils/money';
-import { authOk, meOk, mockApi } from '../../../test/api-mock';
+import { authOk, internalError, meOk, mockApi } from '../../../test/api-mock';
 
 const month = todayInTimeZone('America/Argentina/Buenos_Aires').slice(0, 7);
 const ars = (v: string) => formatMoney(v, 'ARS').replace(/\s/g, ' ');
@@ -69,7 +69,7 @@ function renderWith(data: MonthlyReport) {
 
 beforeEach(() => setAccessToken(null));
 
-const serverError = { error: { code: 'INTERNAL', message: 'Error interno.', details: [] } };
+const serverError = internalError();
 
 describe('resumen del mes', () => {
   it('muestra ingresos, gastos y balance', async () => {
@@ -171,11 +171,10 @@ describe('resumen del mes', () => {
       '/expenses/reports/monthly': () => [500, serverError],
     });
     window.history.pushState({}, '', '/expenses');
-    render(<App />);
+    render(<App retry={false} />);
     const summary = await screen.findByRole('region', { name: 'Resumen del mes' });
-    expect(
-      await within(summary).findByText('No se pudo cargar el resumen.', {}, { timeout: 5000 }),
-    ).toBeInTheDocument();
+    expect(await within(summary).findByText('No se pudo cargar el resumen.')).toBeInTheDocument();
+    expect(within(summary).getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
     expect(within(summary).queryByText('Balance')).not.toBeInTheDocument();
   });
 

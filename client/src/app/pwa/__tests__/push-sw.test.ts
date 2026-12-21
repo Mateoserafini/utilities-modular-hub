@@ -35,7 +35,7 @@ function pushEvent(data: { json?: () => unknown; text?: () => string } | null) {
   };
 }
 
-function clickEvent(url?: string) {
+function clickEvent(url?: unknown) {
   const waits: Promise<unknown>[] = [];
   const close = vi.fn();
   return {
@@ -64,7 +64,7 @@ describe('push-sw.js: push', () => {
     });
   });
 
-  it('sin datos o con texto que no es JSON igual muestra algo', async () => {
+  it('sin datos, con texto plano o con primitivos JSON igual muestra una notificación válida', async () => {
     const empty = load();
     const a = pushEvent(null);
     empty.handlers.get('push')!(a.event);
@@ -86,6 +86,24 @@ describe('push-sw.js: push', () => {
     expect(text.showNotification).toHaveBeenCalledWith(
       'Utilities Hub',
       expect.objectContaining({ body: 'texto suelto', data: { url: '/' } }),
+    );
+
+    const primStr = load();
+    const c = pushEvent({ json: () => 'solo texto' });
+    primStr.handlers.get('push')!(c.event);
+    await c.done();
+    expect(primStr.showNotification).toHaveBeenCalledWith(
+      'Utilities Hub',
+      expect.objectContaining({ body: 'solo texto', data: { url: '/' } }),
+    );
+
+    const primNum = load();
+    const d = pushEvent({ json: () => 123 });
+    primNum.handlers.get('push')!(d.event);
+    await d.done();
+    expect(primNum.showNotification).toHaveBeenCalledWith(
+      'Utilities Hub',
+      expect.objectContaining({ body: '', data: { url: '/' } }),
     );
   });
 });
@@ -109,6 +127,20 @@ describe('push-sw.js: notificationclick', () => {
     expect(openWindow).not.toHaveBeenCalled();
   });
 
+  it('si la ventana abierta ya está en la misma url, enfoca sin recargar la SPA', async () => {
+    const mine = {
+      url: 'https://hub.example.com/reminders',
+      focus: vi.fn(async () => {}),
+      navigate: vi.fn(async () => {}),
+    };
+    const { handlers } = load([mine]);
+    const { event, done } = clickEvent('/reminders');
+    handlers.get('notificationclick')!(event);
+    await done();
+    expect(mine.navigate).not.toHaveBeenCalled();
+    expect(mine.focus).toHaveBeenCalled();
+  });
+
   it('sin ventanas abiertas abre la url (por defecto "/")', async () => {
     const withUrl = load();
     const a = clickEvent('/profile');
@@ -123,11 +155,46 @@ describe('push-sw.js: notificationclick', () => {
     expect(noData.openWindow).toHaveBeenCalledWith('https://hub.example.com/');
   });
 
-  it('una url de otro origen se ignora y abre "/"', async () => {
+  it.each([
+    'https://evil.example.com/phish',
+    '//evil.example.com/phish',
+    'javascript:alert(1)',
+    'data:text/html,<script>alert(1)</script>',
+    'http://[invalid',
+  ])('ignora url insegura o malformada (%s) y abre "/"', async (badUrl) => {
     const { handlers, openWindow } = load();
-    const { event, done } = clickEvent('https://evil.example.com/phish');
+    const { event, done } = clickEvent(badUrl);
     handlers.get('notificationclick')!(event);
     await done();
     expect(openWindow).toHaveBeenCalledWith('https://hub.example.com/');
+  });
+
+  it('WindowClient sin método navigate enfoca la ventana sin fallar', async () => {
+    const safariClient: FakeClient = {
+      url: 'https://hub.example.com/habits',
+      focus: vi.fn(async () => {}),
+    };
+    const { handlers, openWindow } = load([safariClient]);
+    const { event, done } = clickEvent('/reminders');
+    handlers.get('notificationclick')!(event);
+    await done();
+    expect(safariClient.focus).toHaveBeenCalled();
+    expect(openWindow).not.toHaveBeenCalled();
+  });
+
+  it('si open.navigate rechaza, igual enfoca la ventana sin rechazar el handler', async () => {
+    const mine: FakeClient = {
+      url: 'https://hub.example.com/habits',
+      focus: vi.fn(async () => {}),
+      navigate: vi.fn(async () => {
+        throw new Error('restricted');
+      }),
+    };
+    const { handlers } = load([mine]);
+    const { event, done } = clickEvent('/reminders');
+    handlers.get('notificationclick')!(event);
+    await done();
+    expect(mine.navigate).toHaveBeenCalled();
+    expect(mine.focus).toHaveBeenCalled();
   });
 });

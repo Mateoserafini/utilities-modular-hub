@@ -244,20 +244,48 @@ describe('página /verify-email', () => {
     expect(window.location.pathname).toBe('/login');
   });
 
-  it('con sesión sin verificar: verifica, actualiza el usuario y entra al Hub', async () => {
+  it('con sesión sin verificar: verifica, actualiza el usuario desde el servidor y entra al Hub', async () => {
+    let verified = false;
     const api = mockApi({
-      '/auth/refresh': () => [200, unverifiedOk],
-      '/auth/verify-email': () => [200, { data: { emailVerified: true } }],
+      '/auth/refresh': () => [200, verified ? authOk : unverifiedOk],
+      '/auth/verify-email': () => {
+        verified = true;
+        return [200, { data: { emailVerified: true } }];
+      },
       ...hubData,
     });
     renderAt('/verify-email?token=abc123');
     expect(await screen.findByRole('status')).toHaveTextContent(
       '¡Listo! Tu email quedó verificado.',
     );
+    expect(window.location.search).toBe('');
     await userEvent.setup().click(await screen.findByRole('link', { name: 'Ir al Hub' }));
     expect(await screen.findByRole('heading', { name: 'Resumen' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Revisá tu correo' })).not.toBeInTheDocument();
     expect(callsTo(api, '/auth/verify-email')).toHaveLength(1);
+  });
+
+  it('con sesión sin verificar y token ajeno: no marca la sesión actual como verificada', async () => {
+    mockApi({
+      '/auth/refresh': () => [200, unverifiedOk],
+      '/auth/verify-email': () => [200, { data: { emailVerified: true } }],
+    });
+    renderAt('/verify-email?token=ajeno');
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      '¡Listo! Tu email quedó verificado.',
+    );
+    await userEvent.setup().click(await screen.findByRole('link', { name: 'Ir al Hub' }));
+    expect(await screen.findByRole('heading', { name: 'Revisá tu correo' })).toBeInTheDocument();
+  });
+
+  it('con sesión ya verificada, un error 500 se muestra como alerta (no se oculta como ya verificado)', async () => {
+    mockApi({
+      '/auth/refresh': () => [200, authOk],
+      '/auth/verify-email': () => [500, apiError('INTERNAL_ERROR', 'Error interno.')],
+    });
+    renderAt('/verify-email?token=cualquiera');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Error interno.');
+    expect(screen.queryByText('Tu email ya está verificado.')).not.toBeInTheDocument();
   });
 
   it('un token inválido muestra el mensaje del servidor', async () => {

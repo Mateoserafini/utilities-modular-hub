@@ -178,13 +178,17 @@ describe('página /reset-password', () => {
     expect(callsTo(mock, '/auth/reset-password')).toHaveLength(0);
   });
 
-  it('con la sesión abierta la pantalla igual funciona', async () => {
+  it('con la sesión abierta la pantalla limpia la sesión local y deja entrar a /login', async () => {
     mockApi({
       '/auth/refresh': () => [200, authOk],
       '/auth/reset-password': () => [200, { data: { message: RESET_DONE } }],
     });
     renderAt('/reset-password?token=abc123');
+    expect(window.location.search).toBe('');
     await fill('nueva-clave-456');
     expect(await screen.findByRole('status')).toHaveTextContent(RESET_DONE);
+    await userEvent.click(screen.getByRole('link', { name: 'Iniciar sesión' }));
+    expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/login');
   });
 });

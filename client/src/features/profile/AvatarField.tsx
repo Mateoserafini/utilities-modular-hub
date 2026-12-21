@@ -6,7 +6,7 @@ import { FormError } from '../auth/FormError';
 import { useUploadAvatar } from './useMe';
 
 const MAX_BYTES = 2 * 1024 * 1024;
-const ACCEPTED = ['image/png', 'image/jpeg', 'image/webp'];
+const ACCEPTED = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
 
 export function AvatarField({ user }: { user: PublicUser }) {
   const upload = useUploadAvatar();
@@ -17,7 +17,10 @@ export function AvatarField({ user }: { user: PublicUser }) {
     event.target.value = '';
     if (!file) return;
     upload.reset();
-    if (!ACCEPTED.includes(file.type)) return setLocalError('La foto debe ser PNG, JPEG o WebP.');
+    if (file.size === 0) return setLocalError('El archivo está vacío.');
+    if (file.type && !ACCEPTED.includes(file.type)) {
+      return setLocalError('La foto debe ser PNG, JPEG o WebP.');
+    }
     if (file.size > MAX_BYTES) return setLocalError('La foto no puede superar los 2 MB.');
     setLocalError(null);
     upload.mutate(file);
@@ -25,14 +28,14 @@ export function AvatarField({ user }: { user: PublicUser }) {
 
   const error =
     localError ??
-    (upload.error instanceof ApiRequestError
+    (upload.error instanceof ApiRequestError && upload.error.code !== 'INVALID_RESPONSE'
       ? upload.error.message
       : upload.error
         ? 'No se pudo subir la foto.'
         : null);
 
   return (
-    <div className="mb-8 flex max-w-xl flex-col gap-3">
+    <div className="flex flex-col gap-3">
       <div className="flex items-center gap-4">
         <Avatar name={user.name} url={user.avatarUrl} size="lg" />
         {user.demoExpiresAt ? (
@@ -40,11 +43,11 @@ export function AvatarField({ user }: { user: PublicUser }) {
             No disponible en la cuenta demo. Creá una cuenta para usarla.
           </p>
         ) : (
-          <label className="inline-flex h-11 cursor-pointer items-center stock px-4 text-sm font-medium hover:bg-sunken has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent">
+          <label className="inline-flex h-11 cursor-pointer items-center stock px-4 text-sm font-medium hover:bg-sunken has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus">
             {upload.isPending ? 'Subiendo…' : 'Cambiar foto'}
             <input
               type="file"
-              accept={ACCEPTED.join(',')}
+              accept="image/png,image/jpeg,image/webp"
               className="sr-only"
               onChange={onChange}
               disabled={upload.isPending}

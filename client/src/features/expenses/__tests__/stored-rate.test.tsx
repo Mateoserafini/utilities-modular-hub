@@ -39,9 +39,9 @@ const officialTx: Transaction = {
   exchangeRateSource: 'dolarapi:oficial',
   exchangeRateDetails: {
     officialRate: '1656.7000',
-    ivaPct: '21',
-    iibbPct: '2',
-    gananciasPct: '0',
+    ivaPct: '21.00',
+    iibbPct: '2.00',
+    gananciasPct: '0.00',
     paymentMode: 'dollars',
   },
   baseAmount: '20377.41',
@@ -85,6 +85,9 @@ describe('editar un USD con modo de pago guardado distinto del perfil', () => {
     expect(sent).not.toHaveProperty('paymentMode');
     expect(sent).not.toHaveProperty('exchangeRate');
     expect(sent).not.toHaveProperty('currency');
+    expect(
+      fetchMock.mock.calls.some(([url]) => String(url).includes('/exchange-rates')),
+    ).toBe(false);
   });
 });
 

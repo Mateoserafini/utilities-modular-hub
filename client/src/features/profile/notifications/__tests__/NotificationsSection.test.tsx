@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { setAccessToken } from '../../../../core/api/http';
 import { mockApi } from '../../../../test/api-mock';
 import { NotificationsSection } from '../NotificationsSection';
-import { ENDPOINT, restorePushEnv, stubPushEnv } from './push-env';
+import { AUTH, ENDPOINT, P256DH, restorePushEnv, stubPushEnv } from './push-env';
 
 const PUBLIC_KEY = Buffer.alloc(65, 3).toString('base64url');
 const KEY_PATH = '/notifications/vapid-public-key';
@@ -58,13 +58,15 @@ describe('NotificationsSection: estados sin servidor', () => {
     noActivate();
   });
 
-  it('permiso rechazado: explica cómo volver a habilitarlo, sin botón ni pedidos', () => {
+  it('permiso rechazado: explica cómo volver a habilitarlo, sin botón ni pedidos', async () => {
     stubPushEnv({ permission: 'denied' });
     mockApi({});
     renderSection();
     expect(screen.getByText(/Bloqueaste las notificaciones de este sitio/)).toBeInTheDocument();
     expect(screen.getByText(/configuración del navegador/)).toBeInTheDocument();
     noActivate();
+    // Deja resolver el efecto inicial de currentSubscription() dentro del test (evita warning act).
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
   });
 
   it('servidor sin VAPID (503): lo avisa y el botón queda deshabilitado', async () => {
@@ -82,6 +84,25 @@ describe('NotificationsSection: estados sin servidor', () => {
       await screen.findByText('Las notificaciones todavía no están configuradas en el servidor.'),
     ).toBeInTheDocument();
     expect(await activate()).toBeDisabled();
+  });
+
+  it('fallo de red al cargar clave VAPID muestra alerta y botón Reintentar (TST-061)', async () => {
+    let fail = true;
+    stubPushEnv();
+    mockApi({
+      [KEY_PATH]: () => {
+        if (fail) throw new TypeError('Failed to fetch');
+        return keyOk();
+      },
+    });
+    renderSection();
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'No se pudo conectar con el servidor.',
+    );
+    expect(await activate()).toBeDisabled();
+    fail = false;
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Reintentar' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Activar en este dispositivo' })).toBeEnabled());
   });
 });
 
@@ -123,7 +144,7 @@ describe('NotificationsSection: activar', () => {
       {
         endpoint: ENDPOINT,
         expirationTime: null,
-        keys: { p256dh: 'p256dh-key', auth: 'auth-key' },
+        keys: { p256dh: P256DH, auth: AUTH },
       },
     ]);
     expect(
@@ -240,6 +261,30 @@ describe('NotificationsSection: dispositivo activo', () => {
     );
     await userEvent.setup().click(screen.getByRole('button', { name: 'Probar notificación' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Hiciste muchas pruebas seguidas.');
+  });
+
+  it('con resultado parcial { sent: 1, failed: 1 } informa enviados y fallidos (TST-061)', async () => {
+    await renderActive(() => [200, { data: { sent: 1, failed: 1 } }]);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Probar notificación' }));
+    expect(
+      await screen.findByText('Enviada a 1 dispositivo. No llegó a 1 dispositivo.'),
+    ).toBeInTheDocument();
+  });
+
+  it('si falla desactivar en el servidor muestra alerta y mantiene la suscripción local (TST-061)', async () => {
+    const push = stubPushEnv({ permission: 'granted', subscribed: true });
+    mockApi({
+      [KEY_PATH]: keyOk,
+      [SUBS_PATH]: () => apiError(500, 'INTERNAL_ERROR', 'Error interno.'),
+    });
+    renderSection();
+    await screen.findByRole('button', { name: 'Probar notificación' });
+    await userEvent
+      .setup()
+      .click(screen.getByRole('button', { name: 'Desactivar en este dispositivo' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Error interno.');
+    expect(push.subscription.unsubscribe).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Probar notificación' })).toBeInTheDocument();
   });
 
   it('"Desactivar en este dispositivo" borra la suscripción en el server y en el navegador', async () => {

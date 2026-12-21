@@ -1,8 +1,11 @@
-import { Calculator, Check, Flame, Plus, Receipt } from 'lucide-react';
+import { Check, ChevronRight, Flame, Plus, Scale, Users } from 'lucide-react';
 import { Link } from 'react-router';
 import { classifyReminders, todayInTimeZone, type Habit, type ModuleKey } from '@hub/shared';
 import { useAuth } from '../../app/auth/useAuth';
+import { Button } from '../../core/components/Button';
 import { HabitIcon } from '../../core/components/HabitIcon';
+import { PageHeader } from '../../core/components/PageHeader';
+import { LoadingRegion, QueryError, Skeleton } from '../../core/components/Skeleton';
 import { inkClass } from '../../core/utils/color';
 import { formatMoney, formatMonth } from '../../core/utils/money';
 import { useHabits, useToggleHabit } from '../habits/useHabits';
@@ -11,12 +14,14 @@ import { useReminders } from '../reminders/useReminders';
 import { useMe, useModuleEnabled } from '../profile/useMe';
 import { useMonthlyReport } from '../expenses/report/useMonthlyReport';
 
-const quietLink =
-  'inline-flex min-h-12 items-center px-1 text-sm font-semibold text-link underline decoration-1 underline-offset-4 hover:decoration-2';
+const quietLinkBase =
+  'inline-flex min-h-12 items-center px-1 text-sm font-semibold underline decoration-1 underline-offset-4 hover:decoration-2';
+const quietLink = `${quietLinkBase} text-link`;
+const dangerLink = `${quietLinkBase} text-danger`;
 
 /** La firma del Hub: el mes en una hoja pera rasgada, con el balance a tamaño display. */
 function MonthSheet({ month }: { month: string }) {
-  const { data, isError } = useMonthlyReport(month);
+  const { data, isError, refetch } = useMonthlyReport(month);
   const negative = data?.balance.startsWith('-');
   const balanceText = data
     ? negative
@@ -60,10 +65,26 @@ function MonthSheet({ month }: { month: string }) {
               </div>
             </dl>
           </>
+        ) : isError ? (
+          <div className="mt-6 flex flex-wrap items-center gap-3 pb-4 text-base">
+            <p>No se pudo cargar el resumen.</p>
+            <Button
+              type="button"
+              variant="secondary"
+              className="min-h-11 px-4"
+              onClick={() => void refetch()}
+            >
+              Reintentar
+            </Button>
+          </div>
         ) : (
-          <p className="mt-6 pb-6 text-base">
-            {isError ? 'No se pudo cargar el resumen.' : 'Cargando…'}
-          </p>
+          <LoadingRegion className="mt-6 flex flex-col gap-4 pb-4">
+            <div aria-hidden className="h-12 w-3/4 animate-pulse rounded-stock bg-on-accent/15" />
+            <div className="grid grid-cols-2 gap-4 border-t border-dashed border-[color:var(--color-accent-strong)] pt-4">
+              <div aria-hidden className="h-8 animate-pulse rounded-stock bg-on-accent/15" />
+              <div aria-hidden className="h-8 animate-pulse rounded-stock bg-on-accent/15" />
+            </div>
+          </LoadingRegion>
         )}
       </div>
       <div className="flex flex-wrap items-center gap-3">
@@ -94,8 +115,8 @@ function HabitRow({ habit }: { habit: Habit }) {
         }
         disabled={toggle.isPending}
         onClick={() => toggle.mutate({ id: habit.id })}
-        className={`stock grid size-12 shrink-0 place-items-center rounded-full disabled:opacity-60 ${
-          habit.doneToday ? inkClass(habit.color) : ''
+        className={`grid size-12 shrink-0 cursor-pointer place-items-center rounded-full disabled:cursor-not-allowed disabled:opacity-60 ${
+          habit.doneToday ? `stock-pressed ${inkClass(habit.color)}` : 'stock text-ink'
         }`}
         style={
           habit.doneToday
@@ -103,7 +124,9 @@ function HabitRow({ habit }: { habit: Habit }) {
                 background: `var(--grain), ${habit.color}`,
                 boxShadow: `0 var(--edge) 0 0 color-mix(in oklab, ${habit.color} 70%, black)`,
               }
-            : { color: habit.color }
+            : {
+                boxShadow: `inset 0 0 0 2px ${habit.color}, 0 var(--edge) 0 0 var(--color-edge)`,
+              }
         }
       >
         {habit.doneToday ? (
@@ -124,7 +147,7 @@ function HabitRow({ habit }: { habit: Habit }) {
 }
 
 function HabitsToday() {
-  const { data, isError } = useHabits();
+  const { data, isError, refetch } = useHabits();
   // Solo los que tocan hoy (el último día de la matriz es "hoy" del usuario).
   const today = data?.filter((h) => h.week.at(-1)?.target ?? true) ?? [];
   const done = today.filter((h) => h.doneToday).length;
@@ -136,11 +159,17 @@ function HabitsToday() {
           <p className="text-sm text-ink-muted tabular-nums">{`${done} de ${today.length} hechos`}</p>
         )}
       </div>
-      {!data && (
-        <p className="py-4 text-base text-ink-muted">
-          {isError ? 'No se pudieron cargar.' : 'Cargando…'}
-        </p>
-      )}
+      {!data &&
+        (isError ? (
+          <div className="py-2">
+            <QueryError message="No se pudieron cargar." onRetry={() => void refetch()} />
+          </div>
+        ) : (
+          <LoadingRegion className="flex flex-col gap-3 py-3">
+            <Skeleton className="h-12 w-full" />
+            <Skeleton className="h-12 w-full" />
+          </LoadingRegion>
+        ))}
       {data && today.length === 0 && (
         <p className="py-4 text-base text-ink-muted">
           {data.length === 0 ? 'Todavía no tenés hábitos.' : 'Hoy no te toca ninguno.'}
@@ -163,7 +192,7 @@ function HabitsToday() {
 }
 
 function RemindersToday() {
-  const { data, isError } = useReminders();
+  const { data, isError, refetch } = useReminders();
   const sections = data ? classifyReminders(data.reminders, data.today) : null;
   const today = sections?.today ?? [];
   const overdue = sections?.overdue.length ?? 0;
@@ -179,11 +208,17 @@ function RemindersToday() {
           <p className="text-sm text-ink-muted tabular-nums">{`${done} de ${today.length} hechos`}</p>
         )}
       </div>
-      {!data && (
-        <p className="py-4 text-base text-ink-muted">
-          {isError ? 'No se pudieron cargar.' : 'Cargando…'}
-        </p>
-      )}
+      {!data &&
+        (isError ? (
+          <div className="py-2">
+            <QueryError message="No se pudieron cargar." onRetry={() => void refetch()} />
+          </div>
+        ) : (
+          <LoadingRegion className="flex flex-col gap-3 py-3">
+            <Skeleton className="h-11 w-full" />
+            <Skeleton className="h-11 w-full" />
+          </LoadingRegion>
+        ))}
       {data && today.length === 0 && (
         <p className="py-4 text-base text-ink-muted">
           {data.reminders.length === 0
@@ -194,11 +229,7 @@ function RemindersToday() {
       {today.length > 0 && (
         <ul className="flex flex-col divide-y divide-dashed divide-line">
           {today.map(({ reminder, date, done: isDone }) => (
-            <li
-              key={reminder.id}
-              aria-label={reminder.title}
-              className="flex flex-wrap items-center gap-4 py-3"
-            >
+            <li key={reminder.id} className="flex flex-wrap items-center gap-4 py-3">
               <ReminderCheck reminder={reminder} date={date} done={isDone} size="lg" />
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span
@@ -216,7 +247,7 @@ function RemindersToday() {
       )}
       <div className="mt-auto flex flex-wrap items-center gap-x-4 pt-2">
         {overdue > 0 && (
-          <Link to="/reminders" className={`${quietLink} text-danger`}>
+          <Link to="/reminders" className={dangerLink}>
             {`${overdue} ${overdue === 1 ? 'vencido' : 'vencidos'}`}
           </Link>
         )}
@@ -234,14 +265,14 @@ const CALCULATORS = [
     to: '/splits',
     title: 'Dividir gastos',
     hint: 'Quién le paga a quién.',
-    Icon: Calculator,
+    Icon: Users,
   },
   {
     key: 'payments',
     to: '/payments',
     title: 'Cómo pagar',
     hint: 'Contado o cuotas.',
-    Icon: Receipt,
+    Icon: Scale,
   },
 ] as const;
 
@@ -254,12 +285,16 @@ function CalculatorShortcuts({ enabled }: { enabled: readonly ModuleKey[] }) {
       <ul className="flex flex-col divide-y divide-dashed divide-line">
         {items.map(({ key, to, title, hint, Icon }) => (
           <li key={key}>
-            <Link to={to} className="flex min-h-12 items-center gap-4 py-3">
-              <Icon aria-hidden size={20} className="shrink-0" />
-              <span className="flex min-w-0 flex-col gap-0.5">
+            <Link
+              to={to}
+              className="-mx-2 flex min-h-12 items-center gap-4 rounded-stock px-2 py-3 transition-colors hover:bg-sunken"
+            >
+              <Icon aria-hidden size={20} className="shrink-0 text-ink-muted" />
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className={`${quietLink} min-h-0 px-0`}>{title}</span>
                 <span className="text-sm text-ink-muted">{hint}</span>
               </span>
+              <ChevronRight aria-hidden size={18} className="shrink-0 text-ink-muted" />
             </Link>
           </li>
         ))}
@@ -284,10 +319,7 @@ export function HubPage() {
 
   return (
     <>
-      <div className="mb-8 flex flex-col gap-2">
-        <h1 className="text-3xl leading-[1.04] sm:text-4xl">Resumen</h1>
-        {user && <p className="text-base text-ink-muted">{`Hola, ${user.name}`}</p>}
-      </div>
+      <PageHeader title="Resumen">{user ? `Hola, ${user.name}` : undefined}</PageHeader>
       {expenses || habits || reminders || calculators.length > 0 ? (
         <div className="grid max-w-4xl grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,6fr)]">
           {expenses && <MonthSheet month={month} />}

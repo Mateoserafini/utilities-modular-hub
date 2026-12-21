@@ -279,9 +279,9 @@ describe('editar un movimiento en USD', () => {
       exchangeRateSource: 'dolarapi:oficial',
       exchangeRateDetails: {
         officialRate: '1656.7000',
-        ivaPct: '21',
-        iibbPct: '2',
-        gananciasPct: '0',
+        ivaPct: '21.00',
+        iibbPct: '2.00',
+        gananciasPct: '0.00',
         paymentMode: 'dollars' as const,
       },
     };
@@ -294,6 +294,45 @@ describe('editar un movimiento en USD', () => {
     await u.click(within(form).getByRole('radio', { name: 'Con dólares' }));
     await u.click(within(form).getByRole('button', { name: 'Guardar' }));
     await vi.waitFor(() => expect(patchBody(fetchMock)).toMatchObject({ paymentMode: 'dollars' }));
+  });
+
+  it('permite pasar un movimiento USD manual a cotización automática conservando el modo default (MED-19)', async () => {
+    const { fetchMock, u, form } = await openEdit(manualTx);
+    await u.click(within(form).getByRole('button', { name: 'Usar cotización automática' }));
+    await within(form).findByRole('table', { name: 'Desglose del precio en pesos' });
+    await u.click(within(form).getByRole('button', { name: 'Guardar' }));
+    await vi.waitFor(() => expect(patchBody(fetchMock)).toMatchObject({ paymentMode: 'pesos' }));
+    expect(patchBody(fetchMock)).not.toHaveProperty('exchangeRate');
+  });
+
+  it('editar USD cambiando a ARS envía currency ARS y oculta controles USD (TST-064)', async () => {
+    const { fetchMock, u, form } = await openEdit(manualTx);
+    await u.selectOptions(within(form).getByLabelText('Moneda'), 'ARS');
+    expect(within(form).queryByLabelText(/Cotización manual/)).not.toBeInTheDocument();
+    await u.click(within(form).getByRole('button', { name: 'Guardar' }));
+    await vi.waitFor(() => expect(patchBody(fetchMock)).toMatchObject({ currency: 'ARS' }));
+    expect(patchBody(fetchMock)).not.toHaveProperty('paymentMode');
+    expect(patchBody(fetchMock)).not.toHaveProperty('exchangeRate');
+  });
+
+  it('editar USD con nueva tasa manual válida la envía normalizada, e inválida muestra error sin llamar a la API (TST-064)', async () => {
+    const { fetchMock, u, form } = await openEdit(manualTx);
+    const rateField = within(form).getByLabelText('Cotización manual (opcional)');
+    for (const invalid of ['0', '-1', '1.12345']) {
+      await u.clear(rateField);
+      await u.type(rateField, invalid);
+      await u.click(within(form).getByRole('button', { name: 'Guardar' }));
+      expect(await within(form).findByRole('alert')).toHaveTextContent(
+        'La cotización debe ser mayor a cero, con hasta 4 decimales.',
+      );
+      expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(false);
+    }
+    await u.clear(rateField);
+    await u.type(rateField, '2050,5');
+    await u.click(within(form).getByRole('button', { name: 'Guardar' }));
+    await vi.waitFor(() =>
+      expect(patchBody(fetchMock)).toMatchObject({ exchangeRate: '2050.5000' }),
+    );
   });
 });
 

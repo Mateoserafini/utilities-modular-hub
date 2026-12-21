@@ -5,7 +5,7 @@ import { shiftMonth, todayInTimeZone, type Category, type Transaction } from '@h
 import { App } from '../../../app/App';
 import { setAccessToken } from '../../../core/api/http';
 import { formatMoney } from '../../../core/utils/money';
-import { authOk, emptyReport, meOk, mockApi } from '../../../test/api-mock';
+import { authOk, emptyReport, internalError, meOk, mockApi } from '../../../test/api-mock';
 
 const TZ = 'America/Argentina/Buenos_Aires';
 // Testing Library normaliza los espacios del DOM (incluido el NBSP de Intl).
@@ -241,6 +241,7 @@ describe('movimientos', () => {
     const sent = JSON.parse(String(call[1]!.body)) as Record<string, unknown>;
     expect(sent).toMatchObject({ amount: '250.00' });
     expect(sent).not.toHaveProperty('categoryId');
+    expect(sent).not.toHaveProperty('type');
     expect(target.category.id).toBe(archived.id);
   });
 
@@ -314,7 +315,7 @@ describe('movimientos', () => {
     api({
       '/expenses/transactions': (_b, method, url) =>
         method === 'POST'
-          ? [500, { error: { code: 'INTERNAL', message: 'Error interno.', details: [] } }]
+          ? [500, internalError()]
           : [200, { data: store, meta: { month: url.searchParams.get('month') ?? month } }],
     });
     renderAt('/expenses');
@@ -339,5 +340,41 @@ describe('movimientos', () => {
     expect(
       fetchMock.mock.calls.some(([url]) => String(url).includes(`month=${shiftMonth(month, -1)}`)),
     ).toBe(true);
+  });
+
+  it('se recupera tras un corte de red al guardar y reintentar (TST-063)', async () => {
+    let fail = true;
+    api({
+      '/expenses/transactions': (body, method, url) => {
+        if (method === 'POST') {
+          if (fail) throw new TypeError('Failed to fetch');
+          const input = body as {
+            type: Transaction['type'];
+            amount: string;
+            categoryId: string;
+            description: string | null;
+          };
+          const created = tx(input, categories[0]);
+          store.unshift(created);
+          return [201, { data: created }];
+        }
+        return [200, { data: store, meta: { month: url.searchParams.get('month') ?? month } }];
+      },
+    });
+    renderAt('/expenses');
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole('button', { name: 'Nuevo movimiento' }));
+    const form = screen.getByRole('form', { name: 'Nuevo movimiento' });
+    await u.type(within(form).getByLabelText('Monto'), '900');
+    await u.click(within(form).getByRole('button', { name: 'Guardar' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent(
+      'No se pudo conectar con el servidor.',
+    );
+    expect(within(form).getByLabelText('Monto')).toHaveValue('900');
+
+    fail = false;
+    await u.click(within(form).getByRole('button', { name: 'Guardar' }));
+    const list = await screen.findByRole('list', { name: 'Movimientos' });
+    expect(await within(list).findByText(money('−', '900.00'))).toBeInTheDocument();
   });
 });

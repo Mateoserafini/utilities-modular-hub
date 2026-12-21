@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { ApiRequestError } from '../../../core/api/http';
 import { Button } from '../../../core/components/Button';
+import { QueryError } from '../../../core/components/Skeleton';
 import { FormError } from '../../auth/FormError';
 import {
   deleteSubscription,
@@ -156,13 +157,14 @@ export function NotificationsSection() {
           Las notificaciones están activas en este dispositivo.
         </p>
         <div className="flex flex-wrap gap-3">
-          <Button type="button" disabled={busy} onClick={() => test.mutate()}>
+          <Button type="button" disabled={busy} aria-busy={test.isPending} onClick={() => test.mutate()}>
             Probar notificación
           </Button>
           <Button
             type="button"
             variant="secondary"
             disabled={busy}
+            aria-busy={disable.isPending}
             onClick={() => disable.mutate()}
           >
             Desactivar en este dispositivo
@@ -174,10 +176,17 @@ export function NotificationsSection() {
     body = (
       <>
         {notConfigured && <Intro>{NOT_CONFIGURED}</Intro>}
+        {key.isError && !notConfigured && (
+          <QueryError
+            message={errorMessage(key.error, 'No se pudo comprobar la configuración de notificaciones.')}
+            onRetry={() => void key.refetch()}
+          />
+        )}
         <Button
           type="button"
           className="self-start"
           disabled={busy || active === null || !key.data}
+          aria-busy={enable.isPending}
           onClick={() => key.data && enable.mutate(key.data)}
         >
           Activar en este dispositivo
@@ -189,14 +198,15 @@ export function NotificationsSection() {
   return (
     <section
       aria-labelledby="notifications-heading"
-      className="mt-10 flex max-w-xl flex-col gap-4 border-t border-line pt-8"
+      className="card flex flex-col gap-4 p-6"
     >
       <div>
         <h2 id="notifications-heading" className="text-lg font-semibold tracking-tight">
           Notificaciones
         </h2>
         <p className="text-sm text-ink-muted">
-          Recibí avisos de la app en este dispositivo. Por ahora solo podés activarlas y probarlas.
+          Activá las notificaciones en este dispositivo para recibir tus recordatorios y avisos
+          diarios.
         </p>
       </div>
       {body}

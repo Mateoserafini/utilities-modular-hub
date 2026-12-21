@@ -6,26 +6,49 @@ self.addEventListener('push', (event) => {
   let data = {};
   if (event.data) {
     try {
-      data = event.data.json() ?? {};
+      const parsed = event.data.json();
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        data = parsed;
+      } else if (typeof parsed === 'string') {
+        data = { body: parsed };
+      }
     } catch {
       data = { body: event.data.text() };
     }
   }
+  const title = typeof data.title === 'string' && data.title ? data.title : 'Utilities Hub';
+  const body = typeof data.body === 'string' ? data.body : '';
+  const url = typeof data.url === 'string' && data.url ? data.url : '/';
   event.waitUntil(
-    self.registration.showNotification(data.title || 'Utilities Hub', {
-      body: data.body || '',
+    self.registration.showNotification(title, {
+      body,
       icon: ICON,
       badge: ICON,
-      data: { url: data.url || '/' },
+      data: { url },
     }),
   );
 });
 
-// Solo rutas de esta app: una url de otro origen se ignora.
+// Solo rutas de esta app: una url de otro origen o malformada se ignora y cae en '/'.
 function targetUrl(notification) {
-  const requested = (notification.data && notification.data.url) || '/';
-  const url = new URL(requested, self.location.origin);
-  return url.origin === self.location.origin ? url.href : new URL('/', self.location.origin).href;
+  const fallback = new URL('/', self.location.origin).href;
+  const requested = notification && notification.data ? notification.data.url : '/';
+  if (typeof requested !== 'string' || !requested) return fallback;
+  try {
+    const url = new URL(requested, self.location.origin);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return fallback;
+    return url.origin === self.location.origin ? url.href : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function isSameOriginClient(client) {
+  try {
+    return new URL(client.url).origin === self.location.origin;
+  } catch {
+    return false;
+  }
 }
 
 self.addEventListener('notificationclick', (event) => {
@@ -33,10 +56,25 @@ self.addEventListener('notificationclick', (event) => {
   const target = targetUrl(event.notification);
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (windows) => {
-      const open = windows.find((client) => new URL(client.url).origin === self.location.origin);
+      const open = windows.find(isSameOriginClient);
       if (!open) return self.clients.openWindow(target);
-      if ('navigate' in open) await open.navigate(target);
-      return open.focus();
+      if (open.url !== target && typeof open.navigate === 'function') {
+        try {
+          await open.navigate(target);
+        } catch {
+          // Algunos navegadores restringen navigate(): intentamos enfocar o abrir ventana.
+          try {
+            return await open.focus();
+          } catch {
+            return self.clients.openWindow(target);
+          }
+        }
+      }
+      try {
+        return await open.focus();
+      } catch {
+        return self.clients.openWindow(target);
+      }
     }),
   );
 });

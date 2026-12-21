@@ -4,7 +4,7 @@ import { useServiceWorkerUpdate } from './useServiceWorkerUpdate';
 // Aviso chico de versión nueva. Solo recarga cuando la persona toca "Recargar".
 // El service worker existe solo en el build de producción; en dev/test el hook no registra nada.
 export function UpdatePrompt() {
-  const { needRefresh, update, dismiss } = useServiceWorkerUpdate();
+  const { needRefresh, updating = false, update, dismiss } = useServiceWorkerUpdate();
 
   if (!needRefresh) return null;
 
@@ -12,13 +12,13 @@ export function UpdatePrompt() {
   return (
     <div
       role="status"
-      className="stock fixed inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-50 mx-auto flex max-w-md items-center gap-2 p-2 pl-4"
+      className="card fixed inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-50 mx-auto flex max-w-md items-center gap-2 p-2 pl-4 ring-1 ring-line"
     >
       <p className="flex-1 text-sm font-semibold text-ink">Hay una versión nueva</p>
-      <Button className="min-h-11" onClick={update}>
-        Recargar
+      <Button className="min-h-11" disabled={updating} aria-busy={updating} onClick={update}>
+        {updating ? 'Recargando…' : 'Recargar'}
       </Button>
-      <Button variant="ghost" className="min-h-11 px-3" onClick={dismiss}>
+      <Button variant="ghost" className="min-h-11 px-3" disabled={updating} onClick={dismiss}>
         Descartar
       </Button>
     </div>

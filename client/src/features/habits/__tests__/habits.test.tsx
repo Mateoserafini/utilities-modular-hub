@@ -1,10 +1,10 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { Habit } from '@hub/shared';
+import { DEFAULT_HABIT_COLOR, type Habit } from '@hub/shared';
 import { App } from '../../../app/App';
 import { setAccessToken } from '../../../core/api/http';
-import { authOk, meOk, mockApi } from '../../../test/api-mock';
+import { authOk, internalError, meOk, mockApi } from '../../../test/api-mock';
 
 const TODAY = '2026-12-09';
 const days = [
@@ -21,7 +21,7 @@ function habit(partial: Partial<Habit> & Pick<Habit, 'id' | 'name'>): Habit {
   return {
     groupName: null,
     icon: 'book-open',
-    color: '#0f766e',
+    color: DEFAULT_HABIT_COLOR,
     frequencyType: 'daily',
     targetDays: null,
     doneToday: false,
@@ -121,7 +121,7 @@ describe('hábitos', () => {
     const form = screen.getByRole('form', { name: 'Nuevo hábito' });
     await u.type(within(form).getByLabelText('Nombre'), 'Meditar');
     await u.type(within(form).getByLabelText('Grupo (opcional)'), 'Salud');
-    await u.click(within(form).getByRole('radio', { name: 'Ícono brain' }));
+    await u.click(within(form).getByRole('radio', { name: 'Ícono Estudio' }));
     await u.click(within(form).getByRole('button', { name: 'Guardar' }));
     expect(await screen.findByRole('article', { name: 'Meditar' })).toBeInTheDocument();
     const call = fetchMock.mock.calls.find(
@@ -131,7 +131,7 @@ describe('hábitos', () => {
       name: 'Meditar',
       groupName: 'Salud',
       icon: 'brain',
-      color: '#0f766e',
+      color: DEFAULT_HABIT_COLOR,
       frequencyType: 'daily',
       targetDays: null,
     });
@@ -243,10 +243,7 @@ describe('hábitos', () => {
 
   it('si el servidor falla al marcar hoy, muestra el error y el hábito sigue sin marcar', async () => {
     api({
-      [`/habits/${ID1}/toggle`]: () => [
-        500,
-        { error: { code: 'INTERNAL', message: 'Error interno.', details: [] } },
-      ],
+      [`/habits/${ID1}/toggle`]: () => [500, internalError()],
     });
     const u = renderAt();
     const card = await screen.findByRole('article', { name: 'Leer' });
@@ -265,5 +262,34 @@ describe('hábitos', () => {
     expect(
       await screen.findByText('Todavía no tenés hábitos. Creá el primero.'),
     ).toBeInTheDocument();
+  });
+
+  it('se recupera tras un corte de red al tildar un hábito (TST-063)', async () => {
+    let fail = true;
+    api({
+      [`/habits/${ID1}/toggle`]: () => {
+        if (fail) throw new TypeError('Failed to fetch');
+        const h = store[0]!;
+        h.week.at(-1)!.done = true;
+        h.doneToday = true;
+        h.currentStreak = 3;
+        return [200, { data: h }];
+      },
+    });
+    const u = renderAt();
+    const card = await screen.findByRole('article', { name: 'Leer' });
+    await u.click(within(card).getByRole('button', { name: 'Marcar Leer como hecho hoy' }));
+    expect(await within(card).findByRole('alert')).toHaveTextContent(
+      'No se pudo conectar con el servidor.',
+    );
+
+    fail = false;
+    await u.click(within(card).getByRole('button', { name: 'Marcar Leer como hecho hoy' }));
+    await waitFor(() =>
+      expect(within(card).getByRole('button', { name: 'Desmarcar Leer de hoy' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      ),
+    );
   });
 });

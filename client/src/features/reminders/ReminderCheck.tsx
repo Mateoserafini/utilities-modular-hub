@@ -17,7 +17,7 @@ interface Props {
 
 /** Check de un toque: tacha (o destilda) una ocurrencia, o el recordatorio único. */
 export function ReminderCheck({ reminder, date, done, size = 'md' }: Props) {
-  const toggle = useToggleReminder();
+  const toggle = useToggleReminder(reminder.id);
   const recurring = reminder.recurrence !== 'none';
   const dimension = size === 'lg' ? 'size-12' : 'size-11';
   return (
@@ -34,8 +34,8 @@ export function ReminderCheck({ reminder, date, done, size = 'md' }: Props) {
             ...(recurring && date ? { date } : {}),
           })
         }
-        className={`stock grid ${dimension} shrink-0 place-items-center rounded-full disabled:opacity-60 ${
-          done ? 'stock-primary' : 'text-ink-muted'
+        className={`grid ${dimension} shrink-0 cursor-pointer place-items-center rounded-full disabled:cursor-not-allowed disabled:opacity-60 ${
+          done ? 'stock-primary' : 'stock text-ink-muted'
         }`}
       >
         {done && <Check aria-hidden size={20} strokeWidth={3} />}

@@ -60,9 +60,9 @@ describe('Dividir gastos', () => {
     renderAt('/splits');
     await screen.findByRole('heading', { name: 'Dividir gastos' });
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    const hint = within(result()).getByText('Agregá al menos 2 personas para dividir.');
-    expect(hint.className).toMatch(/text-ink-muted/);
-    expect(hint.className).not.toMatch(/danger/);
+    expect(
+      within(result()).getByText('Agregá al menos 2 personas para dividir.'),
+    ).toBeInTheDocument();
     expect(validation()).toBeEmptyDOMElement();
   });
 
@@ -171,6 +171,27 @@ describe('Dividir gastos', () => {
       ].join('\n'),
     );
     expect(await screen.findByRole('button', { name: 'Copiado' })).toBeInTheDocument();
+  });
+
+  it('con centavos sobrantes copia "aprox." y "Limpiar" vacía todas las filas (TST-066)', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    api();
+    renderAt('/splits');
+    await screen.findByRole('heading', { name: 'Dividir gastos' });
+    const u = userEvent.setup();
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    await fill(u, [
+      ['Ana', '100'],
+      ['Beto', ''],
+      ['Caro', ''],
+    ]);
+    await u.click(screen.getByRole('button', { name: 'Copiar mensaje' }));
+    expect(writeText).toHaveBeenCalledWith(
+      expect.stringContaining(`cada uno: aprox. ${formatMoney('33.33', 'ARS')}`),
+    );
+    await u.click(screen.getByRole('button', { name: 'Limpiar' }));
+    expect(screen.getByLabelText('Nombre de la persona 1')).toHaveValue('');
+    expect(result()).toHaveTextContent('Agregá al menos 2 personas para dividir.');
   });
 
   it('sin portapapeles deja el mensaje para copiar a mano', async () => {

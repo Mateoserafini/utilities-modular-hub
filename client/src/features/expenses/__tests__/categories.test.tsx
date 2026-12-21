@@ -4,14 +4,14 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { todayInTimeZone, type Category } from '@hub/shared';
 import { App } from '../../../app/App';
 import { setAccessToken } from '../../../core/api/http';
-import { authOk, emptyReport, meOk, mockApi } from '../../../test/api-mock';
+import { authOk, emptyReport, internalError, meOk, mockApi } from '../../../test/api-mock';
 
 let seq = 0;
 const cat = (
   name: string,
   type: Category['type'],
   icon: Category['icon'],
-  color = '#ef4444',
+  color = '#c24136',
 ): Category => ({
   id: `00000000-0000-4000-8000-${String(++seq).padStart(12, '0')}`,
   name,
@@ -52,7 +52,7 @@ beforeEach(() => {
   store = [
     cat('Comida', 'expense', 'utensils'),
     cat('Luz', 'expense', 'zap'),
-    cat('Sueldo', 'income', 'briefcase', '#16a34a'),
+    cat('Sueldo', 'income', 'briefcase', '#2b7a4b'),
   ];
 });
 
@@ -89,8 +89,8 @@ describe('categorías', () => {
     const form = screen.getByRole('form', { name: 'Nueva categoría' });
     await u.type(within(form).getByLabelText('Nombre'), 'Mascotas');
     await u.type(within(form).getByLabelText('Descripción (opcional)'), 'Veterinaria');
-    await u.click(within(form).getByRole('radio', { name: 'Ícono paw-print' }));
-    await u.click(within(form).getByRole('radio', { name: 'Color #a855f7' }));
+    await u.click(within(form).getByRole('radio', { name: 'Ícono Mascotas' }));
+    await u.click(within(form).getByRole('radio', { name: 'Color Ciruela' }));
     await u.click(within(form).getByRole('button', { name: 'Guardar' }));
 
     expect(await screen.findByText('Mascotas')).toBeInTheDocument();
@@ -101,7 +101,7 @@ describe('categorías', () => {
       name: 'Mascotas',
       type: 'expense',
       icon: 'paw-print',
-      color: '#a855f7',
+      color: '#884c9e',
       description: 'Veterinaria',
     });
   });
@@ -121,8 +121,8 @@ describe('categorías', () => {
     const name = within(form).getByLabelText('Nombre');
     await u.clear(name);
     await u.type(name, 'Supermercado');
-    await u.click(within(form).getByRole('radio', { name: 'Ícono shopping-cart' }));
-    await u.click(within(form).getByRole('radio', { name: 'Color #16a34a' }));
+    await u.click(within(form).getByRole('radio', { name: 'Ícono Supermercado' }));
+    await u.click(within(form).getByRole('radio', { name: 'Color Bosque' }));
     await u.click(within(form).getByRole('button', { name: 'Guardar' }));
 
     expect(await screen.findByText('Supermercado')).toBeInTheDocument();
@@ -130,7 +130,7 @@ describe('categorías', () => {
     expect(JSON.parse(String(call[1]!.body))).toEqual({
       name: 'Supermercado',
       icon: 'shopping-cart',
-      color: '#16a34a',
+      color: '#2b7a4b',
       description: null,
     });
   });
@@ -232,9 +232,7 @@ describe('categorías', () => {
   it('si el servidor falla al crear muestra su mensaje y conserva el formulario', async () => {
     api({
       '/expenses/categories': (_b, method) =>
-        method === 'POST'
-          ? [500, { error: { code: 'INTERNAL', message: 'Error interno.', details: [] } }]
-          : [200, { data: store }],
+        method === 'POST' ? [500, internalError()] : [200, { data: store }],
     });
     renderAt('/expenses/categories');
     const u = userEvent.setup();

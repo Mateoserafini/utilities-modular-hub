@@ -122,5 +122,65 @@ describe('NotificationPreferencesForm', () => {
     await waitFor(() =>
       expect(screen.getByText('No se pudieron cargar tus avisos.')).toBeInTheDocument(),
     );
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
+  });
+
+  it('apagar el interruptor general "Recibir avisos" guarda enabled: false (TST-065)', async () => {
+    const user = userEvent.setup();
+    let body: unknown;
+    mockApi({
+      [PATH]: (b, method) => {
+        if (method === 'PATCH') {
+          body = b;
+          return [200, { data: { ...DEFAULTS, ...(b as object) } }];
+        }
+        return [200, { data: DEFAULTS }];
+      },
+    });
+    renderForm();
+    await form();
+    await user.click(screen.getByRole('switch', { name: 'Recibir avisos' }));
+    await user.click(screen.getByRole('button', { name: 'Guardar avisos' }));
+    expect(await screen.findByText('Avisos guardados.')).toBeInTheDocument();
+    expect(body).toMatchObject({ enabled: false });
+  });
+
+  it('valida horario silencioso incompleto o con extremos iguales sin llamar a la API (MED-20 / TST-065)', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({ [PATH]: () => [200, { data: DEFAULTS }] });
+    renderForm();
+    await form();
+    await user.click(screen.getByRole('switch', { name: 'Horario silencioso' }));
+    await user.type(screen.getByLabelText('Desde'), '22:00');
+    await user.click(screen.getByRole('button', { name: 'Guardar avisos' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Completá el inicio y el fin del horario silencioso.',
+    );
+    expect(screen.getByLabelText('Desde')).toHaveValue('22:00');
+
+    await user.type(screen.getByLabelText('Hasta'), '22:00');
+    await user.click(screen.getByRole('button', { name: 'Guardar avisos' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'El inicio y el fin del horario silencioso tienen que ser distintos.',
+    );
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(false);
+  });
+
+  it('si falla la red al guardar muestra error y conserva el estado editado (TST-065)', async () => {
+    const user = userEvent.setup();
+    mockApi({
+      [PATH]: (_b, method) => {
+        if (method === 'PATCH') throw new TypeError('Failed to fetch');
+        return [200, { data: DEFAULTS }];
+      },
+    });
+    renderForm();
+    await form();
+    await user.click(screen.getByRole('switch', { name: '¿Gastaste algo hoy?' }));
+    await user.click(screen.getByRole('button', { name: 'Guardar avisos' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'No se pudo conectar con el servidor.',
+    );
+    expect(screen.getByRole('switch', { name: '¿Gastaste algo hoy?' })).toBeChecked();
   });
 });

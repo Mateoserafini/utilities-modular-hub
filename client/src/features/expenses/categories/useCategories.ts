@@ -8,13 +8,14 @@ export function useCategories() {
   return useQuery({ queryKey: CATEGORIES_KEY, queryFn: api.fetchCategories });
 }
 
-function useInvalidate() {
+function useInvalidateExpenses() {
   const client = useQueryClient();
-  return () => client.invalidateQueries({ queryKey: CATEGORIES_KEY });
+  // Invalida categorías, movimientos y reportes mensuales al cambiar o borrar una categoría.
+  return () => client.invalidateQueries({ queryKey: ['expenses'] });
 }
 
 export function useCreateCategory() {
-  const invalidate = useInvalidate();
+  const invalidate = useInvalidateExpenses();
   return useMutation({
     mutationFn: (input: CreateCategoryInput) => api.createCategory(input),
     onSuccess: invalidate,
@@ -22,7 +23,7 @@ export function useCreateCategory() {
 }
 
 export function useUpdateCategory() {
-  const invalidate = useInvalidate();
+  const invalidate = useInvalidateExpenses();
   return useMutation({
     mutationFn: ({ id, input }: { id: string; input: UpdateCategoryInput }) =>
       api.updateCategory(id, input),
@@ -31,6 +32,6 @@ export function useUpdateCategory() {
 }
 
 export function useDeleteCategory() {
-  const invalidate = useInvalidate();
+  const invalidate = useInvalidateExpenses();
   return useMutation({ mutationFn: (id: string) => api.deleteCategory(id), onSuccess: invalidate });
 }

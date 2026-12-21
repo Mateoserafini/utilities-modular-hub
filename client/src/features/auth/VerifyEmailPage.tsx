@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useAuth } from '../../app/auth/useAuth';
-import { ApiRequestError } from '../../core/api/http';
+import { ApiRequestError, refreshSession } from '../../core/api/http';
 import { verifyEmail } from './api';
 import { AuthLayout } from './AuthLayout';
 import { FormError } from './FormError';
 
 const INVALID_LINK = 'El link de verificación no es válido o venció. Pedí uno nuevo.';
 
-type Result = { status: 'pending' } | { status: 'verified' } | { status: 'error'; message: string };
+type Result =
+  | { status: 'pending' }
+  | { status: 'verified' }
+  | { status: 'error'; message: string; code?: string };
 
 const linkClass =
   'inline-flex min-h-12 items-center justify-center gap-2 px-5 text-sm font-semibold stock-primary';
@@ -16,13 +19,21 @@ const linkClass =
 /** Destino del link del mail: funciona con o sin sesión abierta. */
 export function VerifyEmailPage() {
   const [params] = useSearchParams();
-  const token = params.get('token') ?? '';
+  const [token] = useState(() => params.get('token') ?? '');
   const { state, updateUser } = useAuth();
   const [result, setResult] = useState<Result>(() =>
-    token ? { status: 'pending' } : { status: 'error', message: INVALID_LINK },
+    token ? { status: 'pending' } : { status: 'error', message: INVALID_LINK, code: 'INVALID_TOKEN' },
   );
   // El token es de un solo uso: se envía una sola vez aunque el efecto se repita.
   const sent = useRef(false);
+  const refreshed = useRef(false);
+
+  // Sacamos ?token= de la barra de direcciones e historial apenas lo leemos en memoria.
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.location.search.includes('token=')) {
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+  }, []);
 
   useEffect(() => {
     if (!token || sent.current) return;
@@ -33,23 +44,34 @@ export function VerifyEmailPage() {
         setResult({
           status: 'error',
           message: err instanceof ApiRequestError ? err.message : 'Ocurrió un error inesperado.',
+          code: err instanceof ApiRequestError ? err.code : undefined,
         }),
       );
   }, [token]);
 
-  // Con sesión abierta, el usuario pasa a verificado y desaparece "Revisá tu correo".
+  // Con sesión abierta, refrescamos la sesión real en el servidor para confirmar si el token correspondía a esta cuenta.
   useEffect(() => {
     if (
-      result.status === 'verified' &&
-      state.status === 'authenticated' &&
-      !state.user.emailVerified
-    )
-      updateUser({ ...state.user, emailVerified: true });
+      result.status !== 'verified' ||
+      state.status !== 'authenticated' ||
+      state.user.emailVerified ||
+      refreshed.current
+    ) {
+      return;
+    }
+    refreshed.current = true;
+    void refreshSession().then((session) => {
+      if (session) updateUser(session.user);
+    });
   }, [result.status, state, updateUser]);
 
   const signedIn = state.status === 'authenticated';
-  // Un link ya usado (o vencido) no es un problema si la sesión abierta ya está verificada.
-  const alreadyVerified = result.status === 'error' && signedIn && state.user.emailVerified;
+  // Solo ante INVALID_TOKEN ocultamos el error si la sesión abierta ya está verificada (no ante errores de red/500).
+  const alreadyVerified =
+    result.status === 'error' &&
+    result.code === 'INVALID_TOKEN' &&
+    signedIn &&
+    state.user.emailVerified;
 
   return (
     <AuthLayout title="Verificar email">

@@ -1,3 +1,5 @@
+import { useState } from 'react';
+
 interface AvatarProps {
   name: string;
   url: string | null;
@@ -7,11 +9,14 @@ interface AvatarProps {
 const sizes = { sm: 'size-7 text-xs', lg: 'size-20 text-2xl' } as const;
 
 export function Avatar({ name, url, size = 'sm' }: AvatarProps) {
-  if (url) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  if (url && failedUrl !== url) {
     return (
       <img
         src={url}
         alt="Foto de perfil"
+        referrerPolicy="no-referrer"
+        onError={() => setFailedUrl(url)}
         className={`${sizes[size]} shrink-0 rounded-full object-cover`}
       />
     );

@@ -17,6 +17,7 @@ function reminder(partial: Partial<Reminder> & Pick<Reminder, 'id' | 'title'>): 
     time: null,
     recurrence: 'none',
     weekdays: null,
+    notifyBeforeMinutes: 0,
     doneAt: null,
     completions: [],
     ...partial,

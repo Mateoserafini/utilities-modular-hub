@@ -48,11 +48,21 @@ export function useDeleteReminder() {
 }
 
 /** Tacha o destilda una ocurrencia (`date`) o un recordatorio que no se repite (sin `date`). */
-export function useToggleReminder() {
+export function useToggleReminder(reminderId?: string) {
+  const client = useQueryClient();
   const replace = useReplace();
+  const key = reminderId ? (['reminder-toggle', reminderId] as const) : (['reminder-toggle'] as const);
   return useMutation({
+    mutationKey: key,
+    // Serializa mutaciones sobre el mismo recordatorio para evitar respuestas fuera de orden.
+    ...(reminderId ? { scope: { id: `reminder-toggle-${reminderId}` } } : {}),
     mutationFn: ({ id, date, done }: { id: string; date?: string; done: boolean }) =>
       done ? api.undoReminder(id, date) : api.completeReminder(id, date),
     onSuccess: replace,
+    onSettled: (_data, err) => {
+      if (!err && client.isMutating({ mutationKey: key }) <= 1) {
+        void client.invalidateQueries({ queryKey: REMINDERS_KEY });
+      }
+    },
   });
 }

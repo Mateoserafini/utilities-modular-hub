@@ -13,6 +13,7 @@ export function DemoButton({ variant = 'secondary' }: { variant?: 'primary' | 's
         type="button"
         variant={variant}
         disabled={pending}
+        aria-busy={pending}
         onClick={() => void run(new FormData())}
       >
         Probar sin registrarte

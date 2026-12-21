@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Reminder } from '@hub/shared';
 import { App } from '../../../app/App';
 import { setAccessToken } from '../../../core/api/http';
-import { authOk, meOk, mockApi } from '../../../test/api-mock';
+import { authOk, internalError, meOk, mockApi } from '../../../test/api-mock';
 
 const TODAY = '2026-12-09'; // miércoles
 const ID = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
@@ -16,6 +16,7 @@ function reminder(partial: Partial<Reminder> & Pick<Reminder, 'id' | 'title'>): 
     time: null,
     recurrence: 'none',
     weekdays: null,
+    notifyBeforeMinutes: 0,
     doneAt: null,
     completions: [],
     ...partial,
@@ -24,7 +25,7 @@ function reminder(partial: Partial<Reminder> & Pick<Reminder, 'id' | 'title'>): 
 
 let store: Reminder[];
 let completeStatus: number;
-const serverError = { error: { code: 'INTERNAL', message: 'Error interno.', details: [] } };
+const serverError = internalError();
 
 function api(modules: { reminders?: boolean } = {}) {
   return mockApi({
@@ -70,13 +71,15 @@ function api(modules: { reminders?: boolean } = {}) {
   });
 }
 
-function renderAt(path = '/reminders') {
+function renderAt(path = '/reminders', retry: number | false = 1) {
   window.history.pushState({}, '', path);
-  render(<App />);
+  render(<App retry={retry} />);
   return userEvent.setup();
 }
 
 const section = (name: string) => screen.findByRole('region', { name });
+const rowOf = (container: HTMLElement, title: string) =>
+  within(container).getByText(title).closest('li')!;
 
 beforeEach(() => {
   setAccessToken(null);
@@ -122,16 +125,16 @@ describe('Recordatorios: listado', () => {
     api();
     renderAt();
     const today = await section('Hoy');
-    const row = within(today).getByRole('listitem', { name: 'Turno médico' });
+    const row = rowOf(today, 'Turno médico');
     expect(within(row).getByText('hoy · 09:30')).toBeInTheDocument();
     expect(within(row).getByText('Llevar estudios')).toBeInTheDocument();
     const upcoming = await section('Próximos');
-    const water = within(upcoming).getByRole('listitem', { name: 'Tomar agua' });
+    const water = rowOf(upcoming, 'Tomar agua');
     expect(within(water).getByText('mañana · Todos los días')).toBeInTheDocument();
-    const far = within(upcoming).getByRole('listitem', { name: 'Renovar registro' });
+    const far = rowOf(upcoming, 'Renovar registro');
     expect(within(far).getByText('en 2 meses')).toBeInTheDocument();
     const overdue = await section('Vencidos');
-    const old = within(overdue).getByRole('listitem', { name: 'Pagar patente' });
+    const old = rowOf(overdue, 'Pagar patente');
     expect(within(old).getByText('hace 4 días')).toBeInTheDocument();
   });
 
@@ -166,10 +169,11 @@ describe('Recordatorios: listado', () => {
       '/users/me': () => [200, meOk()],
       '/reminders': () => [500, serverError],
     });
-    renderAt();
+    renderAt('/reminders', false);
     expect(
-      await screen.findByText('No se pudieron cargar los recordatorios.', {}, { timeout: 5000 }),
+      await screen.findByText('No se pudieron cargar los recordatorios.'),
     ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
   });
 });
 
@@ -245,6 +249,7 @@ describe('Recordatorios: alta', () => {
     const u = renderAt();
     await section('Hoy');
     await u.type(screen.getByLabelText('Título'), '  Gimnasio ');
+    await u.click(screen.getByRole('button', { name: 'Más opciones' }));
     await u.type(screen.getByLabelText('Fecha'), '2026-12-14');
     await u.type(screen.getByLabelText('Hora'), '18:30');
     await u.selectOptions(screen.getByLabelText('Se repite'), 'weekly');
@@ -291,6 +296,7 @@ describe('Recordatorios: alta', () => {
     api();
     const u = renderAt();
     await section('Hoy');
+    await u.click(screen.getByRole('button', { name: 'Más opciones' }));
     expect(screen.queryByRole('checkbox', { name: 'Lunes' })).not.toBeInTheDocument();
     await u.selectOptions(screen.getByLabelText('Se repite'), 'weekly');
     expect(screen.getByRole('checkbox', { name: 'Lunes' })).toBeInTheDocument();
@@ -304,6 +310,7 @@ describe('Recordatorios: alta', () => {
       'que se repite sin fecha',
       async (u: ReturnType<typeof userEvent.setup>) => {
         await u.type(screen.getByLabelText('Título'), 'Algo');
+        await u.click(screen.getByRole('button', { name: 'Más opciones' }));
         await u.selectOptions(screen.getByLabelText('Se repite'), 'daily');
       },
       'Un recordatorio que se repite necesita fecha de inicio.',
@@ -312,6 +319,7 @@ describe('Recordatorios: alta', () => {
       'semanal sin días',
       async (u: ReturnType<typeof userEvent.setup>) => {
         await u.type(screen.getByLabelText('Título'), 'Algo');
+        await u.click(screen.getByRole('button', { name: 'Más opciones' }));
         await u.type(screen.getByLabelText('Fecha'), '2026-12-14');
         await u.selectOptions(screen.getByLabelText('Se repite'), 'weekly');
       },
@@ -321,6 +329,7 @@ describe('Recordatorios: alta', () => {
       'con hora sin fecha',
       async (u: ReturnType<typeof userEvent.setup>) => {
         await u.type(screen.getByLabelText('Título'), 'Algo');
+        await u.click(screen.getByRole('button', { name: 'Más opciones' }));
         await u.type(screen.getByLabelText('Hora'), '10:00');
       },
       'Para elegir una hora, elegí también la fecha.',
@@ -391,6 +400,43 @@ describe('Recordatorios: edición y borrado', () => {
     await waitFor(() => expect(screen.queryByText('Turno médico')).not.toBeInTheDocument());
     const del = fetchMock.mock.calls.find(([, init]) => init?.method === 'DELETE')!;
     expect(String(del[0])).toContain(`/reminders/${ID(2)}`);
+  });
+
+  it('editar un recordatorio recurrente abre un solo formulario en la sección elegida (MED-18)', async () => {
+    api();
+    const u = renderAt();
+    const today = await section('Hoy');
+    await u.click(within(today).getByRole('button', { name: 'Editar Tomar agua' }));
+    expect(screen.getAllByRole('form', { name: 'Editar Tomar agua' })).toHaveLength(1);
+    const upcoming = await section('Próximos');
+    expect(within(upcoming).queryByRole('form', { name: 'Editar Tomar agua' })).toBeNull();
+  });
+
+  it('se recupera tras un corte de red al tildar un recordatorio (TST-063)', async () => {
+    let fail = true;
+    mockApi({
+      '/auth/refresh': () => [200, authOk],
+      '/users/me': () => [200, meOk()],
+      '/reminders': () => [200, { data: store, meta: { today: TODAY } }],
+      [`/reminders/${ID(1)}/complete`]: () => {
+        if (fail) throw new TypeError('Failed to fetch');
+        const r = store.find((x) => x.id === ID(1))!;
+        r.doneAt = '2026-12-09T12:00:00.000Z';
+        return [200, { data: r }];
+      },
+    });
+    const u = renderAt();
+    const overdue = await section('Vencidos');
+    await u.click(within(overdue).getByRole('button', { name: 'Marcar Pagar patente como hecho' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'No se pudo conectar con el servidor.',
+    );
+
+    fail = false;
+    await u.click(within(overdue).getByRole('button', { name: 'Marcar Pagar patente como hecho' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Marcar Pagar patente como hecho' })).toBeNull(),
+    );
   });
 });
 

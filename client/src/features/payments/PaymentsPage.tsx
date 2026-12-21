@@ -1,4 +1,4 @@
-import { Plus, X } from 'lucide-react';
+import { Plus, RotateCcw, X } from 'lucide-react';
 import { useId, useMemo, useRef, useState } from 'react';
 import {
   MAX_IMPLIED_RATE,
@@ -14,8 +14,8 @@ import {
 } from '@hub/shared';
 import { Button } from '../../core/components/Button';
 import { PageHeader } from '../../core/components/PageHeader';
-import { ValidationRegion } from '../../core/components/ValidationRegion';
 import { TextField } from '../../core/components/TextField';
+import { ValidationRegion } from '../../core/components/ValidationRegion';
 import { formatMoney } from '../../core/utils/money';
 
 const RATE_LABEL = '¿Cuánto rinde tu plata o cuánta inflación esperás? (% anual)';
@@ -41,7 +41,8 @@ interface PlanRow {
 const emptyPlan = (id: number): PlanRow => ({ id, installments: '', mode: 'total', value: '' });
 
 type Outcome =
-  { error: string; empty: boolean } | { analysis: PaymentAnalysis; explanation: string };
+  | { error: string; empty: boolean }
+  | { analysis: PaymentAnalysis; explanation: string };
 
 const ASSUMPTIONS = [
   'La primera cuota se paga un mes después de la compra.',
@@ -50,6 +51,13 @@ const ASSUMPTIONS = [
 ];
 
 const money = (amount: string) => formatMoney(amount, 'ARS');
+
+function versusLabel(option: PaymentAnalysis['options'][number]): string {
+  if (option.kind === 'cash') return 'pagar en efectivo';
+  if (option.kind === 'transfer') return 'pagar por transferencia';
+  if (option.kind === 'debit') return 'pagar con débito';
+  return option.label;
+}
 
 function impliedText(rate: ImpliedRate): string {
   if (rate.kind === 'rate') return `Tasa anual implícita ${formatPercent(rate.percent)} %`;
@@ -66,6 +74,10 @@ export function PaymentsPage() {
   const [debit, setDebit] = useState('');
   const [annualRate, setAnnualRate] = useState('');
   const [plans, setPlans] = useState<PlanRow[]>([emptyPlan(1)]);
+
+  const hasData =
+    [listPrice, cash, transfer, debit, annualRate].some((v) => v.trim() !== '') ||
+    plans.some((p) => p.installments.trim() !== '' || p.value.trim() !== '');
 
   const outcome = useMemo((): Outcome => {
     // Un plan totalmente vacío se ignora; el resto se valida junto.
@@ -89,11 +101,20 @@ export function PaymentsPage() {
   const update = (id: number, changes: Partial<PlanRow>) =>
     setPlans((current) => current.map((p) => (p.id === id ? { ...p, ...changes } : p)));
 
+  function clearAll() {
+    setListPrice('');
+    setCash('');
+    setTransfer('');
+    setDebit('');
+    setAnnualRate('');
+    setPlans([emptyPlan(nextId.current++)]);
+  }
+
   const amountProps = {
     type: 'text',
     inputMode: 'decimal',
     autoComplete: 'off',
-    className: 'field text-right tabular-nums placeholder:text-ink-muted',
+    className: 'tabular-nums',
   } as const;
 
   return (
@@ -156,7 +177,7 @@ export function PaymentsPage() {
               />
             ))}
           </ul>
-          <div>
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               variant="secondary"
@@ -165,6 +186,12 @@ export function PaymentsPage() {
               <Plus aria-hidden size={18} strokeWidth={2.5} />
               Agregar plan
             </Button>
+            {hasData && (
+              <Button type="button" variant="ghost" onClick={clearAll}>
+                <RotateCcw aria-hidden size={16} />
+                Limpiar
+              </Button>
+            )}
           </div>
         </section>
 
@@ -212,13 +239,13 @@ function PlanFields({
         autoComplete="off"
         value={plan.installments}
         onChange={(e) => onChange({ installments: e.target.value })}
-        className="field text-right tabular-nums placeholder:text-ink-muted"
+        className="field min-w-0 tabular-nums placeholder:text-ink-muted"
       />
       <select
         aria-label={`Cómo cargás el plan ${n}`}
         value={plan.mode}
         onChange={(e) => onChange({ mode: e.target.value as PlanMode })}
-        className="field"
+        className="field min-w-0"
       >
         {PLAN_MODES.map((mode) => (
           <option key={mode} value={mode}>
@@ -244,7 +271,7 @@ function PlanFields({
         autoComplete="off"
         value={plan.value}
         onChange={(e) => onChange({ value: e.target.value })}
-        className="field col-span-3 text-right tabular-nums placeholder:text-ink-muted"
+        className="field col-span-3 min-w-0 tabular-nums placeholder:text-ink-muted"
       />
     </li>
   );
@@ -261,29 +288,34 @@ function Result({ analysis, explanation }: { analysis: PaymentAnalysis; explanat
           No cargaste la tasa: se asume 0 % anual.
         </p>
       )}
-      <ol className="flex flex-col gap-3">
+      <ol aria-label="Opciones ordenadas" className="flex flex-col gap-3">
         {analysis.options.map((option, i) => (
           <li
             key={`${option.kind}-${option.planIndex ?? ''}`}
-            aria-label={`Opción ${i + 1}: ${option.label}`}
-            className={`flex flex-col gap-2 rounded-stock border p-4 ${i === 0 ? 'border-ink' : 'border-line'}`}
+            className={`flex min-w-0 flex-col gap-2 rounded-stock p-4 ${
+              i === 0 ? 'border-2 border-ink bg-sunken/70' : 'border border-line'
+            }`}
           >
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-lg font-semibold">{option.label}</span>
-              {i === 0 && <span className="text-sm font-medium">Recomendada</span>}
+              {i === 0 && (
+                <span className="rounded-full bg-accent px-2.5 py-0.5 text-xs font-semibold text-on-accent">
+                  Recomendada
+                </span>
+              )}
             </div>
-            <p className="tabular-nums">
+            <p className="tabular-nums wrap-anywhere">
               Vale hoy <strong>{money(option.presentValue)}</strong>
             </p>
             {i === 0 && next && (
-              <p className="text-sm">
+              <p className="text-sm wrap-anywhere">
                 {analysis.saving === '0.00'
-                  ? `Empata con ${next.label}`
-                  : `Ahorrás ${money(analysis.saving!)} frente a ${next.label}`}
+                  ? `Empata con ${versusLabel(next)}`
+                  : `Ahorrás ${money(analysis.saving!)} frente a ${versusLabel(next)}`}
               </p>
             )}
             {option.kind === 'plan' && (
-              <div className="flex flex-col gap-0.5 text-sm text-ink-muted tabular-nums">
+              <div className="flex flex-col gap-0.5 text-sm text-ink-muted tabular-nums wrap-anywhere">
                 <p>Total {money(option.total)}</p>
                 <p>Cuota {money(option.installment!)}</p>
                 {option.surchargePercent !== null && analysis.reference && (

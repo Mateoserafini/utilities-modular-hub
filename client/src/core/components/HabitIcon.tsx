@@ -39,6 +39,26 @@ const ICONS: Record<HabitIconKey, LucideIcon> = {
   leaf: Leaf,
 };
 
+/** Etiquetas accesibles en español para el selector de íconos de hábitos. */
+export const HABIT_ICON_LABELS: Record<HabitIconKey, string> = {
+  'check-circle': 'Tilde',
+  'book-open': 'Lectura',
+  dumbbell: 'Ejercicio',
+  footprints: 'Caminata',
+  bike: 'Bicicleta',
+  droplet: 'Agua',
+  apple: 'Alimentación',
+  moon: 'Descanso',
+  sun: 'Mañana',
+  brain: 'Estudio',
+  'heart-pulse': 'Salud',
+  pill: 'Medicación',
+  music: 'Música',
+  pencil: 'Escritura',
+  code: 'Programación',
+  leaf: 'Naturaleza',
+};
+
 export function HabitIcon({ icon, size = 18 }: { icon: HabitIconKey; size?: number }) {
   const Icon = ICONS[icon] ?? CircleCheck;
   return <Icon aria-hidden size={size} />;

@@ -3,7 +3,20 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { todayInTimeZone } from '@hub/shared';
 import { setAccessToken } from '../../core/api/http';
-import { authOk, emptyReport, meOk, mockApi, unauthorized } from '../../test/api-mock';
+import {
+  authOk,
+  emptyReport,
+  internalError,
+  meOk,
+  mockApi,
+  unauthorized,
+  user,
+} from '../../test/api-mock';
+import {
+  ENDPOINT,
+  restorePushEnv,
+  stubPushEnv,
+} from '../../features/profile/notifications/__tests__/push-env';
 import { App } from '../App';
 
 function renderAt(path: string) {
@@ -232,10 +245,7 @@ describe('shell', () => {
     try {
       const api = mockApi({
         '/auth/refresh': () => [200, authOk],
-        '/auth/logout': () => [
-          500,
-          { error: { code: 'INTERNAL_ERROR', message: 'Error interno.', details: [] } },
-        ],
+        '/auth/logout': () => [500, internalError()],
         ...hubData,
       });
       renderAt('/');
@@ -269,5 +279,157 @@ describe('shell', () => {
     });
     await waitFor(() => expect(window.location.pathname).toBe('/login'));
     expect(screen.getByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument();
+  });
+
+  it('al cerrar sesión desuscribe Web Push local best-effort (SEC-05)', async () => {
+    const push = stubPushEnv({ permission: 'granted', subscribed: true });
+    try {
+      const api = mockApi({
+        '/auth/refresh': () => [200, authOk],
+        '/auth/logout': () => [204],
+        '/notifications/subscriptions': () => [204],
+        ...hubData,
+      });
+      renderAt('/');
+      await screen.findByRole('heading', { name: 'Resumen' });
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+      expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument();
+      expect(push.subscription.unsubscribe).toHaveBeenCalledTimes(1);
+      const del = api.mock.calls.find(
+        ([url, init]) =>
+          String(url).endsWith('/notifications/subscriptions') && init?.method === 'DELETE',
+      );
+      expect(del).toBeDefined();
+      expect(JSON.parse(String(del![1]!.body))).toEqual({ endpoint: ENDPOINT });
+    } finally {
+      restorePushEnv();
+    }
+  });
+});
+
+describe('aislamiento de caché React Query (SEC-01 / TST-004)', () => {
+  const userB = { ...user, id: '8e2d9d3f-2a4b-4c2f-8b66-3c9a1d2e3f4a', email: 'beto@example.com', name: 'Beto' };
+  const authB = { data: { user: userB, accessToken: 'token-b' } };
+
+  it('limpia la caché al vencer la sesión (onSessionExpired) y entrar con otra cuenta', async () => {
+    let phase: 'A' | 'expired' | 'B' = 'A';
+    mockApi({
+      '/auth/refresh': () => (phase === 'A' ? [200, authOk] : [401, unauthorized()]),
+      '/auth/login': () => {
+        phase = 'B';
+        return [200, authB];
+      },
+      '/users/me': () =>
+        phase === 'A'
+          ? [200, meOk({ user })]
+          : phase === 'expired'
+            ? [401, unauthorized()]
+            : [200, meOk({ user: userB })],
+      '/expenses/reports/monthly': () =>
+        phase === 'A'
+          ? [
+              200,
+              {
+                data: {
+                  ...emptyReport(month).data,
+                  income: '1000000.00',
+                  expense: '1.00',
+                  balance: '999999.00',
+                },
+              },
+            ]
+          : phase === 'expired'
+            ? [401, unauthorized()]
+            : [200, emptyReport(month)],
+      '/expenses/transactions': () =>
+        phase === 'expired'
+          ? [401, unauthorized()]
+          : [200, { data: [], meta: { month } }],
+      '/expenses/categories': () =>
+        phase === 'expired' ? [401, unauthorized()] : [200, { data: [] }],
+      '/habits': () =>
+        phase === 'expired'
+          ? [401, unauthorized()]
+          : [200, { data: [], meta: { date: `${month}-01` } }],
+      '/reminders': () =>
+        phase === 'expired'
+          ? [401, unauthorized()]
+          : [200, { data: [], meta: { today: `${month}-01` } }],
+    });
+    renderAt('/');
+    expect(await screen.findByText('Hola, Ana')).toBeInTheDocument();
+    expect(await screen.findByText(/999\.999,00/)).toBeInTheDocument();
+
+    // Simulamos expiración de sesión al navegar a Gastos (401 + refresh 401).
+    phase = 'expired';
+    const u = userEvent.setup();
+    await u.click(screen.getByRole('link', { name: 'Ver gastos' }));
+    expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument();
+
+    await u.type(screen.getByLabelText('Email'), 'beto@example.com');
+    await u.type(screen.getByLabelText('Contraseña'), 'secreta123');
+    await u.click(screen.getByRole('button', { name: 'Entrar' }));
+
+    // Al volver a la app como Beto, jamás deben quedar los datos de Ana en caché.
+    expect(await screen.findByRole('heading', { name: 'Gastos' })).toBeInTheDocument();
+    expect(screen.queryByText(/999\.999,00/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Hola, Ana')).not.toBeInTheDocument();
+  });
+
+  it('limpia la caché al cerrar sesión y volver a entrar con otra cuenta', async () => {
+    let currentUser = user;
+    mockApi({
+      '/auth/refresh': () => [200, authOk],
+      '/auth/logout': () => [204],
+      '/auth/login': () => {
+        currentUser = userB;
+        return [200, authB];
+      },
+      '/users/me': () => [200, meOk({ user: currentUser })],
+      '/expenses/reports/monthly': () =>
+        currentUser.id === user.id
+          ? [
+              200,
+              {
+                data: {
+                  ...emptyReport(month).data,
+                  income: '777778.00',
+                  expense: '1.00',
+                  balance: '777777.00',
+                },
+              },
+            ]
+          : [200, emptyReport(month)],
+      '/habits': () => [200, { data: [], meta: { date: `${month}-01` } }],
+      '/reminders': () => [200, { data: [], meta: { today: `${month}-01` } }],
+    });
+    renderAt('/');
+    expect(await screen.findByText(/777\.777,00/)).toBeInTheDocument();
+    const u = userEvent.setup();
+    await u.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument();
+    await u.type(screen.getByLabelText('Email'), 'beto@example.com');
+    await u.type(screen.getByLabelText('Contraseña'), 'secreta123');
+    await u.click(screen.getByRole('button', { name: 'Entrar' }));
+    expect(await screen.findByText('Hola, Beto')).toBeInTheDocument();
+    expect(screen.queryByText(/777\.777,00/)).not.toBeInTheDocument();
+  });
+});
+
+describe('redirección de deep-links tras login (MED-17)', () => {
+  it('conserva la ruta original con query al redirigir por login', async () => {
+    mockApi({
+      '/auth/refresh': () => [401, unauthorized()],
+      '/auth/login': () => [200, authOk],
+      ...hubData,
+    });
+    renderAt('/expenses?nuevo=1');
+    expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument();
+    const u = userEvent.setup();
+    await u.type(screen.getByLabelText('Email'), 'ana@example.com');
+    await u.type(screen.getByLabelText('Contraseña'), 'secreta123');
+    await u.click(screen.getByRole('button', { name: 'Entrar' }));
+    expect(await screen.findByRole('heading', { name: 'Gastos' })).toBeInTheDocument();
+    expect(await screen.findByRole('form', { name: 'Nuevo movimiento' })).toBeInTheDocument();
   });
 });

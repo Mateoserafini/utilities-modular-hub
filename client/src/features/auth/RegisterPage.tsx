@@ -5,6 +5,7 @@ import { TextField } from '../../core/components/TextField';
 import { AuthLayout } from './AuthLayout';
 import { FormError } from './FormError';
 import { GoogleButton } from './GoogleButton';
+import { PasswordField } from './PasswordField';
 import { useSubmit } from './useSubmit';
 
 export function RegisterPage() {
@@ -23,17 +24,16 @@ export function RegisterPage() {
       <form className="flex flex-col gap-4" onSubmit={onSubmit} noValidate>
         <TextField label="Nombre" name="name" autoComplete="name" required />
         <TextField label="Email" name="email" type="email" autoComplete="email" required />
-        <TextField
+        <PasswordField
           label="Contraseña"
           name="password"
-          type="password"
           autoComplete="new-password"
           hint="Mínimo 8 caracteres."
           required
         />
         <FormError message={error} />
-        <Button type="submit" disabled={pending}>
-          Crear cuenta
+        <Button type="submit" disabled={pending} aria-busy={pending}>
+          {pending ? 'Creando cuenta…' : 'Crear cuenta'}
         </Button>
       </form>
       <GoogleButton

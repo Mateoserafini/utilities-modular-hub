@@ -54,7 +54,7 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         <button
           type="button"
           onClick={() => void logout()}
-          className="flex h-12 items-center gap-3 rounded-stock px-3.5 text-base font-medium text-ink-muted transition-colors hover:bg-paper-3 hover:text-ink"
+          className="flex h-12 cursor-pointer items-center gap-3 rounded-stock px-3.5 text-base font-medium text-ink-muted transition-colors hover:bg-paper-3 hover:text-ink"
         >
           <LogOut aria-hidden size={18} />
           Cerrar sesión

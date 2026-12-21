@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom';
 import { createContext, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { LoginInput, PublicUser, RegisterInput } from '@hub/shared';
 import * as authApi from '../../features/auth/api';
+import { deleteSubscription } from '../../features/profile/notifications/api';
 import {
   onEmailNotVerified,
   onSessionExpired,
@@ -22,6 +23,7 @@ export interface AuthContextValue {
   loginWithGoogle: (idToken: string) => Promise<void>;
   startDemo: () => Promise<void>;
   logout: () => Promise<void>;
+  clearLocalSession: () => void;
   updateUser: (user: PublicUser) => void;
 }
 
@@ -35,14 +37,51 @@ function browserTimeZone(): string | undefined {
   }
 }
 
+async function unsubscribeLocalPush(): Promise<void> {
+  try {
+    if (
+      typeof navigator === 'undefined' ||
+      !('serviceWorker' in navigator) ||
+      !navigator.serviceWorker ||
+      typeof navigator.serviceWorker.getRegistration !== 'function'
+    ) {
+      return;
+    }
+    const registration = await Promise.race([
+      navigator.serviceWorker.getRegistration(),
+      new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 1000)),
+    ]);
+    const sub = await registration?.pushManager?.getSubscription?.();
+    if (!sub) return;
+    await Promise.race([
+      Promise.allSettled([deleteSubscription(sub.endpoint), sub.unsubscribe()]),
+      new Promise<void>((resolve) => setTimeout(resolve, 1500)),
+    ]);
+  } catch {
+    // Best-effort: cerrar sesión nunca se bloquea si falla Web Push o no hay red.
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>({ status: 'loading', user: null });
   const queryClient = useQueryClient();
 
-  const start = useCallback((session: authApi.SessionData) => {
-    setAccessToken(session.accessToken);
-    setState({ status: 'authenticated', user: session.user });
-  }, []);
+  const start = useCallback(
+    (session: authApi.SessionData) => {
+      void queryClient.cancelQueries();
+      queryClient.clear();
+      setAccessToken(session.accessToken);
+      setState({ status: 'authenticated', user: session.user });
+    },
+    [queryClient],
+  );
+
+  const clearLocalSession = useCallback(() => {
+    setAccessToken(null);
+    void queryClient.cancelQueries();
+    queryClient.clear();
+    flushSync(() => setState({ status: 'anonymous', user: null }));
+  }, [queryClient]);
 
   useEffect(() => {
     let active = true;
@@ -54,7 +93,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           : { status: 'anonymous', user: null },
       );
     });
-    const off = onSessionExpired(() => setState({ status: 'anonymous', user: null }));
+    const off = onSessionExpired(() => {
+      void queryClient.cancelQueries();
+      queryClient.clear();
+      setState({ status: 'anonymous', user: null });
+    });
     // El servidor es la fuente de verdad: si dice que falta verificar, se muestra "Revisá tu correo".
     const offNotVerified = onEmailNotVerified(() =>
       setState((prev) =>
@@ -68,7 +111,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       off();
       offNotVerified();
     };
-  }, []);
+  }, [queryClient]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -87,20 +130,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         start(await authApi.startDemo(timezone ? { timezone } : {}));
       },
       logout: async () => {
+        await unsubscribeLocalPush();
         try {
           await authApi.logout();
         } catch {
           // Si el servidor falla, la sesión local se cierra igual: el usuario pidió salir.
         } finally {
-          setAccessToken(null);
-          queryClient.clear();
-          // Síncrono: quien llama puede navegar justo después sin que la redirección al login lo pise.
-          flushSync(() => setState({ status: 'anonymous', user: null }));
+          clearLocalSession();
         }
       },
+      clearLocalSession,
       updateUser: (user) => setState({ status: 'authenticated', user }),
     }),
-    [state, start, queryClient],
+    [state, start, clearLocalSession],
   );
 
   return <AuthContext value={value}>{children}</AuthContext>;

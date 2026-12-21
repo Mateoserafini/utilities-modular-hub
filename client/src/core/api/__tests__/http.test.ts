@@ -295,4 +295,93 @@ describe('Retry-After', () => {
     const err = await apiRequest('/api/v1/x').catch((e: unknown) => e);
     expect((err as ApiRequestError).retryAfterSeconds).toBeUndefined();
   });
+
+  it('maneja Retry-After con 0, negativos, texto o fecha HTTP', async () => {
+    mockFetch(
+      () =>
+        new Response(JSON.stringify({ error: { code: 'RATE_LIMITED', message: 'x', details: [] } }), {
+          status: 429,
+          headers: { 'Retry-After': '0' },
+        }),
+    );
+    const zero = (await apiRequest('/api/v1/x').catch((e: unknown) => e)) as ApiRequestError;
+    expect(zero.retryAfterSeconds).toBe(0);
+
+    for (const bad of ['-5', 'abc', 'Wed, 21 Oct 2026 07:28:00 GMT']) {
+      mockFetch(
+        () =>
+          new Response(
+            JSON.stringify({ error: { code: 'RATE_LIMITED', message: 'x', details: [] } }),
+            { status: 429, headers: { 'Retry-After': bad } },
+          ),
+      );
+      const err = (await apiRequest('/api/v1/x').catch((e: unknown) => e)) as ApiRequestError;
+      expect(err.retryAfterSeconds).toBeUndefined();
+    }
+  });
+});
+
+describe('casos borde de apiRequest (MED-16 / TST-062)', () => {
+  it('204 No Content sin schema resuelve undefined sin intentar parsear JSON', async () => {
+    mockFetch(() => new Response(null, { status: 204 }));
+    await expect(apiRequest('/api/v1/x', { method: 'DELETE' })).resolves.toBeUndefined();
+  });
+
+  it('si el reintento tras un refresh exitoso vuelve a dar 401, expira la sesión', async () => {
+    setAccessToken('viejo');
+    const expired = vi.fn();
+    const off = onSessionExpired(expired);
+    mockFetch((url) =>
+      url.endsWith('/auth/refresh')
+        ? json(200, authBody('nuevo'))
+        : json(401, { error: { code: 'UNAUTHORIZED', message: 'Cuenta borrada', details: [] } }),
+    );
+    const err = (await apiRequest('/api/v1/x', { schema: okSchema }).catch(
+      (e: unknown) => e,
+    )) as ApiRequestError;
+    expect(err.status).toBe(401);
+    expect(getAccessToken()).toBeNull();
+    expect(expired).toHaveBeenCalledOnce();
+    off();
+  });
+
+  it('un 200 con cuerpo no JSON lanza INVALID_RESPONSE en vez de SyntaxError', async () => {
+    mockFetch(() => new Response('<html>proxy</html>', { status: 200 }));
+    const err = (await apiRequest('/api/v1/x', { schema: okSchema }).catch(
+      (e: unknown) => e,
+    )) as ApiRequestError;
+    expect(err).toBeInstanceOf(ApiRequestError);
+    expect(err.code).toBe('INVALID_RESPONSE');
+  });
+
+  it('403 DEMO_ACCOUNT no dispara onEmailNotVerified ni onSessionExpired', async () => {
+    setAccessToken('demo-tok');
+    const expired = vi.fn();
+    const notVerified = vi.fn();
+    const off1 = onSessionExpired(expired);
+    const off2 = onEmailNotVerified(notVerified);
+    mockFetch(() =>
+      json(403, { error: { code: 'DEMO_ACCOUNT', message: 'No disponible en demo', details: [] } }),
+    );
+    const err = (await apiRequest('/api/v1/users/me/avatar', { method: 'POST' }).catch(
+      (e: unknown) => e,
+    )) as ApiRequestError;
+    expect(err.code).toBe('DEMO_ACCOUNT');
+    expect(expired).not.toHaveBeenCalled();
+    expect(notVerified).not.toHaveBeenCalled();
+    expect(getAccessToken()).toBe('demo-tok');
+    off1();
+    off2();
+  });
+
+  it('un segundo pedido después de un refresh fallido no queda colgado en una promesa vieja', async () => {
+    setAccessToken('viejo');
+    mockFetch(() =>
+      json(401, { error: { code: 'UNAUTHORIZED', message: 'Vencida', details: [] } }),
+    );
+    await apiRequest('/api/v1/a', { schema: okSchema }).catch(() => undefined);
+    const err = await apiRequest('/api/v1/b', { schema: okSchema }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiRequestError);
+    expect((err as ApiRequestError).status).toBe(401);
+  });
 });

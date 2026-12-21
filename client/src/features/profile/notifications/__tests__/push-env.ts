@@ -18,6 +18,9 @@ export interface PushEnvOptions {
 }
 
 export const ENDPOINT = 'https://fcm.googleapis.com/send/this-device';
+/** Claves base64url válidas: 65 B (p256dh) y 16 B (auth), contrato MED-13. */
+export const P256DH = 'B'.repeat(87);
+export const AUTH = 'A'.repeat(22);
 
 const navigatorKeys = ['serviceWorker', 'standalone', 'userAgent', 'platform', 'maxTouchPoints'];
 const originals = new Map<string, PropertyDescriptor | undefined>();
@@ -36,7 +39,7 @@ export function stubPushEnv(options: PushEnvOptions = {}) {
     toJSON: () => ({
       endpoint: ENDPOINT,
       expirationTime: null,
-      keys: { p256dh: 'p256dh-key', auth: 'auth-key' },
+      keys: { p256dh: P256DH, auth: AUTH },
     }),
     unsubscribe: vi.fn(async () => true),
   };

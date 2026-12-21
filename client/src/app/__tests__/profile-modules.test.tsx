@@ -3,7 +3,14 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { setAccessToken } from '../../core/api/http';
 import { todayInTimeZone } from '@hub/shared';
-import { authOk, emptyReport, meOk, mockApi } from '../../test/api-mock';
+import {
+  authOk,
+  defaultNotificationPreferences,
+  emptyReport,
+  internalError,
+  meOk,
+  mockApi,
+} from '../../test/api-mock';
 import { App } from '../App';
 
 function renderAt(path: string) {
@@ -14,7 +21,10 @@ function renderAt(path: string) {
 const desktopNav = () => screen.getByRole('navigation', { name: 'Principal' });
 const findNav = () => screen.findByRole('navigation', { name: 'Principal' });
 const month = todayInTimeZone('America/Argentina/Buenos_Aires').slice(0, 7);
-const serverError = { error: { code: 'INTERNAL', message: 'Error interno.', details: [] } };
+const serverError = internalError();
+const prefsRoute = {
+  '/notifications/preferences': () => [200, defaultNotificationPreferences] as [number, unknown],
+};
 
 /** Lo que pide el Hub al montarse, además de los módulos. */
 const hubData = {
@@ -84,6 +94,7 @@ describe('perfil', () => {
     mockApi({
       '/auth/refresh': () => [200, authOk],
       '/users/me': () => [200, meOk()],
+      ...prefsRoute,
       ...hubData,
     });
     renderAt('/');
@@ -100,6 +111,7 @@ describe('perfil', () => {
         method === 'PATCH'
           ? [200, meOk({ user: body as Record<string, string> as never })]
           : [200, meOk()],
+      ...prefsRoute,
     });
     renderAt('/profile');
     const u = userEvent.setup();
@@ -139,6 +151,7 @@ describe('perfil', () => {
               },
             ]
           : [200, meOk()],
+      ...prefsRoute,
     });
     renderAt('/profile');
     const u = userEvent.setup();
@@ -155,6 +168,7 @@ describe('perfil', () => {
       '/auth/refresh': () => [200, authOk],
       '/users/me': (_b, method) =>
         method === 'PATCH' ? [500, serverError] : [200, meOk()],
+      ...prefsRoute,
     });
     renderAt('/profile');
     const u = userEvent.setup();
@@ -184,6 +198,7 @@ describe('preferencias de compras en dólares', () => {
       '/auth/refresh': () => [200, authOk],
       '/users/me': (body, method) =>
         method === 'PATCH' ? [200, meOk({ user: body as never })] : [200, meOk()],
+      ...prefsRoute,
     });
     renderAt('/profile');
     const u = userEvent.setup();
@@ -206,6 +221,7 @@ describe('preferencias de compras en dólares', () => {
       '/auth/refresh': () => [200, authOk],
       '/users/me': (_b, method) =>
         method === 'PATCH' ? [500, serverError] : [200, meOk()],
+      ...prefsRoute,
     });
     renderAt('/profile');
     const u = userEvent.setup();
@@ -220,6 +236,7 @@ describe('preferencias de compras en dólares', () => {
     mockApi({
       '/auth/refresh': () => [200, authOk],
       '/users/me': () => [200, meOk({ user: { baseCurrency: 'USD' } })],
+      ...prefsRoute,
     });
     renderAt('/profile');
     await screen.findByLabelText('Nombre');

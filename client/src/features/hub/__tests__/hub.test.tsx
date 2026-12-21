@@ -5,13 +5,13 @@ import { todayInTimeZone, type Habit, type MonthlyReport } from '@hub/shared';
 import { App } from '../../../app/App';
 import { setAccessToken } from '../../../core/api/http';
 import { formatMoney } from '../../../core/utils/money';
-import { authOk, meOk, mockApi } from '../../../test/api-mock';
+import { authOk, internalError, meOk, mockApi } from '../../../test/api-mock';
 
 const today = todayInTimeZone('America/Argentina/Buenos_Aires');
 const ars = (v: string) => formatMoney(v, 'ARS').replace(/\s/g, ' ');
 const HID = '00000000-0000-4000-8000-000000000001';
 
-const report: MonthlyReport = {
+const baseReport = (): MonthlyReport => ({
   month: today.slice(0, 7),
   currency: 'ARS',
   income: '500000.00',
@@ -20,9 +20,9 @@ const report: MonthlyReport = {
   excludedCount: 0,
   otherCurrencies: [],
   byCategory: [],
-};
+});
 
-const serverError = { error: { code: 'INTERNAL', message: 'Error interno.', details: [] } };
+const serverError = internalError();
 
 /** Los 7 días que terminan en `end` (el último es "hoy" del usuario). */
 function weekEnding(end: string) {
@@ -33,6 +33,7 @@ function weekEnding(end: string) {
   });
 }
 
+let report: MonthlyReport;
 let habits: Habit[];
 let reportStatus: number;
 let habitsStatus: number;
@@ -65,14 +66,15 @@ function api(
   });
 }
 
-function renderHub() {
+function renderHub(retry: number | false = 1) {
   window.history.pushState({}, '', '/');
-  render(<App />);
+  render(<App retry={retry} />);
   return userEvent.setup();
 }
 
 beforeEach(() => {
   setAccessToken(null);
+  report = baseReport();
   reportStatus = 200;
   habitsStatus = 200;
   habits = [
@@ -81,7 +83,7 @@ beforeEach(() => {
       name: 'Leer',
       groupName: null,
       icon: 'book-open',
-      color: '#0f766e',
+      color: '#1d786e',
       frequencyType: 'daily',
       targetDays: null,
       doneToday: false,
@@ -146,11 +148,10 @@ describe('Hub', () => {
   it('si falla el resumen, Gastos del mes muestra el error y Hábitos sigue funcionando', async () => {
     reportStatus = 500;
     api();
-    renderHub();
+    renderHub(false);
     const gastos = await screen.findByRole('region', { name: 'Gastos del mes' });
-    expect(
-      await within(gastos).findByText('No se pudo cargar el resumen.', {}, { timeout: 5000 }),
-    ).toBeInTheDocument();
+    expect(await within(gastos).findByText('No se pudo cargar el resumen.')).toBeInTheDocument();
+    expect(within(gastos).getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
     const card = screen.getByRole('region', { name: 'Hábitos de hoy' });
     expect(await within(card).findByText('Leer')).toBeInTheDocument();
   });
@@ -158,11 +159,10 @@ describe('Hub', () => {
   it('si fallan los hábitos, Hábitos de hoy muestra el error y Gastos sigue funcionando', async () => {
     habitsStatus = 500;
     api();
-    renderHub();
+    renderHub(false);
     const card = await screen.findByRole('region', { name: 'Hábitos de hoy' });
-    expect(
-      await within(card).findByText('No se pudieron cargar.', {}, { timeout: 5000 }),
-    ).toBeInTheDocument();
+    expect(await within(card).findByText('No se pudieron cargar.')).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
     const gastos = screen.getByRole('region', { name: 'Gastos del mes' });
     expect(await within(gastos).findByText(ars('380000'))).toBeInTheDocument();
   });
@@ -242,7 +242,12 @@ describe('Hub: estado vacío y accesos a las calculadoras', () => {
 
 describe('Hub: montos completos', () => {
   it('el balance y los totales muestran el monto entero, con title y sin truncar', async () => {
-    Object.assign(report, { income: '987654321.00', expense: '12.00', balance: '987654309.00' });
+    report = {
+      ...baseReport(),
+      income: '987654321.00',
+      expense: '12.00',
+      balance: '987654309.00',
+    };
     api();
     renderHub();
     const card = await screen.findByRole('region', { name: 'Gastos del mes' });
@@ -250,7 +255,6 @@ describe('Hub: montos completos', () => {
     expect(balance).toHaveAttribute('title', formatMoney('987654309', 'ARS'));
     expect(balance.className).not.toMatch(/truncate/);
     expect(balance.className).toMatch(/break-words|wrap-anywhere/);
-    Object.assign(report, { income: '500000.00', expense: '120000.00', balance: '380000.00' });
   });
 });
 

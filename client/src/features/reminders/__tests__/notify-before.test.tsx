@@ -60,6 +60,7 @@ describe('Recordatorios: Aviso', () => {
     api();
     const u = renderAt();
     await screen.findByRole('form', { name: 'Nuevo recordatorio' });
+    await u.click(screen.getByRole('button', { name: 'Más opciones' }));
     expect(screen.queryByLabelText('Aviso')).not.toBeInTheDocument();
     await u.type(screen.getByLabelText('Hora'), '18:30');
     const select = screen.getByLabelText('Aviso');
@@ -93,6 +94,7 @@ describe('Recordatorios: Aviso', () => {
     const u = renderAt();
     await screen.findByRole('form', { name: 'Nuevo recordatorio' });
     await u.type(screen.getByLabelText('Título'), 'Turno');
+    await u.click(screen.getByRole('button', { name: 'Más opciones' }));
     await u.type(screen.getByLabelText('Fecha'), '2026-12-14');
     await u.type(screen.getByLabelText('Hora'), '18:30');
     await u.selectOptions(screen.getByLabelText('Aviso'), label);

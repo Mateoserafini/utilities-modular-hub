@@ -14,13 +14,15 @@ import {
 } from '@hub/shared';
 import { ApiRequestError } from '../../../core/api/http';
 import { Button } from '../../../core/components/Button';
+import { SegmentedControl } from '../../../core/components/SegmentedControl';
 import { TextField } from '../../../core/components/TextField';
 import { formatMoney, toInputAmount } from '../../../core/utils/money';
 import { FormError } from '../../auth/FormError';
 import { useExchangeRate } from './useExchangeRate';
 
 export interface TransactionFormValues {
-  type: TransactionType;
+  /** Al editar, solo se envía si cambió el tipo (evita 404 con categorías archivadas). */
+  type?: TransactionType;
   amount: string;
   /** Al editar, solo si el usuario cambió la categoría (o el tipo). */
   categoryId?: string;
@@ -53,7 +55,9 @@ type Props = BaseProps &
   (
     | {
         initial?: undefined;
-        onSubmit: (values: TransactionFormValues & { categoryId: string }) => void;
+        onSubmit: (
+          values: TransactionFormValues & { type: TransactionType; categoryId: string },
+        ) => void;
       }
     | { initial: Transaction; onSubmit: (values: TransactionFormValues) => void }
   );
@@ -77,36 +81,6 @@ function rateSourceLabel(source: string | null): string {
   return 'oficial + impuestos';
 }
 
-function Segmented<T extends string>(props: {
-  label: string;
-  value: T;
-  options: { value: T; label: string }[];
-  onChange: (value: T) => void;
-}) {
-  return (
-    <div
-      role="radiogroup"
-      aria-label={props.label}
-      className="inline-flex self-start rounded-stock bg-sunken p-1"
-    >
-      {props.options.map(({ value, label }) => (
-        <button
-          key={value}
-          type="button"
-          role="radio"
-          aria-checked={props.value === value}
-          onClick={() => props.onChange(value)}
-          className={`h-9 rounded-input px-4 text-sm font-medium transition-colors ${
-            props.value === value ? 'bg-ink text-canvas' : 'text-ink-muted hover:text-ink'
-          }`}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 export function TransactionForm(props: Props) {
   const { title, categories, today, baseCurrency, initial, pending, error, onCancel } = props;
   const categoryId = useId();
@@ -123,6 +97,7 @@ export function TransactionForm(props: Props) {
   );
   const initialMode = initial?.exchangeRateDetails?.paymentMode ?? props.cardPaymentMode;
   const [paymentMode, setPaymentMode] = useState<CardPaymentMode>(initialMode);
+  const [useAutoRate, setUseAutoRate] = useState(false);
   const [rateInput, setRateInput] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -141,20 +116,21 @@ export function TransactionForm(props: Props) {
   // v1: la multimoneda existe solo con base ARS, y la única moneda extra es USD.
   const canUseUsd = baseCurrency === 'ARS';
   const foreign = currency !== baseCurrency;
-  const pair = foreign ? autoRatePair(currency, baseCurrency) : null;
-  const auto = useExchangeRate(pair);
   const manualRate = rateInput.trim() ? normalizeRate(rateInput) : null;
   const normalizedAmount = normalizeAmount(amount);
+  const paymentModeEdited = initial ? paymentMode !== initialMode || useAutoRate : true;
+  const currencyEdited = initial ? currency !== initial.currency : foreign;
+  // Al editar sin tocar moneda, modo ni tasa, se muestra el snapshot guardado sin pedir cotización de hoy.
+  const showStored = !!initial && foreign && !currencyEdited && !paymentModeEdited && !manualRate;
+  const pair = foreign && !showStored ? autoRatePair(currency, baseCurrency) : null;
+  const auto = useExchangeRate(pair);
+  // Al recalcular con cotización automática, el servidor aplica siempre el IIBB actual del perfil.
   const calc = auto.data
     ? cardRate(auto.data.rate, {
-        iibbPct: initial?.exchangeRateDetails?.iibbPct ?? props.iibbRate,
+        iibbPct: props.iibbRate,
         paymentMode,
       })
     : null;
-  const paymentModeEdited = initial ? paymentMode !== initialMode : true;
-  const currencyEdited = initial ? currency !== initial.currency : foreign;
-  // Al editar sin tocar moneda, modo ni tasa, se muestra el snapshot guardado y no el de hoy.
-  const showStored = !!initial && foreign && !currencyEdited && !paymentModeEdited && !manualRate;
   const breakdown = calc && normalizedAmount ? cardBreakdown(normalizedAmount, calc.details) : null;
   const manualTotal =
     manualRate && normalizedAmount
@@ -170,18 +146,18 @@ export function TransactionForm(props: Props) {
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (pending) return;
     const normalized = normalizeAmount(amount);
     if (!normalized) return setLocalError('Ingresá un monto mayor a cero, con hasta 2 decimales.');
     if (!selected) return setLocalError('Elegí una categoría.');
     if (foreign && rateInput.trim() && !manualRate) {
       return setLocalError('La cotización debe ser mayor a cero, con hasta 4 decimales.');
     }
-    if (foreign && auto.isError && !manualRate && (currencyEdited || paymentModeEdited)) {
+    if (foreign && !showStored && auto.isError && !manualRate && (currencyEdited || paymentModeEdited)) {
       return setLocalError('Ingresá la cotización manual.');
     }
     setLocalError(null);
-    const values: TransactionFormValues = {
-      type,
+    const baseValues: TransactionFormValues = {
       amount: normalized,
       occurredAt,
       description: description.trim() || null,
@@ -190,19 +166,34 @@ export function TransactionForm(props: Props) {
       ...(foreign && manualRate ? { exchangeRate: manualRate } : {}),
       ...(foreign && !manualRate && (currencyEdited || paymentModeEdited) ? { paymentMode } : {}),
     };
-    // Al editar, la categoría solo se envía si el usuario la cambió.
+    // Al editar, tipo y categoría solo se envían si cambiaron (una categoría archivada no puede revalidarse).
     if (props.initial) {
-      props.onSubmit(
-        selected === props.initial.category.id ? values : { ...values, categoryId: selected },
-      );
+      props.onSubmit({
+        ...baseValues,
+        ...(type !== props.initial.type ? { type } : {}),
+        ...(selected !== props.initial.category.id ? { categoryId: selected } : {}),
+      });
     } else {
-      props.onSubmit({ ...values, categoryId: selected });
+      props.onSubmit({ ...baseValues, type, categoryId: selected });
     }
   }
 
   return (
-    <form aria-label={title} onSubmit={submit} noValidate className="flex flex-col gap-4 card p-4">
-      <Segmented label="Tipo" value={type} options={TYPES} onChange={setType} />
+    <form
+      aria-label={title}
+      data-hide-fab=""
+      onSubmit={submit}
+      noValidate
+      className="flex flex-col gap-4 card p-4"
+    >
+      <p className="text-base font-semibold">{title}</p>
+      <SegmentedControl
+        label="Tipo"
+        value={type}
+        options={TYPES}
+        onChange={setType}
+        className="self-start"
+      />
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="grid grid-cols-[6rem_minmax(0,1fr)] gap-2">
@@ -217,6 +208,7 @@ export function TransactionForm(props: Props) {
                 onChange={(e) => {
                   setCurrency(e.target.value as Currency);
                   setRateInput('');
+                  setUseAutoRate(false);
                 }}
                 className={selectClass}
               >
@@ -236,7 +228,7 @@ export function TransactionForm(props: Props) {
             placeholder="0,00"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
-            className={inputClass}
+            className="tabular-nums"
           />
         </div>
         <div className="flex flex-col gap-1.5">
@@ -274,16 +266,20 @@ export function TransactionForm(props: Props) {
         <div className="flex flex-col gap-3 rounded-stock bg-sunken p-3">
           <div className="flex flex-col gap-1.5">
             <p className="text-sm font-medium">Pago del resumen de la tarjeta</p>
-            <Segmented
+            <SegmentedControl
               label="Pago del resumen"
               value={paymentMode}
               options={PAYMENT_MODES}
-              onChange={setPaymentMode}
+              onChange={(mode) => {
+                setPaymentMode(mode);
+                if (initial?.exchangeRateSource === 'manual') setUseAutoRate(true);
+              }}
+              className="self-start"
             />
           </div>
 
           {pair && auto.isPending && <p className="text-sm text-ink-muted">Buscando cotización…</p>}
-          {autoError && <p className="text-sm text-ink-muted">{autoError}</p>}
+          {pair && autoError && <p className="text-sm text-ink-muted">{autoError}</p>}
 
           {showStored && initial && (
             <div className="flex flex-col gap-1 text-sm tabular-nums">
@@ -291,6 +287,15 @@ export function TransactionForm(props: Props) {
               <p>{money(initial.exchangeRate)}</p>
               {normalizedAmount && (
                 <p className="font-semibold">{`Total a pagar: ${money(convertAmount(normalizedAmount, initial.exchangeRate))}`}</p>
+              )}
+              {initial.exchangeRateSource === 'manual' && (
+                <button
+                  type="button"
+                  onClick={() => setUseAutoRate(true)}
+                  className="mt-1 inline-flex min-h-11 cursor-pointer items-center self-start text-sm font-semibold text-link underline decoration-1 underline-offset-4 hover:decoration-2"
+                >
+                  Usar cotización automática
+                </button>
               )}
             </div>
           )}
@@ -338,7 +343,7 @@ export function TransactionForm(props: Props) {
 
           <div className="flex flex-col gap-1.5">
             <label htmlFor={rateId} className="text-sm font-medium">
-              {auto.isError ? 'Cotización manual' : 'Cotización manual (opcional)'}
+              {pair && auto.isError ? 'Cotización manual' : 'Cotización manual (opcional)'}
             </label>
             <input
               id={rateId}
@@ -346,7 +351,10 @@ export function TransactionForm(props: Props) {
               autoComplete="off"
               value={rateInput}
               placeholder={`${baseCurrency} por 1 ${currency}, con impuestos`}
-              onChange={(e) => setRateInput(e.target.value)}
+              onChange={(e) => {
+                setRateInput(e.target.value);
+                if (e.target.value.trim()) setUseAutoRate(false);
+              }}
               className={inputClass}
             />
             {manualTotal && (
@@ -368,8 +376,8 @@ export function TransactionForm(props: Props) {
 
       <FormError message={localError ?? error} />
       <div className="flex gap-2">
-        <Button type="submit" disabled={pending}>
-          Guardar
+        <Button type="submit" disabled={pending} aria-busy={pending}>
+          {pending ? 'Guardando…' : 'Guardar'}
         </Button>
         <Button type="button" variant="ghost" onClick={onCancel}>
           Cancelar
