@@ -1,6 +1,6 @@
 # Proyecto: Utilities Modular Hub
 
-Hub modular de utilidades personales (PERN + TypeScript, API REST + JWT, PWA). v1 publicada y en uso. Módulos: Gestor de Gastos (ARS + USD con impuestos de tarjeta), Habit Tracker, Recordatorios (`reminders`, CU-16), notificaciones push por dispositivo desde Perfil (CU-17; fase 2: solo prueba, los avisos son la fase 3), Dividir gastos (`splits`, CU-14) y Cómo pagar (`payments`, CU-15; estos dos son calculadoras solo del client). Landing pública en `/` para quien no tiene sesión. Login por email (verificado con Resend) o Google, y recuperación de contraseña por email. Multi-usuario con datos aislados por `user_id`.
+Hub modular de utilidades personales (PERN + TypeScript, API REST + JWT, PWA). v1 publicada y en uso. Módulos: Gestor de Gastos (ARS + USD con impuestos de tarjeta), Habit Tracker, Recordatorios (`reminders`, CU-16), notificaciones push por dispositivo desde Perfil (CU-17) con avisos programados vía QStash y preferencias con horario silencioso (fase 3, CU-18), Dividir gastos (`splits`, CU-14) y Cómo pagar (`payments`, CU-15; estos dos son calculadoras solo del client). Landing pública en `/` para quien no tiene sesión, con cuenta demo efímera de 24 h ("Probar sin registrarte", CU-19). Login por email (verificado con Resend) o Google, y recuperación de contraseña por email. Multi-usuario con datos aislados por `user_id`.
 
 Fuentes de verdad: `Documents/intent.md` (visión y alcance), `Documents/spec.md` (modelo de datos, API, casos de uso, testing). Léelos antes de implementar; no los repitas aquí.
 
@@ -54,11 +54,14 @@ Fuentes de verdad: `Documents/intent.md` (visión y alcance), `Documents/spec.md
 - El seguimiento temporal de un trabajo grande va en `odd/` (ignorada por git) y se borra al cerrarlo.
 - Índice y reglas: `Documents/README.md`.
 
-## Skills (`.claude/skills/`)
+## Skills (`.claude/skills/` y `.agents/skills/`)
+
+`.agents/skills/` espeja `.claude/skills/` (junto con el puente `AGENTS.md` en la raíz) para compatibilidad con Antigravity manteniendo las mismas reglas y skills que Claude Code / Gentle Shell.
 
 - `neon-postgres`: conexión a Neon, pooler/driver serverless, Drizzle y migraciones.
 - `nodejs-backend-patterns`: módulos Express (routes/controller/service), middleware, auth y manejo de errores.
 - `hallmark`: diseño del frontend; usar `/hallmark audit <ruta>` para revisar. No ejecutar `install-hook.mjs` sin pedirlo.
+- `impeccable` (`pbakaus/impeccable`): auditoría y pulido UI/UX apoyado en `Documents/PRODUCT.md` y `Documents/DESIGN.md`.
 
 ## Ramas y publicación
 
