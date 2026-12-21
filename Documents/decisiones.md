@@ -4,6 +4,23 @@
 
 ---
 
+## Sesión 14 — categorías de recordatorios (en curso)
+
+### Resumen
+
+Cada recordatorio puede tener una categoría con nombre y color, y el calendario muestra sus puntos de ese color (CU-21). Migración `0012`.
+
+### Decisiones
+
+- **Tuyas:** categorías en lugar de un color suelto o derivado del nombre; empiezan Salud, Trabajo, Casa, Pagos y Personal; sin filtro por categoría por ahora. La revisión en dispositivos sigue abierta: vas usando la app sin una prueba formal.
+- **Del asistente:**
+  - Separadas de las de Gastos, con la misma paleta de 12 colores (ya verificada en claro y oscuro).
+  - Eliminar una categoría la borra de verdad y deja sus recordatorios sin categoría. En Gastos se archiva porque el historial de dinero la necesita; acá no hace falta.
+  - La migración también carga las 5 iniciales a los usuarios existentes: si no, solo las tendrían las cuentas nuevas.
+- **Cambio de requerimiento en el mock del client:** Recordatorios y el Resumen ahora piden `GET /reminders/categories`. `mockApi` (`client/src/test/api-mock.ts`) responde esa ruta con una lista vacía si el test no la define; los tests existentes no cambian.
+
+---
+
 ## Sesión 13 — fase 4: calendario de recordatorios
 
 ### Resumen

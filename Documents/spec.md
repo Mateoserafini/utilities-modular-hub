@@ -269,6 +269,7 @@ Un módulo sin fila para el usuario se considera **activo** (así los usuarios a
 | `recurrence` | `VARCHAR(16)` | `NOT NULL DEFAULT 'none'`, `CHECK (recurrence IN ('none', 'daily', 'weekly', 'monthly'))` |
 | `weekdays` | `SMALLINT[]` | Nullable. Días de la semana de un recordatorio semanal (`0 = domingo … 6 = sábado`, sin repetidos, al menos uno). `NULL` en el resto. |
 | `notify_before_minutes` | `SMALLINT` | Nullable, `DEFAULT 0`, `CHECK (notify_before_minutes BETWEEN 0 AND 1440)`. Cuántos minutos antes de su hora avisa (`0` = a su hora); `NULL` = sin aviso. Solo cuenta si tiene hora. Migración `0009`: las filas existentes quedan en `0`. |
+| `category_id` | `UUID` | Nullable, FK → `reminder_categories.id` (`ON DELETE SET NULL`), indexado. `NULL` = sin categoría (los recordatorios anteriores a la migración `0012` quedan así). |
 | `done_at` | `TIMESTAMPTZ` | Nullable. Cuándo se marcó hecho un recordatorio que no se repite; los que se repiten usan `reminder_completions`. |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
@@ -283,6 +284,19 @@ Un módulo sin fila para el usuario se considera **activo** (así los usuarios a
 | *Constraint* | `PRIMARY KEY(reminder_id, occurrence_date)` | Una marca por ocurrencia (tachar dos veces no duplica) |
 
 Borrar un recordatorio es físico y se lleva sus marcas (cascada). La migración `0007` solo crea las dos tablas; no toca datos. El modelo ya sirve a las fases siguientes (avisos y una vista de calendario): fecha y hora locales más una recurrencia que se expande a ocurrencias en cualquier rango.
+
+#### `reminder_categories`
+| Columna | Tipo | Restricciones / Notas |
+| :--- | :--- | :--- |
+| `id` | `UUID` | PK |
+| `user_id` | `UUID` | FK → `users.id` (`ON DELETE CASCADE`) |
+| `name` | `VARCHAR(40)` | `NOT NULL` (1 a 40 caracteres, recortado) |
+| `color` | `CHAR(7)` | `NOT NULL`. Hexadecimal; la app ofrece la paleta de `CATEGORY_COLORS`. |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
+| `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
+| *Constraint* | `UNIQUE (user_id, lower(name))` | Sin nombres repetidos por usuario, sin distinguir mayúsculas. |
+
+Son propias de Recordatorios: no se comparten con `expense_categories`. Categorías iniciales: **Salud** `#c24136`, **Trabajo** `#2576a6`, **Casa** `#d9a426`, **Pagos** `#2b7a4b` y **Personal** `#884c9e`. Se crean con cada usuario nuevo (registro, Google y demo, en la misma transacción) y la migración `0012` las carga una sola vez para los usuarios existentes; borradas por el usuario, no vuelven. La `0012` no modifica ningún recordatorio.
 
 ### 2.5. Tablas de Notificaciones
 
@@ -392,7 +406,11 @@ Cada tick borra las filas de más de 30 días. La migración `0009` crea las dos
 | **Hábitos** | `DELETE /api/v1/habits/:id` | Archiva o elimina hábito del usuario. |
 | **Hábitos** | `POST /api/v1/habits/:id/toggle` | Marca o desmarca cumplimiento para una fecha local (`date`, default "hoy" en `users.timezone`); desmarcar borra el registro del día. Una fecha futura responde `400 VALIDATION_ERROR`. |
 | **Recordatorios** | `GET /api/v1/reminders` | Lista todos los recordatorios del usuario (más viejos primero), cada uno con `completions`: las fechas de ocurrencia tachadas entre 60 días atrás y 60 días adelante. `meta.today` es "hoy" en `users.timezone`; el client arma las secciones con esa fecha. Query opcional `from` y `to` (`YYYY-MM-DD`, van juntas, para el calendario de CU-20): la lista es la misma, pero `completions` trae las fechas tachadas de ese rango (inclusivo) en lugar de la ventana de 60 días. Una sola de las dos, una fecha inválida, `from` posterior a `to` o un rango de más de 62 días → `400 VALIDATION_ERROR` ("Indicá un rango de fechas válido de hasta 62 días."). Sin `from` ni `to` responde igual que siempre. |
-| **Recordatorios** | `POST /api/v1/reminders` | Crea (`201`). Body: `title`, `notes?`, `date?`, `time?`, `recurrence` (`none` por defecto \| `daily` \| `weekly` \| `monthly`), `weekdays?` (obligatorio si es semanal), `notifyBeforeMinutes?` (entero de 0 a 1440 o `null` = sin aviso; por defecto `0`, a su hora). Si se repite, `date` es obligatoria. Las respuestas incluyen `notifyBeforeMinutes`. |
+| **Recordatorios** | `POST /api/v1/reminders` | Crea (`201`). Body: `title`, `notes?`, `date?`, `time?`, `recurrence` (`none` por defecto \| `daily` \| `weekly` \| `monthly`), `weekdays?` (obligatorio si es semanal), `notifyBeforeMinutes?` (entero de 0 a 1440 o `null` = sin aviso; por defecto `0`, a su hora). Si se repite, `date` es obligatoria. `categoryId?` (UUID de una categoría propia o `null`; por defecto sin categoría; ajena o inexistente → `400 VALIDATION_ERROR`, "Elegí una categoría válida.", igual en el `PATCH`). Las respuestas incluyen `notifyBeforeMinutes` y `categoryId`. |
+| **Recordatorios** | `GET /api/v1/reminders/categories` | Lista las categorías del usuario por nombre: `{ id, name, color }`. |
+| **Recordatorios** | `POST /api/v1/reminders/categories` | Crea (`201`). Body `{ name, color }`. Nombre repetido (sin distinguir mayúsculas) → `409 CONFLICT` ("Ya tenés una categoría con ese nombre."). |
+| **Recordatorios** | `PATCH /api/v1/reminders/categories/:id` | Edita `name` y/o `color`; mismo `409`. Ajena o inexistente → `404` ("Categoría no encontrada."). |
+| **Recordatorios** | `DELETE /api/v1/reminders/categories/:id` | Borrado físico, `204`. Sus recordatorios **no se borran**: quedan sin categoría. Ajena o inexistente → `404`. |
 | **Recordatorios** | `PATCH /api/v1/reminders/:id` | Edición parcial. Se valida el resultado completo (los campos no enviados conservan su valor). Cambiar la recurrencia o la fecha **no borra** nada en silencio: las marcas y `doneAt` se conservan (una marca que ya no coincide con una ocurrencia simplemente no se ve). `weekdays` se descarta si la recurrencia resultante no es semanal. |
 | **Recordatorios** | `DELETE /api/v1/reminders/:id` | Borrado físico con sus marcas. `204` sin cuerpo. |
 | **Recordatorios** | `POST /api/v1/reminders/:id/complete` | Body `{ date? }`. Marca hecha una ocurrencia (recurrente: `date` obligatoria, debe ser una ocurrencia y no futura) o el recordatorio único (la `date` se ignora). Idempotente: repetirlo no cambia nada. `200` con el recordatorio. |
@@ -766,6 +784,24 @@ Variables de entorno de notificaciones (todas opcionales; si faltan o son invál
   - *Cambio de mes o semana:* mientras llega el rango nuevo la grilla ya muestra los días correctos.
 - **Postcondiciones:** la vista no guarda nada; las acciones tienen el mismo efecto que en CU-16.
 
+#### CU-21 — Categorías de recordatorios
+- **Actor:** Usuario autenticado (email verificado), también en una cuenta demo (sus recordatorios de muestra ya traen categoría).
+- **Precondiciones:** Módulo `reminders` activo. Cada usuario empieza con Salud, Trabajo, Casa, Pagos y Personal.
+- **Flujo principal:**
+  1. El alta y la edición de un recordatorio suman **"Categoría"** (opcional; "Sin categoría" por defecto), junto a los demás campos de "Más opciones".
+  2. En la Lista, el detalle del día y el bloque "Recordatorios de hoy" del Resumen, cada recordatorio con categoría muestra su color **y su nombre**.
+  3. En el calendario (CU-20) cada recordatorio lleva el color de su categoría: en Mobile, el punto de ese color (hasta 3 por día, uno por recordatorio); en Desktop y en la vista Semana, un punto de color antes del título. Sin categoría, el punto es neutro. Un recordatorio hecho mantiene el color con el punto hueco (y el título tachado donde se ve).
+  4. **"Categorías"**, un enlace en Recordatorios, abre `/reminders/categories`: listar, crear (nombre y color de la paleta), editar y eliminar con confirmación en la misma fila. Al eliminar avisa: "Los recordatorios de esta categoría quedan sin categoría.".
+- **Reglas:**
+  - El color nunca es la única señal: el nombre está en el detalle y en la Lista. Los puntos se distinguen del fondo en claro, en oscuro y sobre el día elegido.
+  - Editar el nombre o el color se ve enseguida en todos sus recordatorios. Eliminar una categoría vuelve a pedir los recordatorios, también el rango del calendario.
+  - No hay filtro por categoría ni se comparten con Gastos.
+- **Flujos alternativos / Excepciones:**
+  - *Nombre vacío o de más de 40 caracteres, color inválido:* `400 VALIDATION_ERROR` con mensaje en castellano. *Repetido:* `409`.
+  - *Categoría de otro usuario:* `404` en `/categories/:id` y `400` como `categoryId`, sin revelar que existe.
+  - *Falla la carga de categorías:* los recordatorios se ven igual, con el punto neutro y sin nombre; editar uno en ese estado no le cambia la categoría.
+- **Postcondiciones:** borrar una categoría nunca borra recordatorios ni sus marcas.
+
 ## 5. Lineamientos UX / UI Aprobados para v1
 
 - **Navegación unificada Desktop + Mobile:** sidebar fijo en Desktop y sidebar off-canvas en Mobile (cierre por toque afuera o tecla `Escape`).
@@ -807,6 +843,7 @@ Reglas transversales de la suite:
   - En `server` (`reminders.test.ts`, por HTTP): `401` sin token en cada ruta, CRUD, validaciones (`400` con mensaje), IDOR (`404` en cada ruta con `:id` para el recordatorio de otro usuario, sin cambiarlo), tachar y destildar idempotentes, recurrente sin fecha, semanal sin días, ocurrencia inválida o futura, borrado físico que se lleva las marcas, el `PATCH` que conserva las marcas, y "hoy" por `users.timezone` en el borde de medianoche (22:30 en Buenos Aires = 01:30 UTC del día siguiente). `users` y el registro comprueban que `reminders` figura activo sin fila y se siembra para usuarios nuevos.
   - En `client`: la pantalla con el mock estricto de la API (secciones, estados vacíos, alta, check, edición, eliminación con confirmación, validación) y el bloque del Resumen (solo con el módulo activo).
   - Calendario (CU-20): en `shared`, la grilla del mes (de lunes a domingo, meses que empiezan en domingo o lunes, febrero bisiesto), la semana de una fecha y las ocurrencias agrupadas por día con su orden; en `server`, `GET /reminders?from&to` (marcas del rango y fuera de la ventana de 60 días, bordes inclusivos, `400` en cada rango inválido, sin parámetros responde igual que antes, sin datos de otro usuario); en `client`, el selector, las dos vistas, la URL, la navegación y "Hoy", el detalle con sus acciones, el alta con la fecha cargada, el check deshabilitado en el futuro y el error con "Reintentar".
+  - Categorías (CU-21): en `server`, CRUD por HTTP (`401`, validaciones, `409` por nombre repetido, `404` ajena), las 5 iniciales en registro, Google y demo, `categoryId` al crear y editar (propia, `null`, ajena → `400`, omitida en el `PATCH` conserva), eliminar deja el recordatorio y sus marcas sin categoría, el borrado de una demo no deja categorías, y la migración `0012` cargando las 5 a un usuario previo sin tocar sus recordatorios; en `client`, el campo en alta y edición, color y nombre en Lista, detalle y Resumen, los puntos del calendario, la pantalla de categorías y la falla de carga.
 - **`notifications`:**
   - En `shared` (`notifications.test.ts`): esquema de la suscripción (endpoint `https`, claves obligatorias, propiedades desconocidas descartadas).
   - En `server` (`notifications.test.ts`, por HTTP, con el envío Web Push y el verificador de QStash inyectados como fakes): `401` sin token en las rutas privadas, `503` sin VAPID (clave pública, suscribir y probar) y que el resto de la API siga igual, suscribir (`201`), repetir sin duplicar, reasignar un `endpoint` ajeno, validación de la suscripción, borrar solo la propia (`204` idempotente), prueba con `sent`/`failed`, borrado de la suscripción con `410`/`404`, `failure_count` ante otros errores, rate limit de 5 cada 10 minutos, logs sin `endpoint` ni claves; el tick responde `503` sin claves de QStash, `401` sin firma o con firma inválida (sin ejecutar la lista de tareas) y `200` con firma válida sobre el cuerpo crudo, y que `express.json` siga funcionando en el resto de la API; una tarea que falla no frena a las demás. Avisos (CU-18, con reloj inyectado): recordatorio a su hora y con anticipación (incluido el día anterior), en la zona del usuario, agrupado si son varios, sin repetir en un segundo tick, sin aviso si está tachado, hecho, sin hora, con "Sin aviso", fuera de la ventana de 15 minutos, con el tipo, el interruptor general o el módulo apagados; empujoncitos de gastos y hábitos en su ventana, uno por día, solo si no hay gastos hoy o quedan hábitos de hoy, frenados por el horario silencioso (también el que cruza la medianoche) que no frena a los recordatorios; preferencias (`GET` con valores por defecto, `PATCH` parcial, validaciones `400` sin cambios, `401` sin token).
@@ -832,6 +869,7 @@ Suite E2E (`pnpm e2e`, en `e2e/`) ejecutable en Chromium real (`Desktop 1440×90
 13. **Notificaciones (CU-17 y CU-18):** Perfil muestra la sección "Notificaciones" con su estado y el botón "Activar en este dispositivo" (o la explicación del estado); no se exige un servicio push real. Prender "¿Gastaste algo hoy?" y guardar persiste tras recargar.
 14. **Cuenta demo (CU-19):** sin sesión, "Probar sin registrarte" (landing y login) abre el Hub con el banner "Cuenta demo: se borra en X horas", gastos, hábitos y recordatorios de muestra; en Perfil no se puede subir foto ni tocar email/contraseña; "Crear cuenta" lleva a `/register` con el formulario vacío.
 15. **Calendario (CU-20):** en Recordatorios, pasar a "Calendario", ver en su día un recordatorio creado, tacharlo desde el detalle, agregar otro con "Agregar para este día", cambiar a "Semana" y que la vista siga al recargar; sin scroll horizontal en Mobile.
+16. **Categorías de recordatorios (CU-21):** crear una categoría con su color, asignarla a un recordatorio nuevo y verla en la Lista y en el calendario; eliminarla y que el recordatorio siga, sin categoría.
 
 ### 6.3. Reglas Innegociables de Calidad y Entrega
 1. **Inmutabilidad de tests:** Una vez escrito y validado un test, **no puede modificarse, relajarse ni saltearse** para hacerlo pasar. Si un test falla tras un cambio, debe corregirse el código de producción. Solo se puede modificar un test si el requerimiento cambió explícitamente y se documentó/justificó previamente.
