@@ -213,6 +213,28 @@ describe('PATCH /api/v1/users/me/modules/:moduleKey', () => {
     });
   });
 
+  it('un usuario sin fila de reminders lo ve activo y puede desactivarlo y reactivarlo (TST-051)', async () => {
+    const { token, userId } = await session();
+    await getDb()
+      .delete(userModules)
+      .where(and(eq(userModules.userId, userId), eq(userModules.moduleKey, 'reminders')));
+    expect(meResponseSchema.parse((await getMe(token)).body).data.modules).toContainEqual({
+      key: 'reminders',
+      enabled: true,
+    });
+    const off = await toggle(token, 'reminders', false);
+    expect(off.status).toBe(200);
+    expect(meResponseSchema.parse(off.body).data.modules).toContainEqual({
+      key: 'reminders',
+      enabled: false,
+    });
+    const on = await toggle(token, 'reminders', true);
+    expect(meResponseSchema.parse(on.body).data.modules).toContainEqual({
+      key: 'reminders',
+      enabled: true,
+    });
+  });
+
   it('módulo inexistente → 400', async () => {
     const { token } = await session();
     const res = await toggle(token, 'crypto', true);

@@ -7,7 +7,7 @@ const originsSchema = z
   .transform((value) =>
     value
       .split(',')
-      .map((origin) => origin.trim())
+      .map((origin) => origin.trim().replace(/\/+$/, ''))
       .filter(Boolean),
   )
   .pipe(z.array(z.url()).min(1));
@@ -72,6 +72,11 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
   if (source.VERCEL && !source.NODE_ENV) {
     throw new Error(
       'Invalid environment variables: NODE_ENV (obligatoria cuando VERCEL está definida)',
+    );
+  }
+  if (source.VERCEL && source.E2E_HOOKS === '1') {
+    throw new Error(
+      'Invalid environment variables: E2E_HOOKS (no permitido cuando VERCEL está definida)',
     );
   }
   const result = envSchema.safeParse(source);

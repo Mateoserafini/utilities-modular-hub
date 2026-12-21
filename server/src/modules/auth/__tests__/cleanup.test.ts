@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { authResponseSchema } from '@hub/shared';
 import { createApp } from '../../../app';
 import { closeDb, getDb } from '../../../config/db';
-import { setRateLimitPurgeEvery } from '../../../core/middleware/rate-limit';
+import { purgeRateLimitsJob } from '../../../core/middleware/rate-limit';
 import { resetDb } from '../../../test/db';
 import {
   cookieValue,
@@ -12,13 +12,13 @@ import {
   register,
   validRegistration,
 } from '../../../test/auth-helpers';
+import { tickJobs } from '../../notifications/notifications.service';
 import { hashToken } from '../tokens';
 
 const app = createApp();
 
 beforeEach(resetDb);
 afterEach(() => {
-  setRateLimitPurgeEvery(50);
   vi.restoreAllMocks();
 });
 afterAll(closeDb);
@@ -145,7 +145,7 @@ describe('limpieza de refresh tokens al emitir una sesión', () => {
   });
 });
 
-describe('limpieza ocasional de rate_limits', () => {
+describe('purgeRateLimitsJob (limpieza de rate_limits en el tick)', () => {
   const expiredKeys = async () => {
     const res = await getDb().execute(sql`select key from rate_limits where key like 'viejo:%'`);
     return res.rowCount ?? 0;
@@ -160,38 +160,33 @@ describe('limpieza ocasional de rate_limits', () => {
     `);
   }
 
-  it('cada N incrementos borra las filas vencidas y conserva las vigentes', async () => {
-    setRateLimitPurgeEvery(3);
+  it('está registrada en tickJobs y borra solo las filas vencidas', async () => {
+    expect(tickJobs).toContain(purgeRateLimitsJob);
     await seedRows();
-    const login = () =>
-      request(app).post('/api/v1/auth/login').send({ email: 'x@example.com', password: 'nope' });
-    await login();
-    await login();
-    expect(await expiredKeys()).toBe(2);
-    expect((await login()).status).toBe(401);
+    await purgeRateLimitsJob({ now: new Date() });
     expect(await expiredKeys()).toBe(0);
     const left = await getDb().execute(sql`select key from rate_limits where key = 'vigente:1'`);
     expect(left.rowCount).toBe(1);
   });
 
-  it('con el valor por defecto no limpia en cada pedido', async () => {
-    await seedRows();
-    await request(app)
-      .post('/api/v1/auth/login')
-      .send({ email: 'x@example.com', password: 'nope' });
-    expect(await expiredKeys()).toBe(2);
-  });
-
-  it('si la limpieza falla, el pedido responde igual', async () => {
-    setRateLimitPurgeEvery(1);
-    const real = getDb().execute.bind(getDb());
-    vi.spyOn(getDb(), 'execute').mockImplementation(((query: Parameters<typeof real>[0]) =>
-      JSON.stringify(query).includes('delete from rate_limits')
-        ? Promise.reject(new Error('falla'))
-        : real(query)) as never);
-    const res = await request(app)
-      .post('/api/v1/auth/login')
-      .send({ email: 'x@example.com', password: 'nope' });
-    expect(res.status).toBe(401);
+  it('un fallo en el tick al purgar rate_limits no rompe el resto del tick', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const failingPurge = async function purgeRateLimitsJob() {
+      throw new Error('db down');
+    };
+    const nextJob = vi.fn(async () => {});
+    const target = createApp({
+      qstashVerifier: async () => true,
+      tickJobs: [failingPurge, nextJob],
+    });
+    const res = await request(target)
+      .post('/api/v1/internal/notifications/tick')
+      .set('Upstash-Signature', 'ok')
+      .send('');
+    expect(res.status).toBe(200);
+    expect(nextJob).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(
+      JSON.stringify({ event: 'notifications.job_failed', job: 'purgeRateLimitsJob' }),
+    );
   });
 });

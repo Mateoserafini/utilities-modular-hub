@@ -131,6 +131,64 @@ describe('splitExpenses', () => {
     expect([...net.values()].every((v) => v === 0n)).toBe(true);
     expect(result.transfers.length).toBeLessThanOrEqual(3);
   });
+
+  it('100 entre 3 pagando el 2.º o 3.º mantiene el centavo sobrante en el 1.º y suma 0', () => {
+    for (const rows of [
+      [
+        ['A', '0'],
+        ['B', '100'],
+        ['C', '0'],
+      ] as [string, string][],
+      [
+        ['A', '0'],
+        ['B', '0'],
+        ['C', '100'],
+      ] as [string, string][],
+    ]) {
+      const result = splitExpenses(input(rows));
+      expect(result.participants.map((p) => p.share)).toEqual(['33.34', '33.33', '33.33']);
+      const cents = (v: string) => BigInt(v.replace('.', ''));
+      expect(result.participants.reduce((acc, p) => acc + cents(p.balance), 0n)).toBe(0n);
+      const net = new Map(result.participants.map((p) => [p.name, cents(p.balance)]));
+      for (const t of result.transfers) {
+        net.set(t.from, net.get(t.from)! + cents(t.amount));
+        net.set(t.to, net.get(t.to)! - cents(t.amount));
+      }
+      expect([...net.values()].every((v) => v === 0n)).toBe(true);
+    }
+  });
+
+  it('reparte 0,01 entre 3 y 100 entre 7 personas con a lo sumo 6 transferencias', () => {
+    const penny = splitExpenses(
+      input([
+        ['A', '0.01'],
+        ['B', '0'],
+        ['C', '0'],
+      ]),
+    );
+    expect(penny.participants.map((p) => p.share)).toEqual(['0.01', '0.00', '0.00']);
+    expect(penny.transfers).toEqual([]);
+
+    const seven = splitExpenses(
+      input([
+        ['P1', '40'],
+        ['P2', '35'],
+        ['P3', '25'],
+        ['P4', '0'],
+        ['P5', '0'],
+        ['P6', '0'],
+        ['P7', '0'],
+      ]),
+    );
+    expect(seven.transfers.length).toBeLessThanOrEqual(6);
+    const cents = (v: string) => BigInt(v.replace('.', ''));
+    const net = new Map(seven.participants.map((p) => [p.name, cents(p.balance)]));
+    for (const t of seven.transfers) {
+      net.set(t.from, net.get(t.from)! + cents(t.amount));
+      net.set(t.to, net.get(t.to)! - cents(t.amount));
+    }
+    expect([...net.values()].every((v) => v === 0n)).toBe(true);
+  });
 });
 
 describe('buildSplitMessage', () => {
@@ -222,7 +280,7 @@ describe('splitInputSchema', () => {
     ).toEqual(['Hay nombres repetidos: cada persona necesita un nombre distinto.']);
   });
 
-  it.each(['-1', '1,234', 'abc', '1.2.3', '1000000000000', '1e3'])(
+  it.each(['-1', '1,234', 'abc', '1.2.3', '1000000000000', '1e3', 'NaN', 'Infinity'])(
     'rechaza el monto %s',
     (amount) => {
       expect(
@@ -235,6 +293,25 @@ describe('splitInputSchema', () => {
       ).toEqual(['El monto debe ser un número mayor o igual a 0, con hasta 2 decimales.']);
     },
   );
+
+  it('normaliza ceros a la izquierda, espacios, acentos duplicados y nombres con emojis', () => {
+    const ok = parse([
+      { name: '🍕', amount: '0010,5' },
+      { name: 'Ana', amount: ' 100 ' },
+    ]);
+    expect(ok.success && ok.data.participants).toEqual([
+      { name: '🍕', amount: '10.50' },
+      { name: 'Ana', amount: '100.00' },
+    ]);
+    expect(
+      messages(
+        parse([
+          { name: 'José', amount: '10' },
+          { name: 'josé', amount: '20' },
+        ]),
+      ),
+    ).toEqual(['Hay nombres repetidos: cada persona necesita un nombre distinto.']);
+  });
 
   it('acepta el máximo de 12 dígitos enteros y rechaza una moneda desconocida', () => {
     expect(

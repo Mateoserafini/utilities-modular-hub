@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import {
+  DEFAULT_HABIT_COLOR,
   apiErrorSchema,
   authResponseSchema,
   habitDeleteResponseSchema,
@@ -47,7 +48,7 @@ describe('POST /habits', () => {
       name: 'Leer',
       groupName: 'Estudio',
       icon: 'check-circle',
-      color: '#0f766e',
+      color: DEFAULT_HABIT_COLOR,
       frequencyType: 'daily',
       targetDays: null,
       doneToday: false,
@@ -149,6 +150,16 @@ describe('POST /habits/:id/toggle', () => {
     const habit = habitOf(await create(ana, { name: 'Leer' }));
     expect((await toggle(beto, habit.id)).status).toBe(404);
     expect((await list(ana)).data[0]).toMatchObject({ doneToday: false, currentStreak: 0 });
+  });
+
+  it('dos toggles simultáneos sin marcar o ya marcados nunca devuelven 500', async () => {
+    const auth = await session();
+    const habit = habitOf(await create(auth, { name: 'Leer' }));
+    const [a, b] = await Promise.all([toggle(auth, habit.id), toggle(auth, habit.id)]);
+    expect([a.status, b.status]).toEqual([200, 200]);
+
+    const [c, d] = await Promise.all([toggle(auth, habit.id), toggle(auth, habit.id)]);
+    expect([c.status, d.status]).toEqual([200, 200]);
   });
 });
 
@@ -280,6 +291,66 @@ describe('PATCH /habits/:id', () => {
       (await request(app).patch(`${BASE}/${habit.id}`).set(beto).send({ name: 'X' })).status,
     ).toBe(404);
     expect((await list(ana)).data[0]!.name).toBe('Leer');
+  });
+
+  it('PATCH parcial en hábito semanal conserva targetDays y targetDays: null se rechaza con 400 (MED-09)', async () => {
+    const auth = await session();
+    const habit = habitOf(
+      await create(auth, { name: 'Gym', frequencyType: 'weekdays', targetDays: [1, 3, 5] }),
+    );
+    const partial = await request(app)
+      .patch(`${BASE}/${habit.id}`)
+      .set(auth)
+      .send({ frequencyType: 'weekdays', name: 'Gimnasio' });
+    expect(partial.status).toBe(200);
+    expect(habitOf(partial)).toMatchObject({
+      name: 'Gimnasio',
+      frequencyType: 'weekdays',
+      targetDays: [1, 3, 5],
+    });
+
+    const cleared = await request(app)
+      .patch(`${BASE}/${habit.id}`)
+      .set(auth)
+      .send({ targetDays: null });
+    expect(cleared.status).toBe(400);
+    expect(apiErrorSchema.parse(cleared.body).error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('PATCH sobre hábito archivado → 404 y rutas con id no-UUID o date inválida → 400', async () => {
+    const auth = await session();
+    const habit = habitOf(await create(auth, { name: 'Leer' }));
+    await toggle(auth, habit.id);
+    await request(app).delete(`${BASE}/${habit.id}`).set(auth);
+
+    expect((await request(app).patch(`${BASE}/${habit.id}`).set(auth).send({ name: 'X' })).status).toBe(
+      404,
+    );
+    expect((await request(app).get(`${BASE}?date=invalida`).set(auth)).status).toBe(400);
+    for (const res of [
+      await request(app).patch(`${BASE}/no-es-uuid`).set(auth).send({ name: 'X' }),
+      await request(app).delete(`${BASE}/no-es-uuid`).set(auth),
+      await request(app).post(`${BASE}/no-es-uuid/toggle`).set(auth).send({}),
+    ]) {
+      expect(res.status).toBe(400);
+      expect(apiErrorSchema.parse(res.body).error.code).toBe('VALIDATION_ERROR');
+    }
+  });
+
+  it('cambiar de zona horaria con un check-in que queda futuro no rompe currentStreak', async () => {
+    const auth = await session();
+    await request(app).patch('/api/v1/users/me').set(auth).send({ timezone: 'UTC' });
+    const habit = habitOf(await create(auth, { name: 'Leer' }));
+    // En UTC es 2026-12-10; marcamos hoy.
+    await toggle(auth, habit.id);
+    // Volvemos a Buenos Aires (2026-12-09): el log del 10/12 queda futuro.
+    await request(app)
+      .patch('/api/v1/users/me')
+      .set(auth)
+      .send({ timezone: 'America/Argentina/Buenos_Aires' });
+    const body = await list(auth);
+    expect(body.meta.date).toBe('2026-12-09');
+    expect(body.data[0]).toMatchObject({ doneToday: false, currentStreak: 0 });
   });
 });
 

@@ -1,5 +1,6 @@
 import request from 'supertest';
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ZodError } from 'zod';
 import { apiErrorSchema, authResponseSchema, exchangeRateResponseSchema } from '@hub/shared';
 import { createApp } from '../../../app';
 import { closeDb, getDb } from '../../../config/db';
@@ -18,6 +19,9 @@ beforeEach(async () => {
   now = new Date('2026-12-09T15:00:00Z');
   fetcher.mockReset();
   fetcher.mockResolvedValue({ rate: '1500.5000', fetchedAt: now });
+});
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 afterAll(closeDb);
 
@@ -118,7 +122,8 @@ describe('createDolarApiFetcher', () => {
   const json = (body: unknown, status = 200) =>
     vi.fn(async () => new Response(JSON.stringify(body), { status }));
 
-  it('usa el valor de venta del dólar oficial', async () => {
+  it('usa el valor de venta del dólar oficial, envía Accept JSON y timeout de 3 s', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
     const fetchImpl = json({
       compra: 1400,
       venta: 1520.5,
@@ -131,19 +136,37 @@ describe('createDolarApiFetcher', () => {
       type: 'oficial',
     });
     expect(result).toEqual({ rate: '1520.5000', fetchedAt: new Date('2026-12-09T14:00:00.000Z') });
-    expect(fetchImpl).toHaveBeenCalledWith(
-      'https://dolarapi.com/v1/dolares/oficial',
-      expect.anything(),
+    expect(timeout).toHaveBeenCalledWith(3000);
+    expect(fetchImpl).toHaveBeenCalledWith('https://dolarapi.com/v1/dolares/oficial', {
+      headers: { Accept: 'application/json' },
+      signal: expect.any(AbortSignal),
+    });
+  });
+
+  it('rechaza con ZodError payloads inválidos (venta no numérica, venta <= 0 o fecha sin offset)', async () => {
+    const pair = { from: 'USD', to: 'ARS', type: 'oficial' } as const;
+    for (const bad of [
+      { venta: 'mucho', fechaActualizacion: '2026-12-09T14:00:00.000Z' },
+      { venta: 0, fechaActualizacion: '2026-12-09T14:00:00.000Z' },
+      { venta: -10, fechaActualizacion: '2026-12-09T14:00:00.000Z' },
+      { venta: 1500, fechaActualizacion: '2026-12-09T14:00:00' },
+    ]) {
+      await expect(createDolarApiFetcher(json(bad))(pair)).rejects.toBeInstanceOf(ZodError);
+    }
+  });
+
+  it('un HTTP de error, JSON inválido o TimeoutError rechazan con su error específico', async () => {
+    const pair = { from: 'USD', to: 'ARS', type: 'oficial' } as const;
+    await expect(createDolarApiFetcher(json({}, 500))(pair)).rejects.toThrow(
+      'DolarApi respondió 500',
     );
-  });
-
-  it('una respuesta con forma inesperada es un error (validada con Zod)', async () => {
-    const fetcherBad = createDolarApiFetcher(json({ venta: 'mucho' }));
-    await expect(fetcherBad({ from: 'USD', to: 'ARS', type: 'oficial' })).rejects.toThrow();
-  });
-
-  it('un HTTP de error es un error', async () => {
-    const fetcherDown = createDolarApiFetcher(json({}, 500));
-    await expect(fetcherDown({ from: 'USD', to: 'ARS', type: 'oficial' })).rejects.toThrow();
+    const badJson = vi.fn(async () => new Response('<html>error</html>', { status: 200 }));
+    await expect(createDolarApiFetcher(badJson)(pair)).rejects.toBeInstanceOf(SyntaxError);
+    const timedOut = vi.fn(async () => {
+      throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+    });
+    await expect(createDolarApiFetcher(timedOut)(pair)).rejects.toMatchObject({
+      name: 'TimeoutError',
+    });
   });
 });

@@ -244,11 +244,16 @@ describe('GET /expenses/transactions', () => {
     expect((await list(s.token, '?month=2026-13')).status).toBe(400);
   });
 
-  it('no muestra movimientos de otros usuarios', async () => {
+  it('no muestra movimientos de otros usuarios y ?categoryId=ajena devuelve [] (TST-045)', async () => {
     const ana = await session('ana@example.com');
     const beto = await session('beto@example.com');
     await create(ana.token, { type: 'expense', amount: '1', categoryId: ana.id('Comida') });
     expect(transactionListResponseSchema.parse((await list(beto.token)).body).data).toHaveLength(0);
+    expect(
+      transactionListResponseSchema.parse(
+        (await list(beto.token, `?categoryId=${ana.id('Comida')}`)).body,
+      ).data,
+    ).toEqual([]);
   });
 
   it('un movimiento de categoría archivada sigue en el historial con su nombre', async () => {
@@ -303,6 +308,39 @@ describe('PATCH /expenses/transactions/:id', () => {
       .delete(`/api/v1/expenses/categories/${s.id('Comida')}`)
       .set(auth(s.token));
     expect((await patch(s.token, other.id, { categoryId: s.id('Comida') })).status).toBe(404);
+  });
+
+  it('editar monto/descripción/fecha de un movimiento cuya categoría está archivada funciona incluso reenviando type y categoryId sin cambiar (BUG-01)', async () => {
+    const s = await session();
+    const comidaId = s.id('Comida');
+    const tx = txOf(await create(s.token, { type: 'expense', amount: '10', categoryId: comidaId }));
+    await request(app).delete(`/api/v1/expenses/categories/${comidaId}`).set(auth(s.token));
+    const res = await patch(s.token, tx.id, {
+      type: 'expense',
+      categoryId: comidaId,
+      amount: '42.50',
+      description: 'Ajuste post-archivo',
+      occurredAt: '2026-12-08',
+    });
+    expect(res.status).toBe(200);
+    expect(txOf(res)).toMatchObject({
+      amount: '42.50',
+      baseAmount: '42.50',
+      description: 'Ajuste post-archivo',
+      occurredAt: '2026-12-08',
+      category: { id: comidaId, archived: true },
+    });
+  });
+
+  it('PATCH y DELETE con id no-UUID → 400 VALIDATION_ERROR (TST-045)', async () => {
+    const s = await session();
+    for (const res of [
+      await patch(s.token, 'no-es-uuid', { amount: '10' }),
+      await remove(s.token, 'no-es-uuid'),
+    ]) {
+      expect(res.status).toBe(400);
+      expect(apiErrorSchema.parse(res.body).error.code).toBe('VALIDATION_ERROR');
+    }
   });
 
   it('categoría de otro usuario → 404 y el movimiento no cambia', async () => {

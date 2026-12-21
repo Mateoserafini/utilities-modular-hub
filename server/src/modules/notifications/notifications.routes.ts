@@ -17,6 +17,8 @@ import type { QstashVerifier } from './qstash-verifier';
 const PUSH_NOT_CONFIGURED = 'Las notificaciones todavía no están configuradas en el servidor.';
 const TEST_WINDOW_MS = 10 * 60 * 1000;
 const TEST_MAX = 5;
+const SUBSCRIBE_WINDOW_MS = 10 * 60 * 1000;
+const SUBSCRIBE_MAX = 20;
 
 export function createNotificationsRouter(options: { pushSender?: PushSender }): Router {
   const { pushSender } = options;
@@ -50,6 +52,13 @@ export function createNotificationsRouter(options: { pushSender?: PushSender }):
   router.post(
     '/subscriptions',
     requirePush,
+    userRateLimit({
+      name: 'push-subscribe',
+      windowMs: SUBSCRIBE_WINDOW_MS,
+      max: SUBSCRIBE_MAX,
+      message:
+        'Hiciste demasiados cambios de notificaciones seguidos. Probá de nuevo en unos minutos.',
+    }),
     validateBody(pushSubscriptionInputSchema),
     async (req, res) => {
       const data = await service.subscribe(getUserId(req), req.body, req.get('user-agent'));

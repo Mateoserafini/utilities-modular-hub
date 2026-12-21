@@ -1,5 +1,9 @@
+import { sql } from 'drizzle-orm';
 import type { PushSubscriptionInput, TestPushResult } from '@hub/shared';
 import { getDb } from '../../config/db';
+import { ConflictError, UnauthorizedError } from '../../core/errors/app-error';
+import { purgeRateLimitsJob } from '../../core/middleware/rate-limit';
+import { findUserById } from '../auth/auth.repository';
 import { purgeDemoAccountsJob } from '../auth/demo.jobs';
 import {
   expensesNudgeJob,
@@ -11,6 +15,12 @@ import * as repo from './notifications.repository';
 import type { PushPayload, PushSender } from './push-sender';
 
 const USER_AGENT_MAX = 255;
+const SEND_CONCURRENCY = 4;
+
+export const MAX_PUSH_SUBSCRIPTIONS = 10;
+export const DEMO_MAX_PUSH_SUBSCRIPTIONS = 2;
+export const SUBSCRIPTION_CAP_MESSAGE =
+  'Alcanzaste el máximo de dispositivos con notificaciones activas.';
 
 export const TEST_NOTIFICATION = {
   title: 'Utilities Hub',
@@ -18,16 +28,46 @@ export const TEST_NOTIFICATION = {
   url: '/profile',
 } as const;
 
+export async function mapWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await fn(items[index]!);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+
 export async function subscribe(
   userId: string,
   input: PushSubscriptionInput,
   userAgent: string | undefined,
 ): Promise<{ id: string }> {
-  return repo.upsert(getDb(), userId, {
-    endpoint: input.endpoint,
-    p256dh: input.keys.p256dh,
-    auth: input.keys.auth,
-    userAgent: userAgent ? userAgent.slice(0, USER_AGENT_MAX) : null,
+  return getDb().transaction(async (tx) => {
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${`push-sub:${userId}`}, 0))`,
+    );
+    const user = await findUserById(tx, userId);
+    if (!user) throw new UnauthorizedError();
+    const cap = user.demoExpiresAt ? DEMO_MAX_PUSH_SUBSCRIPTIONS : MAX_PUSH_SUBSCRIPTIONS;
+    const alreadyOwned = await repo.hasOwnedEndpoint(tx, userId, input.endpoint);
+    if (!alreadyOwned && (await repo.countByUser(tx, userId)) >= cap) {
+      throw new ConflictError(SUBSCRIPTION_CAP_MESSAGE);
+    }
+    return repo.upsert(tx, userId, {
+      endpoint: input.endpoint,
+      p256dh: input.keys.p256dh,
+      auth: input.keys.auth,
+      userAgent: userAgent ? userAgent.slice(0, USER_AGENT_MAX) : null,
+    });
   });
 }
 
@@ -43,7 +83,7 @@ function statusCodeOf(error: unknown): number | undefined {
   return undefined;
 }
 
-/** Envía un aviso a todos los dispositivos del usuario y limpia los que el servicio push dio de baja. */
+/** Envía un aviso a todos los dispositivos del usuario con concurrencia acotada y limpia los dados de baja. */
 export async function sendToUser(
   userId: string,
   payload: PushPayload,
@@ -51,22 +91,20 @@ export async function sendToUser(
 ): Promise<TestPushResult> {
   const db = getDb();
   const subscriptions = await repo.listByUser(db, userId);
-  const outcomes = await Promise.all(
-    subscriptions.map(async (subscription) => {
-      try {
-        await sender.send(subscription, payload);
-        await repo.markSuccess(db, subscription.id);
-        return true;
-      } catch (error) {
-        const statusCode = statusCodeOf(error);
-        // Solo el código de estado: el error de la librería trae el endpoint y las cabeceras.
-        console.warn(JSON.stringify({ event: 'notifications.push_failed', statusCode }));
-        if (statusCode === 404 || statusCode === 410) await repo.removeById(db, subscription.id);
-        else await repo.markFailure(db, subscription.id);
-        return false;
-      }
-    }),
-  );
+  const outcomes = await mapWithConcurrency(subscriptions, SEND_CONCURRENCY, async (subscription) => {
+    try {
+      await sender.send(subscription, payload);
+      await repo.markSuccess(db, subscription.id);
+      return true;
+    } catch (error) {
+      const statusCode = statusCodeOf(error);
+      // Solo el código de estado: el error de la librería trae el endpoint y las cabeceras.
+      console.warn(JSON.stringify({ event: 'notifications.push_failed', statusCode }));
+      if (statusCode === 404 || statusCode === 410) await repo.removeById(db, subscription.id);
+      else await repo.markFailure(db, subscription.id);
+      return false;
+    }
+  });
   const sent = outcomes.filter(Boolean).length;
   return { sent, failed: outcomes.length - sent };
 }
@@ -85,11 +123,12 @@ export interface TickContext {
 /** Una tarea del despertador (CU-18). Su nombre de función identifica la tarea en los logs. */
 export type TickJob = (ctx: TickContext) => Promise<void>;
 export const tickJobs: TickJob[] = [
+  purgeDemoAccountsJob,
   reminderAlertsJob,
   expensesNudgeJob,
   habitsNudgeJob,
   purgeDeliveriesJob,
-  purgeDemoAccountsJob,
+  purgeRateLimitsJob,
 ];
 
 /** Corre cada tarea por separado: una que falla se loguea y no frena a las demás. */

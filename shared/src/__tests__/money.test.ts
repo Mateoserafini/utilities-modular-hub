@@ -10,5 +10,13 @@ describe('convertAmount', () => {
   it('multiplica monto por cotización con 4 decimales', () => {
     expect(convertAmount('10.00', '2100.0000')).toBe('21000.00');
     expect(convertAmount('0.01', '0.4999')).toBe('0.00');
+    expect(convertAmount('0.01', '0.5000')).toBe('0.01');
+  });
+
+  it('mantiene exactitud BigInt en bordes de NUMERIC(14,2), desbordes > 12 dígitos y tasas extremas', () => {
+    expect(convertAmount('999999999999.99', '1.0000')).toBe('999999999999.99');
+    expect(convertAmount('999999999999.99', '2.0000')).toBe('1999999999999.98');
+    expect(convertAmount('0.01', '9999999999.9999')).toBe('100000000.00');
+    expect(convertAmount('100.00', '0.0001')).toBe('0.01');
   });
 });

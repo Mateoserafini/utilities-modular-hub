@@ -14,9 +14,9 @@ function secretFor(kind: TokenKind): Uint8Array {
   return encoder.encode(kind === 'access' ? env.JWT_ACCESS_SECRET : env.JWT_REFRESH_SECRET);
 }
 
-/** Segundos de epoch en que vence: `ttlSeconds` desde ahora, sin pasar de `cap` (cuentas demo, CU-19). */
-function expirationSeconds(ttlSeconds: number, cap?: Date): number {
-  const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
+/** Segundos de epoch en que vence: `ttlSeconds` desde `now`, sin pasar de `cap` (cuentas demo, CU-19). */
+function expirationSeconds(ttlSeconds: number, cap: Date | undefined, now: Date): number {
+  const exp = Math.floor(now.getTime() / 1000) + ttlSeconds;
   return cap ? Math.min(exp, Math.floor(cap.getTime() / 1000)) : exp;
 }
 
@@ -24,14 +24,15 @@ async function sign(
   kind: TokenKind,
   userId: string,
   ttlSeconds: number,
-  cap?: Date,
+  cap: Date | undefined,
+  now: Date,
 ): Promise<string> {
   return new SignJWT({ typ: kind })
     .setProtectedHeader({ alg: 'HS256' })
     .setSubject(userId)
     .setJti(randomUUID())
-    .setIssuedAt()
-    .setExpirationTime(expirationSeconds(ttlSeconds, cap))
+    .setIssuedAt(Math.floor(now.getTime() / 1000))
+    .setExpirationTime(expirationSeconds(ttlSeconds, cap, now))
     .sign(secretFor(kind));
 }
 
@@ -43,8 +44,12 @@ async function verify(kind: TokenKind, token: string): Promise<string> {
   return payload.sub;
 }
 
-export function signAccessToken(userId: string, cap?: Date): Promise<string> {
-  return sign('access', userId, ACCESS_TOKEN_TTL_SECONDS, cap);
+export function signAccessToken(
+  userId: string,
+  cap?: Date,
+  now: Date = new Date(),
+): Promise<string> {
+  return sign('access', userId, ACCESS_TOKEN_TTL_SECONDS, cap, now);
 }
 
 export function verifyAccessToken(token: string): Promise<string> {
@@ -54,9 +59,10 @@ export function verifyAccessToken(token: string): Promise<string> {
 export async function signRefreshToken(
   userId: string,
   cap?: Date,
+  now: Date = new Date(),
 ): Promise<{ token: string; expiresAt: Date }> {
-  const token = await sign('refresh', userId, REFRESH_TOKEN_TTL_SECONDS, cap);
-  const expiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_SECONDS * 1000);
+  const token = await sign('refresh', userId, REFRESH_TOKEN_TTL_SECONDS, cap, now);
+  const expiresAt = new Date(now.getTime() + REFRESH_TOKEN_TTL_SECONDS * 1000);
   return { token, expiresAt: cap && cap < expiresAt ? cap : expiresAt };
 }
 

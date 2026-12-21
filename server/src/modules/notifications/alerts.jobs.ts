@@ -9,13 +9,18 @@ import {
 import { getDb } from '../../config/db';
 import { isTargetDay } from '../habits/streaks';
 import * as repo from './alerts.repository';
-import { sendToUser, type TickContext } from './notifications.service';
+import { pruneFailed } from './notifications.repository';
+import { mapWithConcurrency, sendToUser, type TickContext } from './notifications.service';
 import type { PushPayload } from './push-sender';
 
 /** Ventana de cada aviso: el tick corre cada 5 minutos, así que se tolera hasta este retraso. */
 const WINDOW_MINUTES = 15;
 const MINUTE_MS = 60_000;
 const DELIVERY_RETENTION_DAYS = 30;
+const USER_CONCURRENCY = 5;
+const USER_TIMEOUT_MS = 10_000;
+const MAX_GROUPED_TITLES = 3;
+const MAX_GROUPED_BODY_CHARS = 240;
 
 type PreferenceFlag = 'remindersEnabled' | 'expensesNudgeEnabled' | 'habitsNudgeEnabled';
 
@@ -45,7 +50,7 @@ async function alertUsers(
 ): Promise<repo.AlertUser[]> {
   if (!ctx.sender) return [];
   const db = getDb();
-  const candidates = (await repo.listAlertUsers(db)).filter(
+  const candidates = (await repo.listAlertUsers(db, ctx.now)).filter(
     (user) => user.preferences.enabled && user.preferences[flag],
   );
   const disabled = await repo.usersWithModuleDisabled(
@@ -56,23 +61,37 @@ async function alertUsers(
   return candidates.filter((user) => !disabled.has(user.id));
 }
 
+async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error('TimeoutError')), ms);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 /**
- * Corre el aviso de cada usuario por separado: si uno falla (la base, una zona horaria inválida),
- * se loguea solo el tipo de error y los demás siguen.
+ * Corre el aviso de cada usuario con concurrencia y tiempo acotados: si uno falla (la base, una
+ * zona horaria inválida o un timeout), se loguea solo el tipo de error y los demás siguen.
  */
 async function eachUser(
   job: string,
   users: repo.AlertUser[],
   run: (user: repo.AlertUser) => Promise<void>,
 ): Promise<void> {
-  for (const user of users) {
+  await mapWithConcurrency(users, USER_CONCURRENCY, async (user) => {
     try {
-      await run(user);
+      await withTimeout(run(user), USER_TIMEOUT_MS);
     } catch (error) {
       const name = error instanceof Error ? error.name : 'unknown';
       console.warn(JSON.stringify({ event: 'notifications.user_failed', job, error: name }));
     }
-  }
+  });
 }
 
 interface DueReminder {
@@ -85,10 +104,10 @@ interface DueReminder {
 async function dueReminders(user: repo.AlertUser, now: Date): Promise<DueReminder[]> {
   const db = getDb();
   const today = localDateTimeInTimeZone(user.timezone, now).date;
-  // Con hasta un día de anticipación, el aviso de hoy puede ser de una ocurrencia de mañana;
-  // pasada la medianoche local, de una de ayer.
+  // Con hasta un día de anticipación, en días de adelanto DST (23 h) el aviso de 24 h puede caer
+  // 2 días calendario antes; pasada la medianoche local, de una ocurrencia de ayer.
   const from = addDays(today, -1);
-  const to = addDays(today, 1);
+  const to = addDays(today, 2);
   const rows = await repo.listAlertableReminders(db, user.id);
   const completed = await repo.completedOccurrences(
     db,
@@ -121,6 +140,28 @@ async function dueReminders(user: repo.AlertUser, now: Date): Promise<DueReminde
   return due.sort((a, b) => a.alertAt - b.alertAt || a.title.localeCompare(b.title));
 }
 
+/** Mantiene el cuerpo agrupado muy por debajo del límite de 4 KB de Web Push (RFC 8291). */
+function formatGroupedBody(items: DueReminder[]): string {
+  const shown: string[] = [];
+  let length = 0;
+  for (const item of items) {
+    if (shown.length >= MAX_GROUPED_TITLES) break;
+    const sep = shown.length > 0 ? 3 : 0;
+    if (shown.length > 0 && length + sep + item.title.length > MAX_GROUPED_BODY_CHARS - 20) {
+      break;
+    }
+    const title =
+      shown.length === 0 && item.title.length > MAX_GROUPED_BODY_CHARS - 20
+        ? `${item.title.slice(0, MAX_GROUPED_BODY_CHARS - 21)}…`
+        : item.title;
+    shown.push(title);
+    length += sep + title.length;
+  }
+  const remaining = items.length - shown.length;
+  const head = shown.join(' · ');
+  return remaining > 0 ? `${head} y ${remaining} más` : head;
+}
+
 /** Recordatorios con hora cuyo aviso cae en los últimos 15 minutos; una sola notificación por usuario. */
 export async function reminderAlertsJob(ctx: TickContext): Promise<void> {
   const users = await alertUsers(ctx, 'reminders', 'remindersEnabled');
@@ -144,7 +185,7 @@ export async function reminderAlertsJob(ctx: TickContext): Promise<void> {
         ? { title: 'Recordatorio', body: `${first.title} · ${first.time}`, url: '/reminders' }
         : {
             title: `${toSend.length} recordatorios`,
-            body: toSend.map((item) => item.title).join(' · '),
+            body: formatGroupedBody(toSend),
             url: '/reminders',
           };
     await sendToUser(user.id, payload, ctx.sender!);
@@ -205,8 +246,10 @@ export async function habitsNudgeJob(ctx: TickContext): Promise<void> {
   );
 }
 
-/** Borra los registros de avisos de más de 30 días (no necesita envío). */
+/** Borra los registros de avisos de más de 30 días y poda suscripciones rotas (no necesita envío). */
 export async function purgeDeliveriesJob(ctx: TickContext): Promise<void> {
+  const db = getDb();
   const cutoff = new Date(ctx.now.getTime() - DELIVERY_RETENTION_DAYS * 24 * 60 * MINUTE_MS);
-  await repo.purgeDeliveriesBefore(getDb(), cutoff);
+  await repo.purgeDeliveriesBefore(db, cutoff);
+  await pruneFailed(db);
 }

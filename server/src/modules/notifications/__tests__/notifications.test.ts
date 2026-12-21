@@ -9,7 +9,13 @@ import { register } from '../../../test/auth-helpers';
 import { resetDb } from '../../../test/db';
 import type { PushSender } from '../push-sender';
 import type { QstashVerifier } from '../qstash-verifier';
-import { tickJobs } from '../notifications.service';
+import { purgeDemoAccountsJob } from '../../auth/demo.jobs';
+import {
+  DEMO_MAX_PUSH_SUBSCRIPTIONS,
+  MAX_PUSH_SUBSCRIPTIONS,
+  SUBSCRIPTION_CAP_MESSAGE,
+  tickJobs,
+} from '../notifications.service';
 
 const PUBLIC_KEY = 'BPublicKeyForTests';
 const send = vi.fn<PushSender['send']>(async () => {});
@@ -23,9 +29,13 @@ const unconfigured = createApp();
 const TICK = '/api/v1/internal/notifications/tick';
 const endpointA = 'https://fcm.googleapis.com/send/device-a-secret-endpoint';
 const endpointB = 'https://fcm.googleapis.com/send/device-b-secret-endpoint';
-const subscription = (endpoint = endpointA) => ({
+const VALID_P256DH = 'B'.repeat(87);
+const VALID_AUTH = 'A'.repeat(22);
+const OTHER_P256DH = 'C'.repeat(87);
+const OTHER_AUTH = 'D'.repeat(22);
+const subscription = (endpoint = endpointA, keys = { p256dh: VALID_P256DH, auth: VALID_AUTH }) => ({
   endpoint,
-  keys: { p256dh: 'p256dh-secret-key', auth: 'auth-secret-key' },
+  keys,
 });
 
 beforeEach(async () => {
@@ -120,12 +130,23 @@ describe('POST /api/v1/notifications/subscriptions', () => {
     const [row] = await rows();
     expect(row).toMatchObject({
       endpoint: endpointA,
-      p256dh: 'p256dh-secret-key',
-      auth: 'auth-secret-key',
+      p256dh: VALID_P256DH,
+      auth: VALID_AUTH,
       failureCount: 0,
       lastSuccessAt: null,
     });
     expect(row!.userAgent).toBe('U'.repeat(255));
+  });
+
+  it('sin User-Agent guarda userAgent en null', async () => {
+    const t = await login();
+    const res = await request(app)
+      .post('/api/v1/notifications/subscriptions')
+      .set(auth(t))
+      .unset('User-Agent')
+      .send(subscription());
+    expect(res.status).toBe(201);
+    expect((await rows())[0]!.userAgent).toBeNull();
   });
 
   it('repetir el mismo endpoint no duplica y actualiza las claves y el contador de fallas', async () => {
@@ -134,13 +155,13 @@ describe('POST /api/v1/notifications/subscriptions', () => {
     await getDb().update(pushSubscriptions).set({ failureCount: 3 });
     const res = await subscribe(t, {
       endpoint: endpointA,
-      keys: { p256dh: 'otra-p256dh', auth: 'otra-auth' },
+      keys: { p256dh: OTHER_P256DH, auth: OTHER_AUTH },
     });
     expect(res.status).toBe(201);
     expect(res.body.data.id).toBe(first.body.data.id);
     const all = await rows();
     expect(all).toHaveLength(1);
-    expect(all[0]).toMatchObject({ p256dh: 'otra-p256dh', auth: 'otra-auth', failureCount: 0 });
+    expect(all[0]).toMatchObject({ p256dh: OTHER_P256DH, auth: OTHER_AUTH, failureCount: 0 });
   });
 
   it('un endpoint de otro usuario pasa al usuario actual', async () => {
@@ -183,6 +204,61 @@ describe('POST /api/v1/notifications/subscriptions', () => {
     expect(res.status).toBe(503);
     expect(errorCode(res)).toBe('SERVICE_UNAVAILABLE');
     expect(await rows()).toHaveLength(0);
+  });
+
+  it('tope de dispositivos en cuenta normal (10): el 11.º nuevo → 409 CONFLICT, pero actualizar uno propio sigue funcionando', async () => {
+    const t = await login();
+    for (let i = 0; i < MAX_PUSH_SUBSCRIPTIONS; i++) {
+      const res = await subscribe(t, subscription(`https://fcm.googleapis.com/send/dev-${i}`));
+      expect(res.status).toBe(201);
+    }
+    const over = await subscribe(t, subscription('https://fcm.googleapis.com/send/dev-extra'));
+    expect(over.status).toBe(409);
+    expect(apiErrorSchema.parse(over.body).error).toMatchObject({
+      code: 'CONFLICT',
+      message: SUBSCRIPTION_CAP_MESSAGE,
+    });
+    // Actualizar un endpoint que ya pertenece al usuario sigue permitido aunque esté en el tope.
+    const upsertOwn = await subscribe(
+      t,
+      subscription('https://fcm.googleapis.com/send/dev-0', {
+        p256dh: OTHER_P256DH,
+        auth: OTHER_AUTH,
+      }),
+    );
+    expect(upsertOwn.status).toBe(201);
+    expect(await rows()).toHaveLength(MAX_PUSH_SUBSCRIPTIONS);
+  });
+
+  it('tope de dispositivos en cuenta demo (2): el 3.º nuevo → 409 CONFLICT y actualizar uno propio sigue permitido', async () => {
+    const demo = await request(app).post('/api/v1/auth/demo').send({});
+    const t = authResponseSchema.parse(demo.body).data.accessToken;
+    for (let i = 0; i < DEMO_MAX_PUSH_SUBSCRIPTIONS; i++) {
+      expect((await subscribe(t, subscription(`https://fcm.googleapis.com/send/demo-${i}`))).status).toBe(
+        201,
+      );
+    }
+    const over = await subscribe(t, subscription('https://fcm.googleapis.com/send/demo-extra'));
+    expect(over.status).toBe(409);
+    expect(apiErrorSchema.parse(over.body).error).toMatchObject({
+      code: 'CONFLICT',
+      message: SUBSCRIPTION_CAP_MESSAGE,
+    });
+    expect(
+      (await subscribe(t, subscription('https://fcm.googleapis.com/send/demo-0'))).status,
+    ).toBe(201);
+  });
+
+  it('rate limit por usuario en POST /subscriptions → 429 RATE_LIMITED sin afectar a otro usuario', async () => {
+    const ana = await login('ana@example.com');
+    const beto = await login('beto@example.com');
+    for (let i = 0; i < 20; i++) {
+      expect((await subscribe(ana, subscription(endpointA))).status).toBe(201);
+    }
+    const limited = await subscribe(ana, subscription(endpointA));
+    expect(limited.status).toBe(429);
+    expect(errorCode(limited)).toBe('RATE_LIMITED');
+    expect((await subscribe(beto, subscription(endpointB))).status).toBe(201);
   });
 });
 
@@ -267,8 +343,8 @@ describe('POST /api/v1/notifications/test', () => {
     const targets = send.mock.calls.map(([target]) => target.endpoint).sort();
     expect(targets).toEqual([endpointA, endpointB]);
     expect(send.mock.calls[0]![0]).toMatchObject({
-      p256dh: 'p256dh-secret-key',
-      auth: 'auth-secret-key',
+      p256dh: VALID_P256DH,
+      auth: VALID_AUTH,
     });
     expect(send.mock.calls[0]![1]).toEqual({
       title: 'Utilities Hub',
@@ -365,9 +441,24 @@ describe('POST /api/v1/notifications/test', () => {
     await testPush(t);
     const logged = spies.flatMap((spy) => spy.mock.calls.flat()).join(' ');
     expect(logged).toContain('notifications.push_failed');
-    for (const secret of [endpointA, 'device-a-secret', 'p256dh-secret-key', 'auth-secret-key']) {
+    for (const secret of [endpointA, 'device-a-secret', VALID_P256DH, VALID_AUTH]) {
       expect(logged).not.toContain(secret);
     }
+  });
+
+  it('tras 10 fallas seguidas la suscripción se poda automáticamente y deja de recibir envíos', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const t = await login();
+    await subscribe(t);
+    await getDb().update(pushSubscriptions).set({ failureCount: 9 });
+    send.mockRejectedValueOnce(gone(500));
+    const res = await testPush(t);
+    expect(testPushResponseSchema.parse(res.body).data).toEqual({ sent: 0, failed: 1 });
+    expect(await rows()).toHaveLength(0);
+  });
+
+  it('tickJobs corre purgeDemoAccountsJob primero', () => {
+    expect(tickJobs[0]).toBe(purgeDemoAccountsJob);
   });
 });
 

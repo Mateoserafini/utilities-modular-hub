@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gt, isNull, lte, ne } from 'drizzle-orm';
+import { and, count, desc, eq, gt, inArray, isNull, lte, ne } from 'drizzle-orm';
 import { MODULE_KEYS } from '@hub/shared';
 import type { Executor } from '../../config/db';
 import {
@@ -6,6 +6,7 @@ import {
   expenseCategories,
   passwordResetTokens,
   refreshTokens,
+  transactions,
   userModules,
   users,
 } from '../../db/schema';
@@ -23,6 +24,14 @@ export async function findUserById(db: Executor, id: string): Promise<UserRow | 
   return row;
 }
 
+export async function findUserByIdForUpdate(
+  db: Executor,
+  id: string,
+): Promise<UserRow | undefined> {
+  const [row] = await db.select().from(users).where(eq(users.id, id)).limit(1).for('update');
+  return row;
+}
+
 export async function findUserByGoogleId(
   db: Executor,
   googleId: string,
@@ -36,7 +45,7 @@ export async function linkGoogleId(
   userId: string,
   googleId: string,
   options: { clearPassword?: boolean } = {},
-): Promise<UserRow> {
+): Promise<UserRow | undefined> {
   const [row] = await db
     .update(users)
     .set({
@@ -45,9 +54,9 @@ export async function linkGoogleId(
       updatedAt: new Date(),
       ...(options.clearPassword ? { passwordHash: null } : {}),
     })
-    .where(eq(users.id, userId))
+    .where(and(eq(users.id, userId), isNull(users.googleId)))
     .returning();
-  return row!;
+  return row;
 }
 
 export async function insertUser(
@@ -72,9 +81,20 @@ export async function countActiveDemoUsers(db: Executor, now: Date): Promise<num
   return row?.n ?? 0;
 }
 
-/** Borra las cuentas demo vencidas; las tablas con FK a `users` caen en cascada. */
+/**
+ * Borra las cuentas demo vencidas. Elimina primero `transactions` de forma explícita para no
+ * depender del orden de triggers frente a `transactions.category_id ON DELETE RESTRICT`; el resto
+ * de las tablas con FK a `users` caen en cascada.
+ */
 export async function deleteExpiredDemoUsers(db: Executor, now: Date): Promise<void> {
-  await db.delete(users).where(lte(users.demoExpiresAt, now));
+  const expired = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(lte(users.demoExpiresAt, now));
+  if (expired.length === 0) return;
+  const ids = expired.map((row) => row.id);
+  await db.delete(transactions).where(inArray(transactions.userId, ids));
+  await db.delete(users).where(inArray(users.id, ids));
 }
 
 export async function seedUserDefaults(
@@ -107,10 +127,14 @@ export async function findRefreshToken(db: Executor, tokenHash: string) {
 }
 
 /** Revoca el token si seguía activo. Devuelve true solo si este llamado lo revocó. */
-export async function revokeRefreshToken(db: Executor, tokenHash: string): Promise<boolean> {
+export async function revokeRefreshToken(
+  db: Executor,
+  tokenHash: string,
+  now: Date = new Date(),
+): Promise<boolean> {
   const rows = await db
     .update(refreshTokens)
-    .set({ revokedAt: new Date() })
+    .set({ revokedAt: now })
     .where(and(eq(refreshTokens.tokenHash, tokenHash), isNull(refreshTokens.revokedAt)))
     .returning({ id: refreshTokens.id });
   return rows.length > 0;
@@ -129,16 +153,35 @@ export async function deleteRefreshToken(db: Executor, tokenHash: string): Promi
   await db.delete(refreshTokens).where(eq(refreshTokens.tokenHash, tokenHash));
 }
 
-/** Deja un único token de verificación vigente: borra los anteriores del usuario. */
-export async function replaceVerificationToken(
+/** Guarda un token de verificación sin tocar los anteriores del usuario. */
+export async function insertVerificationToken(
   db: Executor,
   values: { userId: string; tokenHash: string; createdAt: Date; expiresAt: Date },
 ): Promise<void> {
-  await db.delete(emailVerificationTokens).where(eq(emailVerificationTokens.userId, values.userId));
   await db.insert(emailVerificationTokens).values(values);
 }
 
-/** Cuándo se emitió el token vigente del usuario (registro o último reenvío). */
+export async function deleteVerificationToken(db: Executor, tokenHash: string): Promise<void> {
+  await db.delete(emailVerificationTokens).where(eq(emailVerificationTokens.tokenHash, tokenHash));
+}
+
+/** Borra los tokens de verificación del usuario salvo el indicado. */
+export async function deleteOtherVerificationTokens(
+  db: Executor,
+  userId: string,
+  keepTokenHash: string,
+): Promise<void> {
+  await db
+    .delete(emailVerificationTokens)
+    .where(
+      and(
+        eq(emailVerificationTokens.userId, userId),
+        ne(emailVerificationTokens.tokenHash, keepTokenHash),
+      ),
+    );
+}
+
+/** Cuándo se emitió el token vigente más reciente del usuario (registro o último reenvío). */
 export async function findVerificationTokenCreatedAt(
   db: Executor,
   userId: string,
@@ -147,6 +190,7 @@ export async function findVerificationTokenCreatedAt(
     .select({ createdAt: emailVerificationTokens.createdAt })
     .from(emailVerificationTokens)
     .where(eq(emailVerificationTokens.userId, userId))
+    .orderBy(desc(emailVerificationTokens.createdAt))
     .limit(1);
   return row?.createdAt;
 }
@@ -218,6 +262,27 @@ export async function insertPasswordResetToken(
 
 export async function deletePasswordResetToken(db: Executor, tokenHash: string): Promise<void> {
   await db.delete(passwordResetTokens).where(eq(passwordResetTokens.tokenHash, tokenHash));
+}
+
+/** Borra todos los tokens de recuperación pendientes del usuario. */
+export async function deletePasswordResetTokens(db: Executor, userId: string): Promise<void> {
+  await db.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, userId));
+}
+
+/** Comprueba si existe un token de recuperación vigente sin consumirlo (evita bcrypt innecesario). */
+export async function hasValidPasswordResetToken(
+  db: Executor,
+  tokenHash: string,
+  now: Date,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ id: passwordResetTokens.id })
+    .from(passwordResetTokens)
+    .where(
+      and(eq(passwordResetTokens.tokenHash, tokenHash), gt(passwordResetTokens.expiresAt, now)),
+    )
+    .limit(1);
+  return row !== undefined;
 }
 
 /** Borra los tokens de recuperación del usuario salvo el indicado. */

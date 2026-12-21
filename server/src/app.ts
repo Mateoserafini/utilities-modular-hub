@@ -135,7 +135,7 @@ export function createApp(deps: AppDeps = {}): Express {
       pushSender,
     }),
   );
-  if (env.E2E_HOOKS === '1' && env.NODE_ENV !== 'production') {
+  if (env.E2E_HOOKS === '1' && env.NODE_ENV !== 'production' && !process.env.VERCEL) {
     api.use('/__e2e', createE2eHooksRouter());
   }
   if (env.NODE_ENV === 'test') {

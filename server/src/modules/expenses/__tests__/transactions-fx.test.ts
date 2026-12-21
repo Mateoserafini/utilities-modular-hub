@@ -327,6 +327,43 @@ describe('editar el snapshot', () => {
       exchangeRateDetails: null,
     });
   });
+
+  it('PATCH ARS → USD (automática y manual), rechazo a EUR y tasa manual con 4 decimales (TST-044)', async () => {
+    const s = await session({ cardPaymentMode: 'dollars' });
+    const ars = txOf(await usd(s, { currency: 'ARS', amount: '10' }));
+    const toAutoUsd = await request(app)
+      .patch(`${BASE}/${ars.id}`)
+      .set(s.auth)
+      .send({ currency: 'USD' });
+    expect(toAutoUsd.status).toBe(200);
+    expect(txOf(toAutoUsd)).toMatchObject({
+      currency: 'USD',
+      exchangeRate: '2037.7410',
+      exchangeRateSource: 'dolarapi:oficial',
+      exchangeRateDetails: { officialRate: '1656.7000', paymentMode: 'dollars' },
+    });
+
+    const ars2 = txOf(await usd(s, { currency: 'ARS', amount: '10' }));
+    const toManualUsd = await request(app)
+      .patch(`${BASE}/${ars2.id}`)
+      .set(s.auth)
+      .send({ currency: 'USD', exchangeRate: '1450.1234', amount: '0.01' });
+    expect(toManualUsd.status).toBe(200);
+    expect(txOf(toManualUsd)).toMatchObject({
+      currency: 'USD',
+      exchangeRate: '1450.1234',
+      exchangeRateSource: 'manual',
+      exchangeRateDetails: null,
+      baseAmount: '14.50',
+    });
+
+    const toEur = await request(app)
+      .patch(`${BASE}/${ars2.id}`)
+      .set(s.auth)
+      .send({ currency: 'EUR' });
+    expect(toEur.status).toBe(400);
+    expect(apiErrorSchema.parse(toEur.body).error.code).toBe('VALIDATION_ERROR');
+  });
 });
 
 describe('monto convertido fuera de rango (NUMERIC(14,2))', () => {

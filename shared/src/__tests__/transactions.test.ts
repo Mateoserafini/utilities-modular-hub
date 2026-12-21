@@ -36,9 +36,12 @@ describe('normalizeAmount', () => {
     expect(normalizeAmount('1000000000000')).toBeNull();
   });
 
-  it('acepta el centavo mínimo y rechaza fracciones menores', () => {
+  it('acepta el centavo mínimo, ceros a la izquierda y rechaza formatos inválidos', () => {
     expect(normalizeAmount('0,01')).toBe('0.01');
-    expect(normalizeAmount('0.001')).toBeNull();
+    expect(normalizeAmount('0010.50')).toBe('10.50');
+    for (const bad of ['0.001', '.5', ',5', '10.', 'NaN', 'Infinity', '1 000']) {
+      expect(normalizeAmount(bad)).toBeNull();
+    }
   });
 });
 
@@ -86,8 +89,18 @@ describe('createTransactionInputSchema', () => {
 });
 
 describe('updateTransactionInputSchema', () => {
-  it('rechaza body vacío', () => {
+  it('rechaza body vacío o solo campos desconocidos', () => {
     expect(updateTransactionInputSchema.safeParse({}).success).toBe(false);
+    expect(updateTransactionInputSchema.safeParse({ unknown: 'x' }).success).toBe(false);
+  });
+
+  it('valida currency, paymentMode y exchangeRate en edición parcial', () => {
+    expect(updateTransactionInputSchema.parse({ currency: 'USD', paymentMode: 'dollars' })).toEqual(
+      { currency: 'USD', paymentMode: 'dollars' },
+    );
+    expect(updateTransactionInputSchema.safeParse({ exchangeRate: '0' }).success).toBe(false);
+    expect(updateTransactionInputSchema.safeParse({ exchangeRate: 'abc' }).success).toBe(false);
+    expect(updateTransactionInputSchema.safeParse({ paymentMode: 'cash' }).success).toBe(false);
   });
 });
 

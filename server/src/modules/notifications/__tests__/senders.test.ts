@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { createServer, type AddressInfo } from 'node:net';
 import { SignJWT } from 'jose';
 import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -10,14 +11,17 @@ const CURRENT = 'current-signing-secret-for-tests';
 const NEXT = 'next-signing-secret-for-tests';
 const URL_OF_TICK = 'https://modular-hub.matuserafini.com/api/v1/internal/notifications/tick';
 
-async function sign(body: string, opts: { secret?: string; url?: string; ttl?: number } = {}) {
+async function sign(
+  body: string,
+  opts: { secret?: string; url?: string; ttl?: number; nbfOffset?: number } = {},
+) {
   const now = Math.floor(Date.now() / 1000);
   return new SignJWT({ body: createHash('sha256').update(body).digest('base64url') })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuer('Upstash')
     .setSubject(opts.url ?? URL_OF_TICK)
     .setIssuedAt(now)
-    .setNotBefore(now)
+    .setNotBefore(now + (opts.nbfOffset ?? 0))
     .setExpirationTime(now + (opts.ttl ?? 300))
     .sign(new TextEncoder().encode(opts.secret ?? CURRENT));
 }
@@ -68,6 +72,13 @@ describe('createQstashVerifier (Receiver real de @upstash/qstash)', () => {
       .send('{"x":[1,2]}');
     expect(tampered.status).toBe(401);
   });
+
+  it('rechaza firma con nbf futuro y firma de cuerpo vacío presentada con cuerpo no vacío', async () => {
+    expect(await verifier({ signature: await sign('', { nbfOffset: 600 }), body: '' })).toBe(false);
+    const emptySig = await sign('');
+    expect(await verifier({ signature: emptySig, body: '{}' })).toBe(false);
+    expect(await verifier({ signature: emptySig, body: '' })).toBe(true);
+  });
 });
 
 describe('createWebPushSender', () => {
@@ -108,32 +119,42 @@ describe('createWebPushSender', () => {
 });
 
 describe('createWebPushSender con la librería real', () => {
-  it('carga web-push y cifra el envío: falla por la red, no por la librería', async () => {
+  it('carga web-push y cifra el envío contra un puerto local efímero: falla por la red, no por la librería', async () => {
     const { createECDH, randomBytes } = await import('node:crypto');
     const webpush = await import('web-push');
     const vapid = webpush.generateVAPIDKeys();
     const device = createECDH('prime256v1');
     device.generateKeys();
-    const sender = createWebPushSender({
-      publicKey: vapid.publicKey,
-      privateKey: vapid.privateKey,
-      subject: 'mailto:no-reply@matuserafini.com',
-    });
-    const error = await sender
-      .send(
-        {
-          endpoint: 'https://127.0.0.1:9/push',
-          p256dh: device.getPublicKey().toString('base64url'),
-          auth: randomBytes(16).toString('base64url'),
-        },
-        { title: 't', body: 'b', url: '/' },
-      )
-      .then(
-        () => undefined,
-        (e: unknown) => e,
+    // Servidor efímero en puerto 0 que cierra de inmediato: sin depender del puerto 9 del SO.
+    const server = createServer((socket) => socket.destroy());
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    try {
+      const sender = createWebPushSender({
+        publicKey: vapid.publicKey,
+        privateKey: vapid.privateKey,
+        subject: 'mailto:no-reply@matuserafini.com',
+      });
+      const error = await sender
+        .send(
+          {
+            endpoint: `https://127.0.0.1:${port}/push`,
+            p256dh: device.getPublicKey().toString('base64url'),
+            auth: randomBytes(16).toString('base64url'),
+          },
+          { title: 't', body: 'b', url: '/' },
+        )
+        .then(
+          () => undefined,
+          (e: unknown) => e,
+        );
+      expect(error).toBeInstanceOf(Error);
+      expect(error).not.toBeInstanceOf(TypeError);
+      expect((error as NodeJS.ErrnoException).code).toMatch(
+        /ECONNREFUSED|ECONNRESET|EACCES|ERR_SSL|EPROTO/,
       );
-    expect(error).toBeInstanceOf(Error);
-    expect(error).not.toBeInstanceOf(TypeError);
-    expect((error as NodeJS.ErrnoException).code).toMatch(/ECONNREFUSED|ECONNRESET|EACCES/);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 });

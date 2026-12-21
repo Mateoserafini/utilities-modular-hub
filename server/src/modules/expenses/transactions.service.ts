@@ -216,7 +216,7 @@ export async function updateTransaction(
 
   const type = input.type ?? (tx.type as TransactionType);
   const categoryId = input.categoryId ?? tx.categoryId;
-  if (input.type !== undefined || input.categoryId !== undefined) {
+  if (categoryId !== tx.categoryId || type !== tx.type) {
     await requireCategory(db, userId, categoryId, type);
   }
   const currency = input.currency ?? tx.currency;

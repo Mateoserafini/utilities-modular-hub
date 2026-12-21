@@ -85,7 +85,11 @@ export async function updateHabit(
 
   const frequencyType = input.frequencyType ?? current.frequencyType;
   const targetDays =
-    frequencyType === 'daily' ? null : (input.targetDays ?? current.targetDays ?? null);
+    frequencyType === 'daily'
+      ? null
+      : input.targetDays !== undefined
+        ? input.targetDays
+        : current.targetDays;
   if (frequencyType === 'weekdays' && !targetDays?.length) {
     throw new ValidationError([], 'Elegí al menos un día.');
   }

@@ -1,3 +1,4 @@
+import { ipKeyGenerator } from 'express-rate-limit';
 import {
   Router,
   type NextFunction,
@@ -118,7 +119,7 @@ export function createAuthRouter(options: {
       windowMs: DEMO_RATE_WINDOW_MS,
       max: DEMO_RATE_MAX,
       message: 'Ya creaste varias cuentas demo. Probá de nuevo en un rato.',
-      key: (req) => req.ip ?? 'unknown',
+      key: (req) => ipKeyGenerator(req.ip ?? 'unknown'),
       failClosed: true,
     }),
     validateBody(demoInputSchema),

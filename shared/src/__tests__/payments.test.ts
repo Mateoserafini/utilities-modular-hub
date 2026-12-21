@@ -75,7 +75,7 @@ describe('paymentInputSchema', () => {
     expect(parsed.plans).toEqual([{ installments: 3, mode: 'surcharge', value: '10.50' }]);
   });
 
-  it.each(['0', '-5', 'abc', '10.123', '1234567890123', '1e5'])(
+  it.each(['0', '0,00', '-5', 'abc', 'NaN', '100,', '10.123', '1234567890123', '1e5'])(
     'monto inválido %j → mensaje exacto',
     (amount) => {
       expect(issues({ cash: amount })).toEqual([
@@ -84,7 +84,8 @@ describe('paymentInputSchema', () => {
     },
   );
 
-  it('acepta 12 dígitos enteros', () => {
+  it('acepta ceros a la izquierda y 12 dígitos enteros', () => {
+    expect(parse({ cash: '000100' }).cash).toBe('100.00');
     expect(parse({ cash: '999999999999.99' }).cash).toBe('999999999999.99');
   });
 
@@ -113,11 +114,14 @@ describe('paymentInputSchema', () => {
     expect(parse({ cash: '1', annualRate: '1000' }).annualRate).toBe('1000.00');
   });
 
-  it('plan sin valor o sin cuotas → incompleto', () => {
+  it('plan sin valor o sin cuotas → incompleto (también junto a otro plan completo)', () => {
     expect(issues({ plans: [plan('6', 'total', '')] })).toEqual([
       'Completá la cantidad de cuotas y el valor de cada plan.',
     ]);
     expect(issues({ plans: [plan('', 'total', '100')] })).toEqual([
+      'Completá la cantidad de cuotas y el valor de cada plan.',
+    ]);
+    expect(issues({ plans: [plan('', 'total', ''), plan('3', 'total', '100')] })).toEqual([
       'Completá la cantidad de cuotas y el valor de cada plan.',
     ]);
   });
@@ -216,6 +220,24 @@ describe('derivePlan', () => {
       surchargePercent: '0.00',
     });
   });
+
+  it('modo cuota con totales > 12 dígitos enteros y recargo negativo', () => {
+    const big = derivePlan(
+      { installments: 60, mode: 'installment', value: '999999999999.99' },
+      null,
+    );
+    expect(big.total).toBe('59999999999999.40');
+    const discount = derivePlan(
+      { installments: 3, mode: 'installment', value: '30000.00' },
+      '100000.00',
+    );
+    expect(discount).toEqual({
+      installments: 3,
+      total: '90000.00',
+      installment: '30000.00',
+      surchargePercent: '-10.00',
+    });
+  });
 });
 
 describe('presentValue', () => {
@@ -236,6 +258,13 @@ describe('presentValue', () => {
   it('con 0 % es el total exacto (también con total que no divide en centavos)', () => {
     expect(presentValue('110000.00', 6, 0)).toBe('110000.00');
     expect(presentValue('100.01', 3, 0)).toBe('100.01');
+  });
+
+  it('extremos: 60 cuotas a 0 % y a 1000 % anual', () => {
+    expect(presentValue('600000.00', 60, 0)).toBe('600000.00');
+    const pv = Number(presentValue('600000.00', 60, 1000));
+    expect(pv).toBeGreaterThan(0);
+    expect(pv).toBeLessThan(600000);
   });
 });
 
@@ -262,8 +291,13 @@ describe('impliedAnnualRate', () => {
     expect(impliedAnnualRate('90000.00', 6, upfront)).toEqual({ kind: 'cheaper' });
   });
 
-  it('por encima del tope de 100.000 % anual → "huge"', () => {
+  it('por encima del tope de 100.000 % anual → "huge", y bordes mínimos/cercanos al tope', () => {
     expect(impliedAnnualRate('200000.00', 1, upfront)).toEqual({ kind: 'huge' });
+    expect(impliedAnnualRate('0.02', 1, '0.01')).toEqual({ kind: 'huge' });
+    const belowCap = impliedAnnualRate('1778.00', 1, '1000.00');
+    expect(belowCap.kind).toBe('rate');
+    expect(belowCap.kind === 'rate' && Number(belowCap.percent)).toBeLessThan(100000);
+    expect(impliedAnnualRate('1779.00', 1, '1000.00')).toEqual({ kind: 'huge' });
   });
 });
 

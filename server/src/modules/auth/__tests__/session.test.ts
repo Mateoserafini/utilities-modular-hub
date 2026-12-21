@@ -227,12 +227,32 @@ describe('POST /api/v1/auth/refresh', () => {
     expect(apiErrorSchema.parse(res.body).error.code).toBe('UNAUTHORIZED');
   });
 
-  it('refresh vencido en DB → 401', async () => {
+  it('refresh vencido en DB → 401 y limpia la cookie', async () => {
     const token = await registeredRefreshToken();
     await getDb()
       .update(refreshTokens)
       .set({ expiresAt: new Date(Date.now() - 1000) });
-    expect((await refresh(token)).status).toBe(401);
+    const res = await refresh(token);
+    expect(res.status).toBe(401);
+    expect(refreshCookieFrom(res)).toMatch(/refresh_token=;/);
+  });
+
+  it('ante un error 500 transitorio de DB conserva la cookie refresh_token (MED-02)', async () => {
+    const token = await registeredRefreshToken();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const spy = vi.spyOn(getDb(), 'select').mockImplementationOnce(() => {
+      throw new Error('transient db error');
+    });
+    try {
+      const res = await refresh(token);
+      expect(res.status).toBe(500);
+      expect(refreshCookieFrom(res)).toBeUndefined();
+    } finally {
+      spy.mockRestore();
+      vi.restoreAllMocks();
+    }
+    // Con la DB de vuelta, la misma cookie sigue sirviendo.
+    expect((await refresh(token)).status).toBe(200);
   });
 });
 

@@ -44,9 +44,7 @@ class PostgresStore implements Store {
 
   async increment(key: string): Promise<ClientRateLimitInfo> {
     try {
-      const info = await this.incrementInDb(key);
-      await purgeExpiredSometimes();
-      return info;
+      return await this.incrementInDb(key);
     } catch {
       this.logStoreError();
       if (this.failClosed) throw new ServiceUnavailableError(STORE_UNAVAILABLE);
@@ -85,25 +83,9 @@ class PostgresStore implements Store {
 
 const WINDOW_MS = 15 * 60 * 1000;
 
-/** Cada cuántos incrementos se borran las filas vencidas (sin cron: el backend es stateless). */
-const DEFAULT_PURGE_EVERY = 50;
-let purgeEvery = DEFAULT_PURGE_EVERY;
-let increments = 0;
-
-/** Gancho para los tests: fija cada cuántos incrementos se limpia y reinicia el contador. */
-export function setRateLimitPurgeEvery(every: number): void {
-  purgeEvery = every;
-  increments = 0;
-}
-
-/** Borra las filas vencidas cada `purgeEvery` incrementos. Una falla de la limpieza no afecta al pedido. */
-async function purgeExpiredSometimes(): Promise<void> {
-  if (++increments % purgeEvery !== 0) return;
-  try {
-    await getDb().execute(sql`delete from rate_limits where reset_at < now()`);
-  } catch {
-    // Es mantenimiento: se reintenta en la próxima pasada.
-  }
+/** Borra las filas vencidas de `rate_limits` en el tick de QStash (sin estado en memoria). */
+export async function purgeRateLimitsJob(ctx: { now: Date }): Promise<void> {
+  await getDb().execute(sql`delete from rate_limits where reset_at < ${ctx.now.toISOString()}`);
 }
 
 /**

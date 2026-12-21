@@ -267,6 +267,29 @@ describe('PATCH /reminders/:id', () => {
     const moved = reminderOf(await patch(auth, one.id, { date: '2026-12-30' }));
     expect(moved.doneAt).not.toBeNull();
   });
+
+  it('quitar date: null mientras time sigue en DB → 400 sin cambios; pasar weekly → none limpia weekdays y conserva completions (TST-049)', async () => {
+    const auth = await session();
+    const timed = reminderOf(
+      await create(auth, { title: 'Con hora', date: '2026-12-20', time: '10:00' }),
+    );
+    expectError(
+      await patch(auth, timed.id, { date: null }),
+      400,
+      'VALIDATION_ERROR',
+      'Para elegir una hora, elegí también la fecha.',
+    );
+    expect((await list(auth)).data.find((x) => x.id === timed.id)?.date).toBe('2026-12-20');
+
+    const w = reminderOf(await create(auth, weekly));
+    await complete(auth, w.id, { date: '2026-12-09' });
+    const downgraded = reminderOf(await patch(auth, w.id, { recurrence: 'none' }));
+    expect(downgraded).toMatchObject({
+      recurrence: 'none',
+      weekdays: null,
+      completions: ['2026-12-09'],
+    });
+  });
 });
 
 describe('POST /reminders/:id/complete y DELETE /reminders/:id/complete', () => {
@@ -360,6 +383,17 @@ describe('POST /reminders/:id/complete y DELETE /reminders/:id/complete', () => 
     const r = reminderOf(await create(auth, daily));
     expectError(await complete(auth, r.id, { date: '2026-02-30' }), 400, 'VALIDATION_ERROR');
     expectError(await undo(auth, r.id, '?date=ayer'), 400, 'VALIDATION_ERROR');
+  });
+
+  it('dos POST /reminders/:id/complete simultáneos sobre la misma ocurrencia → ambos 200 sin 500 (TST-049)', async () => {
+    const auth = await session();
+    const r = reminderOf(await create(auth, daily));
+    const [a, b] = await Promise.all([
+      complete(auth, r.id, { date: '2026-12-09' }),
+      complete(auth, r.id, { date: '2026-12-09' }),
+    ]);
+    expect([a.status, b.status]).toEqual([200, 200]);
+    expect((await list(auth)).data[0]!.completions).toEqual(['2026-12-09']);
   });
 });
 

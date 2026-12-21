@@ -14,9 +14,13 @@ export interface Session {
   refreshToken: { token: string; expiresAt: Date };
 }
 
-export async function issueSession(db: Executor, user: repo.UserRow): Promise<Session> {
+export async function issueSession(
+  db: Executor,
+  user: repo.UserRow,
+  now: Date = new Date(),
+): Promise<Session> {
   // Sin cron: al emitir una sesión se borran los tokens vencidos de este usuario.
-  await repo.deleteExpiredRefreshTokens(db, user.id, new Date());
+  await repo.deleteExpiredRefreshTokens(db, user.id, now);
   // Una cuenta demo nunca tiene una sesión que sobreviva a su vencimiento (CU-19).
   const cap = user.demoExpiresAt ?? undefined;
   const accessToken = await signAccessToken(user.id, cap);
@@ -98,12 +102,15 @@ export async function refreshSession(
   const stored = await repo.findRefreshToken(db, tokenHash);
   if (!stored) throw new UnauthorizedError(INVALID_SESSION);
 
+  const currentTime = now();
   // Vencido: 401 sin tratarlo como robo. En la práctica no llega acá: el `exp` del JWT cae
   // menos de 1 s antes que `expires_at`, así que `verifyRefreshToken` ya lo rechazó.
-  if (stored.expiresAt.getTime() <= now().getTime()) throw new UnauthorizedError(INVALID_SESSION);
+  if (stored.expiresAt.getTime() <= currentTime.getTime()) {
+    throw new UnauthorizedError(INVALID_SESSION);
+  }
 
   const outcome = await db.transaction(async (tx): Promise<RefreshOutcome> => {
-    const rotatedNow = await repo.revokeRefreshToken(tx, tokenHash);
+    const rotatedNow = await repo.revokeRefreshToken(tx, tokenHash, currentTime);
     if (!rotatedNow) {
       const current = await repo.findRefreshToken(tx, tokenHash);
       // La fila desapareció después de leerla: un logout simultáneo la borró (o se cerró la
@@ -111,13 +118,20 @@ export async function refreshSession(
       if (!current) return { kind: 'gone' };
       // Si otro pedido ya lo rotó (navegación que abortó la respuesta, dos pestañas), se acepta
       // dentro de la ventana de gracia. Fuera de ella es reuso: posible robo.
-      if (!current.revokedAt || Date.now() - current.revokedAt.getTime() >= REUSE_GRACE_MS) {
+      if (
+        !current.revokedAt ||
+        currentTime.getTime() - current.revokedAt.getTime() >= REUSE_GRACE_MS
+      ) {
         return { kind: 'reuse' };
       }
     }
     const user = await repo.findUserById(tx, stored.userId);
     if (!user) return { kind: 'gone' };
-    return { kind: 'session', session: await issueSession(tx, user), graceReuse: !rotatedNow };
+    return {
+      kind: 'session',
+      session: await issueSession(tx, user, currentTime),
+      graceReuse: !rotatedNow,
+    };
   });
   if (outcome.kind === 'session') {
     if (outcome.graceReuse) logAuthEvent('auth.refresh.grace_reuse', stored.userId);
@@ -165,13 +179,20 @@ export async function googleSignIn(
     // El email ya está atado a otra cuenta de Google: no se re-vincula en silencio.
     if (byEmail.googleId) throw new UnauthorizedError(GOOGLE_REJECTED);
     // Una cuenta con contraseña que nunca verificó el email pudo crearla otra persona con este
-    // email: Google prueba quién es el dueño, así que esa contraseña y sus sesiones se anulan.
+    // email: Google prueba quién es el dueño, así que esa contraseña, sesiones y tokens se anulan.
     const session = await db.transaction(async (tx) => {
-      const unverified = !byEmail.emailVerified;
-      if (unverified) await repo.deleteAllRefreshTokens(tx, byEmail.id);
-      const linked = await repo.linkGoogleId(tx, byEmail.id, identity.googleId, {
+      const current = await repo.findUserByIdForUpdate(tx, byEmail.id);
+      if (!current || current.googleId) throw new UnauthorizedError(GOOGLE_REJECTED);
+      const unverified = !current.emailVerified;
+      if (unverified) {
+        await repo.deleteAllRefreshTokens(tx, current.id);
+        await repo.deleteVerificationTokens(tx, current.id);
+        await repo.deletePasswordResetTokens(tx, current.id);
+      }
+      const linked = await repo.linkGoogleId(tx, current.id, identity.googleId, {
         clearPassword: unverified,
       });
+      if (!linked) throw new UnauthorizedError(GOOGLE_REJECTED);
       return issueSession(tx, linked);
     });
     return { session, created: false };
@@ -192,7 +213,11 @@ export async function googleSignIn(
     });
     return { session, created: true };
   } catch (err) {
-    if (isUniqueViolation(err)) throw new UnauthorizedError(GOOGLE_REJECTED);
+    if (isUniqueViolation(err)) {
+      const existing = await repo.findUserByGoogleId(db, identity.googleId);
+      if (existing) return { session: await issueSession(db, existing), created: false };
+      throw new UnauthorizedError(GOOGLE_REJECTED);
+    }
     throw err;
   }
 }

@@ -20,12 +20,16 @@ describe('tokens', () => {
 
   it('rechaza un access token manipulado', async () => {
     const token = await signAccessToken(userId);
-    await expect(verifyAccessToken(`${token}x`)).rejects.toThrow();
+    await expect(verifyAccessToken(`${token}x`)).rejects.toMatchObject({
+      code: 'ERR_JWS_SIGNATURE_VERIFICATION_FAILED',
+    });
   });
 
   it('no acepta un refresh token como access token', async () => {
     const { token } = await signRefreshToken(userId);
-    await expect(verifyAccessToken(token)).rejects.toThrow();
+    await expect(verifyAccessToken(token)).rejects.toMatchObject({
+      code: 'ERR_JWS_SIGNATURE_VERIFICATION_FAILED',
+    });
   });
 
   it('dos refresh tokens del mismo usuario son distintos y ambos verifican', async () => {
@@ -46,7 +50,9 @@ describe('tokens', () => {
   });
 
   it('no acepta un access token como refresh token', async () => {
-    await expect(verifyRefreshToken(await signAccessToken(userId))).rejects.toThrow();
+    await expect(verifyRefreshToken(await signAccessToken(userId))).rejects.toMatchObject({
+      code: 'ERR_JWS_SIGNATURE_VERIFICATION_FAILED',
+    });
   });
 
   it('rechaza un access token vencido', async () => {

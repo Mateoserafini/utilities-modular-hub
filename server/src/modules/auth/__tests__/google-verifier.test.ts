@@ -81,4 +81,28 @@ describe('createGoogleVerifier', () => {
       code: 'ERR_JWS_SIGNATURE_VERIFICATION_FAILED',
     });
   });
+
+  it('trunca nombres >120 chars y usa fallback del email si viene vacío o solo espacios (MED-03)', async () => {
+    const longName = 'A'.repeat(180);
+    await expect(verify(await token({ name: longName }))).resolves.toMatchObject({
+      name: 'A'.repeat(120),
+    });
+    await expect(verify(await token({ name: '   ' }))).resolves.toMatchObject({
+      name: 'ana',
+    });
+  });
+
+  it('rechaza algoritmos distintos de RS256 (MED-03)', async () => {
+    const hs = await new SignJWT({ email: 'ana@gmail.com', email_verified: true, name: 'Ana' })
+      .setProtectedHeader({ alg: 'HS256' })
+      .setSubject('google-sub-123')
+      .setIssuer('https://accounts.google.com')
+      .setAudience(CLIENT_ID)
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .sign(new TextEncoder().encode('secret-de-al-menos-32-caracteres-para-test'));
+    await expect(verify(hs)).rejects.toMatchObject({
+      code: 'ERR_JOSE_ALG_NOT_ALLOWED',
+    });
+  });
 });

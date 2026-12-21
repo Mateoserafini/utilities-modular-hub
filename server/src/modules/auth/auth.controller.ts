@@ -113,7 +113,7 @@ export function refresh(now: () => Date) {
     try {
       sendSession(res, 200, await refreshSession(refreshCookie(req), now));
     } catch (err) {
-      clearRefreshCookie(res);
+      if (err instanceof UnauthorizedError) clearRefreshCookie(res);
       throw err;
     }
   };

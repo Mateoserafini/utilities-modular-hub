@@ -15,23 +15,48 @@ const PUSH_HOSTS = ['fcm.googleapis.com', 'updates.push.services.mozilla.com'];
 const PUSH_HOST_SUFFIXES = ['.push.apple.com', '.notify.windows.com'];
 
 export function isKnownPushEndpoint(value: string): boolean {
-  let host: string;
+  let url: URL;
   try {
-    host = new URL(value).hostname;
+    url = new URL(value);
   } catch {
     return false;
   }
-  return PUSH_HOSTS.includes(host) || PUSH_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix));
+  if (url.protocol !== 'https:') return false;
+  if (url.port !== '' && url.port !== '443') return false;
+  if (url.username !== '' || url.password !== '') return false;
+  const host = url.hostname.toLowerCase();
+  return (
+    PUSH_HOSTS.includes(host) ||
+    PUSH_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix) && host.length > suffix.length)
+  );
 }
 
-const key = z.string().min(1, 'Falta una clave de la suscripción.').max(512);
+function base64UrlByteLength(value: string): number | null {
+  if (!/^[A-Za-z0-9_-]+={0,2}$/.test(value)) return null;
+  if (value.includes('=') && value.length % 4 !== 0) return null;
+  const unpadded = value.replace(/=+$/, '');
+  if (unpadded.length % 4 === 1) return null;
+  return Math.floor((unpadded.length * 3) / 4);
+}
+
+const p256dhKey = z
+  .string()
+  .min(1, 'Falta una clave de la suscripción.')
+  .max(512)
+  .refine((value) => base64UrlByteLength(value) === 65, 'La clave p256dh no es válida.');
+
+const authKey = z
+  .string()
+  .min(1, 'Falta una clave de la suscripción.')
+  .max(512)
+  .refine((value) => base64UrlByteLength(value) === 16, 'La clave auth no es válida.');
 
 /** `PushSubscription.toJSON()` del navegador; `expirationTime` y el resto se descartan. */
 export const pushSubscriptionInputSchema = z.object({
   endpoint: httpsEndpoint.refine(isKnownPushEndpoint, {
     message: 'El endpoint no es de un servicio de notificaciones conocido.',
   }),
-  keys: z.object({ p256dh: key, auth: key }),
+  keys: z.object({ p256dh: p256dhKey, auth: authKey }),
 });
 export type PushSubscriptionInput = z.infer<typeof pushSubscriptionInputSchema>;
 

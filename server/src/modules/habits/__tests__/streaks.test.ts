@@ -53,6 +53,20 @@ describe('hábito diario', () => {
   it('ignora registros futuros respecto de la fecha de referencia', () => {
     expect(computeStreaks(daily, ['2026-12-09', '2026-12-10'], '2026-12-09').currentStreak).toBe(1);
   });
+
+  it('cruza fin de año y año bisiesto sin perder racha', () => {
+    expect(
+      computeStreaks(daily, ['2026-12-30', '2026-12-31', '2027-01-01'], '2027-01-01'),
+    ).toEqual({ currentStreak: 3, bestStreak: 3 });
+    expect(
+      computeStreaks(daily, ['2028-02-28', '2028-02-29', '2028-03-01'], '2028-03-01'),
+    ).toEqual({ currentStreak: 3, bestStreak: 3 });
+    // Semanal (lun/mié/vie) cruzando fin de año: lun 28/12, mié 30/12, vie 1/1.
+    expect(computeStreaks(lmv, ['2026-12-28', '2026-12-30', '2027-01-01'], '2027-01-01')).toEqual({
+      currentStreak: 3,
+      bestStreak: 3,
+    });
+  });
 });
 
 describe('hábito semanal (lun/mié/vie)', () => {

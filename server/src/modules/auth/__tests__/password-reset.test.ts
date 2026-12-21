@@ -11,6 +11,7 @@ import { resetDb } from '../../../test/db';
 import { cookieValue, refreshCookieFrom, validRegistration } from '../../../test/auth-helpers';
 import type { GoogleVerifier } from '../google-verifier';
 import { MailerError, type MailMessage, type Mailer } from '../mailer';
+import * as passwordModule from '../password';
 
 const GENERIC_MESSAGE =
   'Si existe una cuenta con ese email, te mandamos un link para restablecer la contraseña.';
@@ -108,6 +109,22 @@ describe('POST /api/v1/auth/forgot-password', () => {
     expect(sent).toHaveLength(1);
     const res = await reset(app, { token: tokenOf(sent[0]!), password: NEW_PASSWORD });
     expect(res.status).toBe(200);
+  });
+
+  it('6 pedidos concurrentes de cuentas distintas con mailer lento no agotan ni bloquean el pool (SEC-03)', async () => {
+    const sent: MailMessage[] = [];
+    const slowMailer: Mailer = async (message) => {
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      sent.push(message);
+    };
+    const app = createApp({ mailer: slowMailer, authRateLimitMax: 20 });
+    const emails = Array.from({ length: 6 }, (_, i) => `pool-${i}@example.com`);
+    for (const email of emails) await registered(app, { email });
+    sent.length = 0;
+
+    const results = await Promise.all(emails.map((email) => forgot(app, email)));
+    expect(results.map((r) => r.status)).toEqual(emails.map(() => 202));
+    expect(sent).toHaveLength(emails.length);
   });
 
   it('cuenta existente → 202 con el mensaje de siempre y mail con el link que vence en 30 minutos', async () => {
@@ -631,16 +648,18 @@ describe('POST /api/v1/auth/reset-password', () => {
     expect((await login(app, 'otra-clave-789')).status).toBe(401);
   });
 
-  it('token desconocido → 400 INVALID_TOKEN sin cambiar nada', async () => {
+  it('token desconocido → 400 INVALID_TOKEN sin cambiar nada ni correr bcrypt (MED-05)', async () => {
     const { sent, mailer } = fakeMailer();
     const app = createApp({ mailer });
     const { userId } = await registered(app);
     await requestToken(app, sent);
+    const hashSpy = vi.spyOn(passwordModule, 'hashPassword');
     const hashBefore = await passwordHashOf(userId);
     const tokensBefore = await resetRows();
     const res = await reset(app, { token: 'no-existe', password: NEW_PASSWORD });
     expect(res.status).toBe(400);
     expect(apiErrorSchema.parse(res.body).error).toMatchObject(INVALID_TOKEN);
+    expect(hashSpy).not.toHaveBeenCalled();
     expect(await passwordHashOf(userId)).toBe(hashBefore);
     expect(await emailVerified(userId)).toBe(false);
     expect(await resetRows()).toEqual(tokensBefore);

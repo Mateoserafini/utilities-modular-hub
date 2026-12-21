@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  demoInputSchema,
   forgotPasswordInputSchema,
+  googleAuthInputSchema,
+  loginInputSchema,
   messageResponseSchema,
   registerInputSchema,
   resetPasswordInputSchema,
@@ -49,6 +52,68 @@ describe('registerInputSchema', () => {
 
   it('descarta propiedades desconocidas', () => {
     expect(registerInputSchema.parse({ ...base, role: 'admin' })).not.toHaveProperty('role');
+  });
+
+  it('valida límite de 72 bytes UTF-8 en contraseña (ASCII, acentos y emojis)', () => {
+    expect(registerInputSchema.safeParse({ ...base, password: 'a'.repeat(72) }).success).toBe(true);
+    expect(registerInputSchema.safeParse({ ...base, password: 'a'.repeat(73) }).success).toBe(
+      false,
+    );
+    // 'ñ' ocupa 2 bytes UTF-8: 36 = 72 bytes (ok), 37 = 74 bytes (rechazado).
+    expect(registerInputSchema.safeParse({ ...base, password: 'ñ'.repeat(36) }).success).toBe(true);
+    expect(registerInputSchema.safeParse({ ...base, password: 'ñ'.repeat(37) }).success).toBe(
+      false,
+    );
+    // '😀' ocupa 4 bytes UTF-8: 18 = 72 bytes (ok), 19 = 76 bytes y 25 = 100 bytes (rechazados).
+    expect(registerInputSchema.safeParse({ ...base, password: '😀'.repeat(18) }).success).toBe(
+      true,
+    );
+    expect(registerInputSchema.safeParse({ ...base, password: '😀'.repeat(19) }).success).toBe(
+      false,
+    );
+    expect(registerInputSchema.safeParse({ ...base, password: '😀'.repeat(25) }).success).toBe(
+      false,
+    );
+  });
+});
+
+describe('loginInputSchema, demoInputSchema y googleAuthInputSchema', () => {
+  it('loginInputSchema normaliza email y valida contraseña no vacía de hasta 72 bytes UTF-8', () => {
+    expect(loginInputSchema.parse({ email: ' Ana@Mail.com ', password: 'x' })).toEqual({
+      email: 'ana@mail.com',
+      password: 'x',
+    });
+    expect(loginInputSchema.safeParse({ email: 'ana@mail.com', password: '' }).success).toBe(false);
+    expect(
+      loginInputSchema.safeParse({ email: 'ana@mail.com', password: 'a'.repeat(72) }).success,
+    ).toBe(true);
+    expect(
+      loginInputSchema.safeParse({ email: 'ana@mail.com', password: 'a'.repeat(73) }).success,
+    ).toBe(false);
+    expect(
+      loginInputSchema.safeParse({ email: 'ana@mail.com', password: '😀'.repeat(19) }).success,
+    ).toBe(false);
+  });
+
+  it('demoInputSchema acepta vacío o timezone IANA válida, rechaza inválida y descarta extras', () => {
+    expect(demoInputSchema.parse({})).toEqual({});
+    expect(demoInputSchema.parse({ timezone: 'America/Argentina/Buenos_Aires', extra: 1 })).toEqual(
+      { timezone: 'America/Argentina/Buenos_Aires' },
+    );
+    expect(demoInputSchema.safeParse({ timezone: 'Not/A_Zone' }).success).toBe(false);
+  });
+
+  it('googleAuthInputSchema exige idToken de 1 a 4096 caracteres y timezone opcional válida', () => {
+    expect(googleAuthInputSchema.safeParse({ idToken: '' }).success).toBe(false);
+    expect(googleAuthInputSchema.safeParse({ idToken: 't'.repeat(4096) }).success).toBe(true);
+    expect(googleAuthInputSchema.safeParse({ idToken: 't'.repeat(4097) }).success).toBe(false);
+    expect(
+      googleAuthInputSchema.safeParse({ idToken: 'tok', timezone: 'Mars/Phobos' }).success,
+    ).toBe(false);
+    expect(googleAuthInputSchema.parse({ idToken: 'tok', timezone: 'UTC' })).toEqual({
+      idToken: 'tok',
+      timezone: 'UTC',
+    });
   });
 });
 

@@ -4,7 +4,13 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { apiErrorSchema, authResponseSchema } from '@hub/shared';
 import { createApp } from '../../../app';
 import { closeDb, getDb } from '../../../config/db';
-import { expenseCategories, userModules, users } from '../../../db/schema';
+import {
+  emailVerificationTokens,
+  expenseCategories,
+  passwordResetTokens,
+  userModules,
+  users,
+} from '../../../db/schema';
 import { resetDb } from '../../../test/db';
 import { register, refreshCookieFrom, validRegistration } from '../../../test/auth-helpers';
 import type { GoogleIdentity, GoogleVerifier } from '../google-verifier';
@@ -102,6 +108,31 @@ describe('POST /api/v1/auth/google', () => {
     expect(
       (await request(app).post('/api/v1/auth/refresh').set('Cookie', googleRefresh)).status,
     ).toBe(200);
+    expect(await getDb().select().from(emailVerificationTokens)).toHaveLength(0);
+    expect(await getDb().select().from(passwordResetTokens)).toHaveLength(0);
+  });
+
+  it('al vincular cuenta no verificada limpia tokens de verificación y recuperación pendientes (MED-03)', async () => {
+    const withMail = createApp({
+      googleVerifier,
+      mailer: async () => {},
+    });
+    const reg = await request(withMail).post('/api/v1/auth/register').send(validRegistration);
+    expect(reg.status).toBe(201);
+    await request(withMail).post('/api/v1/auth/forgot-password').send({ email: validRegistration.email });
+    expect(await getDb().select().from(emailVerificationTokens)).toHaveLength(1);
+    expect(await getDb().select().from(passwordResetTokens)).toHaveLength(1);
+
+    const linked = await request(withMail).post('/api/v1/auth/google').send({ idToken: 'token-ana' });
+    expect(linked.status).toBe(200);
+    expect(await getDb().select().from(emailVerificationTokens)).toHaveLength(0);
+    expect(await getDb().select().from(passwordResetTokens)).toHaveLength(0);
+  });
+
+  it('dos POST /auth/google simultáneos para el mismo usuario nuevo no devuelven 500 (TST-047)', async () => {
+    const [a, b] = await Promise.all([google('token-nuevo'), google('token-nuevo')]);
+    expect([a.status, b.status].sort()).toEqual([200, 201]);
+    expect(await getDb().select().from(users)).toHaveLength(1);
   });
 
   it('email ya vinculado a otra cuenta de Google → 401', async () => {

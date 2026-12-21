@@ -73,6 +73,7 @@ async function registered(app: ReturnType<typeof createApp>) {
 
 beforeEach(resetDb);
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 afterAll(closeDb);
@@ -180,21 +181,39 @@ describe('registro con contraseña y mail de verificación', () => {
 });
 
 describe('acceso de un usuario sin verificar', () => {
-  const privateRoutes = [
-    '/api/v1/users/me',
-    '/api/v1/expenses/categories',
-    '/api/v1/habits',
-    '/api/v1/reminders',
-    '/api/v1/exchange-rates?from=USD&to=ARS&type=oficial',
-  ];
+  const privateRoutes: readonly (readonly ['get' | 'post' | 'patch' | 'delete', string, object?])[] =
+    [
+      ['get', '/api/v1/users/me'],
+      ['patch', '/api/v1/users/me', { name: 'Otro' }],
+      ['post', '/api/v1/users/me/avatar'],
+      ['get', '/api/v1/expenses/categories'],
+      ['post', '/api/v1/expenses/transactions', { type: 'expense', amount: '10' }],
+      ['get', '/api/v1/habits'],
+      ['post', '/api/v1/habits', { name: 'Leer' }],
+      ['get', '/api/v1/reminders'],
+      ['post', '/api/v1/reminders', { title: 'Test' }],
+      ['get', '/api/v1/exchange-rates?from=USD&to=ARS&type=oficial'],
+      ['get', '/api/v1/notifications/preferences'],
+      ['patch', '/api/v1/notifications/preferences', { enabled: false }],
+      ['post', '/api/v1/notifications/subscriptions', {}],
+      ['delete', '/api/v1/notifications/subscriptions', { endpoint: 'https://fcm.googleapis.com/x' }],
+      ['post', '/api/v1/notifications/test'],
+    ];
 
-  it('las rutas privadas responden 403 EMAIL_NOT_VERIFIED', async () => {
-    const app = createApp({ mailer: fakeMailer().mailer });
+  it('las rutas privadas (lectura y escritura, incluidas notificaciones) responden 403 EMAIL_NOT_VERIFIED', async () => {
+    const app = createApp({
+      mailer: fakeMailer().mailer,
+      pushSender: { publicKey: 'BKey', send: async () => {} },
+      avatarUploader: async () => 'https://res.cloudinary.com/demo/x.webp',
+    });
     const { accessToken } = await registered(app);
-    for (const route of privateRoutes) {
-      const res = await request(app).get(route).set('Authorization', `Bearer ${accessToken}`);
-      expect(res.status, route).toBe(403);
-      expect(apiErrorSchema.parse(res.body).error, route).toMatchObject(NOT_VERIFIED);
+    for (const [method, route, body] of privateRoutes) {
+      const req = request(app)[method](route).set('Authorization', `Bearer ${accessToken}`);
+      const res = body ? await req.send(body) : await req;
+      expect(res.status, `${method.toUpperCase()} ${route}`).toBe(403);
+      expect(apiErrorSchema.parse(res.body).error, `${method.toUpperCase()} ${route}`).toMatchObject(
+        NOT_VERIFIED,
+      );
     }
   });
 
@@ -423,6 +442,29 @@ describe('POST /api/v1/auth/resend-verification', () => {
       expect((await resend(app, accessToken)).status).toBe(502);
       expect((await verify(app, { token: tokenOf(sent[0]!) })).status).toBe(200);
       expect(await isVerified(userId)).toBe(true);
+    });
+
+    it('persiste el token de verificación ANTES de llamar a Resend y borra el anterior al terminar (MED-05)', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const { sent, mailer: base } = fakeMailer();
+      const during: string[][] = [];
+      let spying = false;
+      const mailer: Mailer = async (message) => {
+        if (spying) {
+          during.push((await tokenRows()).map((row) => row.token_hash));
+        }
+        await base(message);
+      };
+      const app = createApp({ mailer });
+      const { accessToken } = await registered(app);
+      const first = tokenOf(sent[0]!);
+      advance(61_000);
+      spying = true;
+      expect((await resend(app, accessToken)).status).toBe(204);
+      const second = tokenOf(sent[1]!);
+      expect(during).toHaveLength(1);
+      expect([...during[0]!].sort()).toEqual([sha256(first), sha256(second)].sort());
+      expect((await tokenRows()).map((row) => row.token_hash)).toEqual([sha256(second)]);
     });
   });
 

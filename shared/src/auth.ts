@@ -24,11 +24,15 @@ const emailSchema = z
   .toLowerCase()
   .pipe(z.email({ message: 'Email inválido.' }).max(255));
 
-// bcrypt solo usa los primeros 72 bytes.
+const MAX_PASSWORD_UTF8_BYTES = 72;
+const withinBcryptByteLimit = (value: string) =>
+  new TextEncoder().encode(value).length <= MAX_PASSWORD_UTF8_BYTES;
+
+// bcrypt solo usa los primeros 72 bytes UTF-8.
 export const passwordSchema = z
   .string()
   .min(8, 'La contraseña debe tener al menos 8 caracteres.')
-  .max(72);
+  .refine(withinBcryptByteLimit, 'La contraseña no puede superar los 72 bytes.');
 
 export const registerInputSchema = z.object({
   name: z.string().trim().min(1, 'El nombre es obligatorio.').max(120),
@@ -40,7 +44,10 @@ export type RegisterInput = z.infer<typeof registerInputSchema>;
 
 export const loginInputSchema = z.object({
   email: emailSchema,
-  password: z.string().min(1).max(72),
+  password: z
+    .string()
+    .min(1)
+    .refine(withinBcryptByteLimit, 'La contraseña no puede superar los 72 bytes.'),
 });
 export type LoginInput = z.infer<typeof loginInputSchema>;
 

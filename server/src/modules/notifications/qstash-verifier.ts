@@ -19,7 +19,13 @@ export function createQstashVerifier(config: {
 }): QstashVerifier {
   const { url, ...keys } = config;
   let receiver: Promise<import('@upstash/qstash').Receiver> | undefined;
-  const load = () => (receiver ??= import('@upstash/qstash').then((m) => new m.Receiver(keys)));
+  const load = () => {
+    receiver ??= import('@upstash/qstash').then((m) => new m.Receiver(keys));
+    receiver.catch(() => {
+      receiver = undefined;
+    });
+    return receiver;
+  };
   return async ({ signature, body }) => {
     try {
       return await (await load()).verify({ signature, body, url });

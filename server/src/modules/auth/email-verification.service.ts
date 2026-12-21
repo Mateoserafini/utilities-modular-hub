@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { sql } from 'drizzle-orm';
-import { getDb, type Tx } from '../../config/db';
+import { getDb } from '../../config/db';
 import {
   AppError,
   ServiceUnavailableError,
@@ -33,6 +33,7 @@ const MAILER_MISSING = 'El envío de emails no está configurado.';
 export function logSendFailure(
   event:
     | 'auth.verification.send_failed'
+    | 'auth.verification.cleanup_failed'
     | 'auth.password_reset.send_failed'
     | 'auth.password_reset.cleanup_failed',
   userId: string,
@@ -43,29 +44,29 @@ export function logSendFailure(
 }
 
 /**
- * Manda el mail con un token nuevo y recién entonces lo guarda (invalida los anteriores):
- * si el envío falla, el token anterior sigue válido y la espera de reenvío no se reinicia.
+ * Envía el mail de verificación para un token ya guardado en DB. Si el envío falla borra el token
+ * nuevo para que los anteriores sigan sirviendo; si sale, limpia los anteriores.
  */
-async function sendAndIssue(
+async function deliverVerification(
   mailer: Mailer,
   appUrl: string,
   user: { id: string; email: string; name: string },
-  /** Transacción ya abierta (reenvío, con el candado del usuario); sin ella se abre una propia. */
-  tx?: Tx,
+  token: string,
+  tokenHash: string,
 ): Promise<void> {
-  const token = randomBytes(32).toString('base64url');
+  const db = getDb();
   const link = `${appUrl}/verify-email?token=${token}`;
-  await mailer(verificationEmail(user, link));
-  const now = Date.now();
-  const replace = (executor: Tx) =>
-    repo.replaceVerificationToken(executor, {
-      userId: user.id,
-      tokenHash: hashToken(token),
-      // createdAt con el mismo reloj que el cooldown de reenvío.
-      createdAt: new Date(now),
-      expiresAt: new Date(now + VERIFICATION_TOKEN_TTL_MS),
-    });
-  await (tx ? replace(tx) : getDb().transaction(replace));
+  try {
+    await mailer(verificationEmail(user, link));
+  } catch (err) {
+    await repo.deleteVerificationToken(db, tokenHash).catch(() => undefined);
+    throw err;
+  }
+  try {
+    await repo.deleteOtherVerificationTokens(db, user.id, tokenHash);
+  } catch (err) {
+    logSendFailure('auth.verification.cleanup_failed', user.id, err);
+  }
 }
 
 /** Pedido de reenvío dentro de la espera de 60 s; el controlador lo traduce a 429 con `Retry-After`. */
@@ -97,7 +98,16 @@ export async function sendVerificationAfterRegister(
     return;
   }
   try {
-    await sendAndIssue(options.mailer, options.appUrl, user);
+    const token = randomBytes(32).toString('base64url');
+    const tokenHash = hashToken(token);
+    const now = Date.now();
+    await repo.insertVerificationToken(getDb(), {
+      userId: user.id,
+      tokenHash,
+      createdAt: new Date(now),
+      expiresAt: new Date(now + VERIFICATION_TOKEN_TTL_MS),
+    });
+    await deliverVerification(options.mailer, options.appUrl, user, token, tokenHash);
   } catch (err) {
     logSendFailure('auth.verification.send_failed', user.id, err);
   }
@@ -109,22 +119,31 @@ export async function resendVerification(
 ): Promise<void> {
   const { mailer } = options;
   if (!mailer) throw new ServiceUnavailableError(MAILER_MISSING);
-  try {
-    // La espera, el envío y el reemplazo del token van bajo un candado por usuario que vive lo que
-    // la transacción. Si otro reenvío ya lo tiene (está enviando), este no espera en la base
-    // (podría cortarlo statement_timeout): responde la espera completa, como si ya hubiera salido.
-    await getDb().transaction(async (tx) => {
-      const { rows } = await tx.execute<{ locked: boolean }>(
-        sql`select pg_try_advisory_xact_lock(hashtextextended(${`resend-verification:${userId}`}, 0)) as locked`,
-      );
-      if (!rows[0]?.locked) throw new ResendCooldownError(Math.ceil(RESEND_COOLDOWN_MS / 1000));
-      const user = await repo.findUserById(tx, userId);
-      if (!user) throw new UnauthorizedError();
-      if (user.emailVerified) return;
-      const seconds = cooldownSecondsFrom(await repo.findVerificationTokenCreatedAt(tx, userId));
-      if (seconds > 0) throw new ResendCooldownError(seconds);
-      await sendAndIssue(mailer, options.appUrl, user, tx);
+  const token = randomBytes(32).toString('base64url');
+  const tokenHash = hashToken(token);
+  // Transacción corta: toma candado, verifica estado/cooldown y guarda el token nuevo antes de Resend.
+  const user = await getDb().transaction(async (tx) => {
+    const { rows } = await tx.execute<{ locked: boolean }>(
+      sql`select pg_try_advisory_xact_lock(hashtextextended(${`resend-verification:${userId}`}, 0)) as locked`,
+    );
+    if (!rows[0]?.locked) throw new ResendCooldownError(Math.ceil(RESEND_COOLDOWN_MS / 1000));
+    const found = await repo.findUserById(tx, userId);
+    if (!found) throw new UnauthorizedError();
+    if (found.emailVerified) return null;
+    const seconds = cooldownSecondsFrom(await repo.findVerificationTokenCreatedAt(tx, userId));
+    if (seconds > 0) throw new ResendCooldownError(seconds);
+    const now = Date.now();
+    await repo.insertVerificationToken(tx, {
+      userId: found.id,
+      tokenHash,
+      createdAt: new Date(now),
+      expiresAt: new Date(now + VERIFICATION_TOKEN_TTL_MS),
     });
+    return found;
+  });
+  if (!user) return;
+  try {
+    await deliverVerification(mailer, options.appUrl, user, token, tokenHash);
   } catch (err) {
     if (!(err instanceof MailerError)) throw err;
     logSendFailure('auth.verification.send_failed', userId, err);

@@ -1,4 +1,4 @@
-import { and, eq, exists, gte, inArray, lt, lte, sql } from 'drizzle-orm';
+import { and, eq, exists, gt, gte, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import type { Executor } from '../../config/db';
 import {
   habitLogs,
@@ -12,6 +12,7 @@ import {
   userModules,
   users,
 } from '../../db/schema';
+import { MAX_PUSH_FAILURES } from './notifications.repository';
 
 export type DeliveryKind = 'reminder' | 'expenses_nudge' | 'habits_nudge';
 
@@ -35,18 +36,27 @@ export interface AlertUser {
 
 const hhmm = (value: string | null | undefined) => (value ? value.slice(0, 5) : null);
 
-/** Usuarios con al menos un dispositivo suscripto, con su zona y sus preferencias. */
-export async function listAlertUsers(db: Executor): Promise<AlertUser[]> {
+/** Usuarios verificados y vigentes con al menos un dispositivo sano suscripto. */
+export async function listAlertUsers(db: Executor, now: Date): Promise<AlertUser[]> {
   const rows = await db
     .select({ id: users.id, timezone: users.timezone, prefs: notificationPreferences })
     .from(users)
     .leftJoin(notificationPreferences, eq(notificationPreferences.userId, users.id))
     .where(
-      exists(
-        db
-          .select({ one: sql`1` })
-          .from(pushSubscriptions)
-          .where(eq(pushSubscriptions.userId, users.id)),
+      and(
+        eq(users.emailVerified, true),
+        or(isNull(users.demoExpiresAt), gt(users.demoExpiresAt, now)),
+        exists(
+          db
+            .select({ one: sql`1` })
+            .from(pushSubscriptions)
+            .where(
+              and(
+                eq(pushSubscriptions.userId, users.id),
+                lt(pushSubscriptions.failureCount, MAX_PUSH_FAILURES),
+              ),
+            ),
+        ),
       ),
     );
   return rows.map(({ id, timezone, prefs }) => ({

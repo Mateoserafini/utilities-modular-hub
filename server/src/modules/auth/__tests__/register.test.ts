@@ -7,6 +7,7 @@ import { closeDb, getDb } from '../../../config/db';
 import { expenseCategories, refreshTokens, userModules, users } from '../../../db/schema';
 import { resetDb } from '../../../test/db';
 import { cookieValue, refreshCookieFrom, register } from '../../../test/auth-helpers';
+import { ConflictError } from '../../../core/errors/app-error';
 import { registerUser } from '../auth.service';
 import { hashToken, verifyAccessToken } from '../tokens';
 
@@ -151,6 +152,22 @@ describe('POST /api/v1/auth/register', () => {
     expect(res.status).toBe(400);
     expect(apiErrorSchema.parse(res.body).error.code).toBe('VALIDATION_ERROR');
   });
+  it('dos registros simultáneos con el mismo email → exactamente un 201 y un 409 CONFLICT (TST-047)', async () => {
+    const [a, b] = await Promise.all([
+      request(app).post('/api/v1/auth/register').send({
+        name: 'Ana',
+        email: 'race@example.com',
+        password: 'Password123!',
+      }),
+      request(app).post('/api/v1/auth/register').send({
+        name: 'Ana',
+        email: 'race@example.com',
+        password: 'Password123!',
+      }),
+    ]);
+    expect([a.status, b.status].sort()).toEqual([201, 409]);
+    expect(await getDb().select().from(users)).toHaveLength(1);
+  });
 });
 
 describe('registerUser (atomicidad)', () => {
@@ -165,7 +182,7 @@ describe('registerUser (atomicidad)', () => {
           ],
         },
       ),
-    ).rejects.toThrow();
+    ).rejects.toBeInstanceOf(ConflictError);
     expect(await getDb().select().from(users)).toHaveLength(0);
     expect(await getDb().select().from(userModules)).toHaveLength(0);
     expect(await getDb().select().from(expenseCategories)).toHaveLength(0);

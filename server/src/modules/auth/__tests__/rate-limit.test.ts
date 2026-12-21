@@ -141,4 +141,26 @@ describe('rate limiting de auth', () => {
     }
     expect((await request(app).post('/api/v1/auth/refresh')).status).toBe(429);
   });
+
+  it('/auth/google aplica límite por IP (429) y es fail-open junto con /auth/refresh ante falla del limitador (TST-053)', async () => {
+    const app = createApp({
+      authRateLimitMax: 1,
+      googleVerifier: async () => {
+        throw new Error('bad');
+      },
+    });
+    expect((await request(app).post('/api/v1/auth/google').send({ idToken: 'x' })).status).toBe(401);
+    expect((await request(app).post('/api/v1/auth/google').send({ idToken: 'x' })).status).toBe(429);
+
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const spy = vi.spyOn(getDb(), 'execute').mockRejectedValue(new Error('db down'));
+    try {
+      expect((await request(app).post('/api/v1/auth/google').send({ idToken: 'x' })).status).toBe(401);
+      expect((await request(app).post('/api/v1/auth/refresh')).status).toBe(401);
+      expect(warn).toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+      vi.restoreAllMocks();
+    }
+  });
 });

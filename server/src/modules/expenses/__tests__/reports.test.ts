@@ -207,4 +207,33 @@ describe('GET /expenses/reports/monthly', () => {
       .set(s.auth);
     expect(res.status).toBe(400);
   });
+
+  it('dos movimientos de 999999999999.99 no provocan overflow NUMERIC(14,2) en la suma mensual (MED-08, TST-054)', async () => {
+    const s = await session();
+    await s.add({ type: 'income', amount: '999999999999.99', categoryId: s.id('Sueldo') });
+    await s.add({ type: 'income', amount: '999999999999.99', categoryId: s.id('Sueldo') });
+    const r = await s.report('?month=2026-11');
+    expect(r).toMatchObject({
+      income: '1999999999999.98',
+      expense: '0.00',
+      balance: '1999999999999.98',
+    });
+    expect(r.byCategory).toEqual([
+      expect.objectContaining({
+        name: 'Sueldo',
+        type: 'income',
+        total: '1999999999999.98',
+        percentage: '100.0',
+      }),
+    ]);
+  });
+
+  it('categorías con mismo monto tienen orden alfabético estable (TST-054)', async () => {
+    const s = await session();
+    await s.add({ type: 'expense', amount: '100', categoryId: s.id('Transporte') });
+    await s.add({ type: 'expense', amount: '100', categoryId: s.id('Alquiler') });
+    await s.add({ type: 'expense', amount: '100', categoryId: s.id('Comida') });
+    const { byCategory } = await s.report('?month=2026-11');
+    expect(byCategory.map((c) => c.name)).toEqual(['Alquiler', 'Comida', 'Transporte']);
+  });
 });

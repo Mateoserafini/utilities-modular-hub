@@ -14,9 +14,15 @@ afterEach(() => {
 });
 
 describe('parseEnv', () => {
-  it('parsea y separa los orígenes por coma', () => {
-    const env = parseEnv(valid);
-    expect(env.CORS_ALLOWED_ORIGINS).toEqual(['http://localhost:5173', 'http://localhost:4173']);
+  it('parsea, separa los orígenes por coma y quita barras finales (MED-06)', () => {
+    const env = parseEnv({
+      ...valid,
+      CORS_ALLOWED_ORIGINS: 'http://localhost:5173/, https://modular-hub.matuserafini.com///',
+    });
+    expect(env.CORS_ALLOWED_ORIGINS).toEqual([
+      'http://localhost:5173',
+      'https://modular-hub.matuserafini.com',
+    ]);
     expect(env.PORT).toBe(3000);
   });
 
@@ -103,9 +109,12 @@ describe('parseEnv', () => {
     expect(() => parseEnv({ ...valid, APP_URL: 'nope' })).toThrow(/APP_URL/);
   });
 
-  it('E2E_HOOKS es opcional', () => {
+  it('E2E_HOOKS es opcional en local pero se rechaza cuando VERCEL está definida (MED-06)', () => {
     expect(parseEnv(valid).E2E_HOOKS).toBeUndefined();
     expect(parseEnv({ ...valid, E2E_HOOKS: '1' }).E2E_HOOKS).toBe('1');
+    expect(() =>
+      parseEnv({ ...valid, NODE_ENV: 'development', VERCEL: '1', E2E_HOOKS: '1' }),
+    ).toThrow(/E2E_HOOKS/);
   });
 
   it('falla si un secreto JWT es corto', () => {

@@ -174,6 +174,21 @@ describe('POST /expenses/categories', () => {
       .where(eq(expenseCategories.id, id));
     expect(row!.userId).toBe(ana.userId);
   });
+
+  it('dos POST simultáneos con el mismo nombre → un 201 y un 409 CONFLICT (TST-045)', async () => {
+    const { token } = await session();
+    const [a, b] = await Promise.all([create(token, mascotas), create(token, mascotas)]);
+    expect([a.status, b.status].sort()).toEqual([201, 409]);
+  });
+
+  it('persiste literalmente Unicode, emojis compuestos y texto con etiquetas HTML/SQL sin corrupción (TST-052)', async () => {
+    const { token } = await session();
+    const name = `<script>👨‍👩‍👧‍👦';--`;
+    const description = `Café "doble" & 'medialunas' 🥐`;
+    const res = await create(token, { ...mascotas, name, description });
+    expect(res.status).toBe(201);
+    expect(categoryResponseSchema.parse(res.body).data).toMatchObject({ name, description });
+  });
 });
 
 describe('PATCH /expenses/categories/:id', () => {

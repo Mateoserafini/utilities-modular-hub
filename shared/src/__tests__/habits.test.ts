@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CATEGORY_COLORS,
+  DEFAULT_HABIT_COLOR,
   HABIT_ICONS,
   createHabitInputSchema,
   habitToggleInputSchema,
@@ -20,11 +22,13 @@ describe('createHabitInputSchema', () => {
     });
   });
 
-  it('los defaults del spec: ícono check-circle y color #0f766e', () => {
+  it('los defaults del spec: ícono check-circle y color Hum Pino (#1d786e)', () => {
     expect(createHabitInputSchema.parse({ name: 'Meditar' })).toMatchObject({
       icon: 'check-circle',
-      color: '#0f766e',
+      color: DEFAULT_HABIT_COLOR,
     });
+    expect(DEFAULT_HABIT_COLOR).toBe('#1d786e');
+    expect(CATEGORY_COLORS).toContain(DEFAULT_HABIT_COLOR);
     expect(HABIT_ICONS).toContain('check-circle');
   });
 
@@ -72,6 +76,26 @@ describe('updateHabitInputSchema', () => {
     expect(
       updateHabitInputSchema.safeParse({ frequencyType: 'weekdays', targetDays: [] }).success,
     ).toBe(false);
+    expect(
+      updateHabitInputSchema.safeParse({ frequencyType: 'weekdays', targetDays: null }).success,
+    ).toBe(false);
+  });
+
+  it('permite PATCH parcial con frequencyType weekdays sin reenviar targetDays', () => {
+    expect(updateHabitInputSchema.parse({ frequencyType: 'weekdays', name: 'Correr' })).toEqual({
+      frequencyType: 'weekdays',
+      name: 'Correr',
+    });
+  });
+
+  it('valida límites de nombre (80), groupName (40 / espacios → null) y targetDays enteros 1..7', () => {
+    expect(updateHabitInputSchema.safeParse({ name: 'a'.repeat(80) }).success).toBe(true);
+    expect(updateHabitInputSchema.safeParse({ name: 'a'.repeat(81) }).success).toBe(false);
+    expect(updateHabitInputSchema.safeParse({ groupName: 'g'.repeat(40) }).success).toBe(true);
+    expect(updateHabitInputSchema.safeParse({ groupName: 'g'.repeat(41) }).success).toBe(false);
+    expect(updateHabitInputSchema.parse({ groupName: '   ' }).groupName).toBeNull();
+    expect(updateHabitInputSchema.safeParse({ targetDays: [1.5] }).success).toBe(false);
+    expect(updateHabitInputSchema.safeParse({ targetDays: [-1] }).success).toBe(false);
   });
 });
 

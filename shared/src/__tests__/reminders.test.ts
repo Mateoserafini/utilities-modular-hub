@@ -179,6 +179,36 @@ describe('occurrencesBetween', () => {
     expect(nextOccurrence(r, '2026-12-01')).toBeNull();
   });
 
+  it('weekly con weekdays corruptos fuera de 0..6 o duplicados no se cuelga', () => {
+    for (const bad of [[7], [-1], [99], [-1, 7, 99]]) {
+      const r = reminder({ date: '2026-12-01', recurrence: 'weekly', weekdays: bad });
+      expect(occurrencesBetween(r, '2026-12-01', '2026-12-31')).toEqual([]);
+      expect(nextOccurrence(r, '2026-12-01')).toBeNull();
+    }
+
+    const dup = reminder({ date: '2026-12-01', recurrence: 'weekly', weekdays: [1, 1] });
+    expect(occurrencesBetween(dup, '2026-12-01', '2026-12-14')).toEqual([
+      '2026-12-07',
+      '2026-12-14',
+    ]);
+
+    const mixed = reminder({ date: '2026-12-01', recurrence: 'weekly', weekdays: [-1, 1, 8] });
+    expect(occurrencesBetween(mixed, '2026-12-01', '2026-12-14')).toEqual([
+      '2026-12-07',
+      '2026-12-14',
+    ]);
+    expect(nextOccurrence(mixed, '2026-12-01')).toBe('2026-12-07');
+  });
+
+  it('fechas extremas (9999-12-31) cortan de forma segura sin colgar ni lanzar RangeError', () => {
+    const daily = reminder({ date: '9999-12-31', recurrence: 'daily' });
+    expect(occurrencesBetween(daily, '9999-12-31', '9999-12-31')).toEqual(['9999-12-31']);
+    const weekly = reminder({ date: '9999-12-31', recurrence: 'weekly', weekdays: [0] });
+    expect(nextOccurrence(weekly, '9999-12-31')).toBeNull();
+    const monthly = reminder({ date: '9999-12-31', recurrence: 'monthly' });
+    expect(occurrencesBetween(monthly, '9999-12-31', '9999-12-31')).toEqual(['9999-12-31']);
+  });
+
   it('monthly día 31: cae en el último día del mes y vuelve al 31', () => {
     const r = reminder({ date: '2026-01-31', recurrence: 'monthly' });
     expect(occurrencesBetween(r, '2026-01-01', '2026-05-31')).toEqual([
@@ -390,5 +420,43 @@ describe('classifyReminders', () => {
   it('Sin fecha conserva el orden recibido', () => {
     const result = classifyReminders([reminder({ id: 'x' }), reminder({ id: 'a' })], TODAY);
     expect(ids(result.undated)).toEqual(['x', 'a']);
+  });
+
+  it('cruza fin de año (31/12 y 01/01) y año bisiesto (29/02) respetando ventanas de 7 y 60 días', () => {
+    const nye = classifyReminders(
+      [
+        reminder({ id: 'daily', date: '2026-12-01', recurrence: 'daily' }),
+        reminder({ id: 'far', date: '2027-03-01', recurrence: 'daily' }),
+        reminder({ id: 'too-far', date: '2027-03-02', recurrence: 'daily' }),
+      ],
+      '2026-12-31',
+    );
+    expect(nye.today).toEqual([expect.objectContaining({ date: '2026-12-31' })]);
+    expect(nye.overdue).toEqual([expect.objectContaining({ date: '2026-12-30' })]);
+    expect(ids(nye.upcoming)).toEqual(['daily', 'far']);
+    expect(nye.upcoming[0]?.date).toBe('2027-01-01');
+
+    const newYear = classifyReminders(
+      [
+        reminder({ id: 'edge-overdue', date: '2026-12-25', recurrence: 'none' }),
+        reminder({ id: 'rec-overdue', date: '2026-11-25', recurrence: 'monthly' }),
+        reminder({ id: 'rec-old', date: '2026-11-24', recurrence: 'monthly' }),
+      ],
+      '2027-01-01',
+    );
+    // 2026-12-25 está exactamente a 7 días de 2027-01-01; 2026-12-24 está a 8 días.
+    expect(ids(newYear.overdue)).toEqual(['edge-overdue', 'rec-overdue']);
+
+    const leap = classifyReminders(
+      [
+        reminder({ id: 'leap-day', date: '2028-01-31', recurrence: 'monthly' }),
+        reminder({ id: 'within-60', date: '2028-04-29', recurrence: 'daily' }),
+        reminder({ id: 'over-60', date: '2028-04-30', recurrence: 'daily' }),
+      ],
+      '2028-02-29',
+    );
+    expect(leap.today).toEqual([expect.objectContaining({ date: '2028-02-29' })]);
+    expect(ids(leap.upcoming)).toEqual(['leap-day', 'within-60']);
+    expect(leap.upcoming[0]?.date).toBe('2028-03-31');
   });
 });

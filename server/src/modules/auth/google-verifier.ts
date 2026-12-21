@@ -16,7 +16,7 @@ const claimsSchema = z.object({
   sub: z.string().min(1),
   email: z.email(),
   email_verified: z.literal(true),
-  name: z.string().trim().min(1).max(120).optional(),
+  name: z.string().optional(),
 });
 
 /** Verifica firma, issuer, audiencia y vencimiento del idToken contra las claves públicas de Google. */
@@ -29,13 +29,16 @@ export function createGoogleVerifier(options: {
     const { payload } = await jwtVerify(idToken, jwks, {
       issuer: GOOGLE_ISSUERS,
       audience: options.clientId,
+      algorithms: ['RS256'],
     });
     const claims = claimsSchema.parse(payload);
     const email = claims.email.toLowerCase();
+    const fallbackName = email.split('@')[0]!.slice(0, 120);
+    const trimmedName = claims.name?.trim().slice(0, 120);
     return {
       googleId: claims.sub,
       email,
-      name: claims.name ?? email.split('@')[0]!,
+      name: trimmedName && trimmedName.length > 0 ? trimmedName : fallbackName,
     };
   };
 }

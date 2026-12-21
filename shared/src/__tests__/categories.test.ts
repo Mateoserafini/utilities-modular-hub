@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { CATEGORY_ICONS, createCategoryInputSchema, updateCategoryInputSchema } from '../index';
+import {
+  CATEGORY_COLORS,
+  CATEGORY_COLOR_LABELS,
+  CATEGORY_ICONS,
+  createCategoryInputSchema,
+  updateCategoryInputSchema,
+} from '../index';
 
 const valid = { name: 'Mascotas', type: 'expense', icon: 'paw-print', color: '#AA33cc' };
 
@@ -19,6 +25,15 @@ describe('CATEGORY_ICONS', () => {
       'wallet',
     ]) {
       expect(CATEGORY_ICONS).toContain(icon);
+    }
+  });
+
+  it('CATEGORY_COLORS define 12 colores Hum únicos con etiqueta en español', () => {
+    expect(CATEGORY_COLORS).toHaveLength(12);
+    expect(new Set(CATEGORY_COLORS).size).toBe(12);
+    for (const hex of CATEGORY_COLORS) {
+      expect(hex).toMatch(/^#[0-9a-f]{6}$/);
+      expect(CATEGORY_COLOR_LABELS[hex].trim().length).toBeGreaterThan(0);
     }
   });
 });

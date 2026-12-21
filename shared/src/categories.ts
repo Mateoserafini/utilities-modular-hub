@@ -45,21 +45,39 @@ export const CATEGORY_ICONS = [
 ] as const;
 export type CategoryIcon = (typeof CATEGORY_ICONS)[number];
 
-/** Paleta sugerida en la UI; la API acepta cualquier #RRGGBB. */
+/** Paleta Hum sugerida en la UI (12 tonos con contraste WCAG AA ≥ 4,5:1); la API acepta cualquier #RRGGBB. */
 export const CATEGORY_COLORS = [
-  '#ef4444',
-  '#f97316',
-  '#eab308',
-  '#65a30d',
-  '#16a34a',
-  '#0d9488',
-  '#0ea5e9',
-  '#6366f1',
-  '#a855f7',
-  '#db2777',
-  '#64748b',
-  '#78716c',
+  '#c24136',
+  '#dc6e24',
+  '#d9a426',
+  '#4f7a1f',
+  '#2b7a4b',
+  '#1d786e',
+  '#2576a6',
+  '#565cb0',
+  '#884c9e',
+  '#b53f6b',
+  '#526577',
+  '#766558',
 ] as const;
+
+export type CategoryColor = (typeof CATEGORY_COLORS)[number];
+
+/** Nombres accesibles en español para la paleta Hum sugerida. */
+export const CATEGORY_COLOR_LABELS: Record<CategoryColor, string> = {
+  '#c24136': 'Terracota',
+  '#dc6e24': 'Calabaza',
+  '#d9a426': 'Ocre',
+  '#4f7a1f': 'Oliva',
+  '#2b7a4b': 'Bosque',
+  '#1d786e': 'Pino',
+  '#2576a6': 'Cerúleo',
+  '#565cb0': 'Índigo',
+  '#884c9e': 'Ciruela',
+  '#b53f6b': 'Frambuesa',
+  '#526577': 'Pizarra',
+  '#766558': 'Tierra',
+};
 
 export const TRANSACTION_TYPES = ['expense', 'income'] as const;
 export type TransactionType = (typeof TRANSACTION_TYPES)[number];

@@ -38,10 +38,13 @@ export async function monthlyReport(
     excluded: string;
   }>(sql`
     select
-      coalesce(sum(t.base_amount) filter (where t.type = 'income' and ${sameBase}), 0)::numeric(14, 2)::text as income,
-      coalesce(sum(t.base_amount) filter (where t.type = 'expense' and ${sameBase}), 0)::numeric(14, 2)::text as expense,
-      (coalesce(sum(t.base_amount) filter (where t.type = 'income' and ${sameBase}), 0)
-        - coalesce(sum(t.base_amount) filter (where t.type = 'expense' and ${sameBase}), 0))::numeric(14, 2)::text as balance,
+      round(coalesce(sum(t.base_amount) filter (where t.type = 'income' and ${sameBase}), 0::numeric), 2)::text as income,
+      round(coalesce(sum(t.base_amount) filter (where t.type = 'expense' and ${sameBase}), 0::numeric), 2)::text as expense,
+      round(
+        coalesce(sum(t.base_amount) filter (where t.type = 'income' and ${sameBase}), 0::numeric)
+        - coalesce(sum(t.base_amount) filter (where t.type = 'expense' and ${sameBase}), 0::numeric),
+        2
+      )::text as balance,
       count(*) filter (where not ${sameBase})::text as excluded
     from transactions t
     where ${inMonth}
@@ -60,7 +63,7 @@ export async function monthlyReport(
     select
       c.id as category_id, c.name, c.icon, c.color, t.type,
       c.archived_at is not null as archived,
-      sum(t.base_amount)::numeric(14, 2)::text as total,
+      round(sum(t.base_amount), 2)::text as total,
       round(sum(t.base_amount) * 100 / nullif(sum(sum(t.base_amount)) over (partition by t.type), 0), 1)::text as percentage
     from transactions t
     join expense_categories c on c.id = t.category_id
@@ -80,10 +83,13 @@ export async function monthlyReport(
   }>(sql`
     select
       t.base_currency as currency,
-      coalesce(sum(t.base_amount) filter (where t.type = 'income'), 0)::numeric(14, 2)::text as income,
-      coalesce(sum(t.base_amount) filter (where t.type = 'expense'), 0)::numeric(14, 2)::text as expense,
-      (coalesce(sum(t.base_amount) filter (where t.type = 'income'), 0)
-        - coalesce(sum(t.base_amount) filter (where t.type = 'expense'), 0))::numeric(14, 2)::text as balance,
+      round(coalesce(sum(t.base_amount) filter (where t.type = 'income'), 0::numeric), 2)::text as income,
+      round(coalesce(sum(t.base_amount) filter (where t.type = 'expense'), 0::numeric), 2)::text as expense,
+      round(
+        coalesce(sum(t.base_amount) filter (where t.type = 'income'), 0::numeric)
+        - coalesce(sum(t.base_amount) filter (where t.type = 'expense'), 0::numeric),
+        2
+      )::text as balance,
       count(*)::text as count
     from transactions t
     where ${inMonth} and not ${sameBase}

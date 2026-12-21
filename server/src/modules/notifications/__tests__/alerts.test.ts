@@ -1,14 +1,20 @@
-import { count, eq } from 'drizzle-orm';
+import { and, count, eq } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { authResponseSchema, categoryListResponseSchema } from '@hub/shared';
+import {
+  authResponseSchema,
+  categoryListResponseSchema,
+  localDateTimeInTimeZone,
+} from '@hub/shared';
 import { createApp } from '../../../app';
 import { closeDb, getDb } from '../../../config/db';
-import { notificationDeliveries, notificationPreferences, users } from '../../../db/schema';
+import { notificationDeliveries, pushSubscriptions, userModules, users } from '../../../db/schema';
 import { register } from '../../../test/auth-helpers';
 import { resetDb } from '../../../test/db';
 import type { PushPayload, PushSender, PushTarget } from '../push-sender';
 import type { QstashVerifier } from '../qstash-verifier';
+
+const VALID_KEYS = { p256dh: 'B'.repeat(87), auth: 'A'.repeat(22) };
 
 // Miércoles 9/12/2026, 09:00 en Buenos Aires (UTC-3).
 const NINE_BA = '2026-12-09T12:00:00Z';
@@ -64,18 +70,19 @@ async function user(
       .set(session.auth)
       .send({
         endpoint: session.endpoint,
-        keys: { p256dh: 'p256dh-secret-key', auth: 'auth-secret-key' },
+        keys: VALID_KEYS,
       });
     expect(sub.status).toBe(201);
   }
   return session;
 }
 
-// Las preferencias todavía no se pueden fijar por la API en este módulo: se insertan directo.
-async function prefs(s: Session, values: Partial<typeof notificationPreferences.$inferInsert>) {
-  await getDb()
-    .insert(notificationPreferences)
-    .values({ userId: s.id, ...values });
+async function prefs(s: Session, values: Record<string, unknown>) {
+  const res = await request(app)
+    .patch('/api/v1/notifications/preferences')
+    .set(s.auth)
+    .send(values);
+  expect(res.status).toBe(200);
 }
 
 async function reminder(s: Session, body: object) {
@@ -104,7 +111,7 @@ describe('avisos de recordatorios', () => {
       .set(s.auth)
       .send({
         endpoint: 'https://fcm.googleapis.com/send/second',
-        keys: { p256dh: 'p256dh-secret-key', auth: 'auth-secret-key' },
+        keys: VALID_KEYS,
       });
     await reminder(s, { title: 'Pagar patente', date: '2026-12-09', time: '09:00' });
     expect((await tick()).status).toBe(200);
@@ -346,6 +353,129 @@ describe('avisos de recordatorios', () => {
     at('2027-01-09T12:00:00Z');
     await tick(withoutSender);
     expect(await deliveries()).toBe(0);
+  });
+
+  it('fallo parcial (410 + 201) borra el 410 y actualiza el sano; fallo total (500) registra delivery y no reintenta', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const s = await user();
+    const deadEndpoint = 'https://fcm.googleapis.com/send/dead-device';
+    await request(app)
+      .post('/api/v1/notifications/subscriptions')
+      .set(s.auth)
+      .send({ endpoint: deadEndpoint, keys: VALID_KEYS });
+    await reminder(s, { title: 'Parcial', date: '2026-12-09', time: '09:00' });
+    send.mockImplementation(async (target) => {
+      if (target.endpoint === deadEndpoint) throw Object.assign(new Error('gone'), { statusCode: 410 });
+    });
+    await tick();
+    const subs = await getDb().select().from(pushSubscriptions);
+    expect(subs.map((row) => row.endpoint)).toEqual([s.endpoint]);
+    expect(subs[0]!.lastSuccessAt).not.toBeNull();
+    expect(await deliveries()).toBe(1);
+
+    // Fallo total: sube failureCount, registra delivery y un segundo tick no reintenta.
+    send.mockReset();
+    send.mockRejectedValue(Object.assign(new Error('down'), { statusCode: 500 }));
+    await reminder(s, { title: 'Caído', date: '2026-12-09', time: '09:05' });
+    at('2026-12-09T12:05:00Z');
+    await tick();
+    await tick();
+    expect(send).toHaveBeenCalledTimes(1);
+    const [after] = await getDb().select().from(pushSubscriptions);
+    expect(after!.failureCount).toBe(1);
+    expect(await deliveries()).toBe(2);
+  });
+
+  it('recordatorio a las 00:05 con 15 min de anticipación avisa a las 23:50 del día anterior; completado 1 min antes no avisa', async () => {
+    const s = await user();
+    await reminder(s, {
+      title: 'Medianoche',
+      date: '2026-12-10',
+      time: '00:05',
+      notifyBeforeMinutes: 15,
+    });
+    const doneEarly = await reminder(s, {
+      title: 'Tachado antes',
+      date: '2026-12-10',
+      time: '00:05',
+      notifyBeforeMinutes: 15,
+    });
+    // 23:49 local del 9/12: se tacha uno 1 min antes del aviso.
+    at('2026-12-10T02:49:00Z');
+    await request(app).post(`/api/v1/reminders/${doneEarly.id}/complete`).set(s.auth).send({});
+    // 23:50 local del 9/12: solo avisa el pendiente.
+    at('2026-12-10T02:50:00Z');
+    await tick();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0]![1].body).toBe('Medianoche · 00:05');
+    expect(await deliveries()).toBe(1);
+  });
+
+  it('DST spring-forward (NY): aviso de 24 h para 2026-03-09 00:05 no se pierde el 7/3 a las 23:05 (MED-10) y fall-back avisa 1 sola vez', async () => {
+    const s = await user({ timezone: 'America/New_York' });
+    await reminder(s, {
+      title: 'Turno DST',
+      date: '2026-03-09',
+      time: '00:05',
+      notifyBeforeMinutes: 1440,
+    });
+    // 2026-03-09 00:05 EDT (UTC-4) = 2026-03-09T04:05:00Z; -24h = 2026-03-08T04:05:00Z (2026-03-07 23:05 EST).
+    at('2026-03-08T04:05:00Z');
+    await tick();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0]![1].body).toBe('Turno DST · 00:05');
+
+    // Fall-back 2026-11-01 01:30 NY (ocurre dos veces): solo avisa una vez.
+    send.mockClear();
+    await reminder(s, { title: 'Otoño', date: '2026-11-01', time: '01:30' });
+    at('2026-11-01T05:30:00Z'); // 01:30 EDT
+    await tick();
+    at('2026-11-01T06:30:00Z'); // 01:30 EST
+    await tick();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('cuerpo agrupado con muchos recordatorios largos se trunca muy por debajo de 4 KB (MED-12)', async () => {
+    const s = await user();
+    for (let i = 0; i < 25; i++) {
+      await reminder(s, {
+        title: `Recordatorio número ${String(i).padStart(2, '0')} ${'X'.repeat(80)}`,
+        date: '2026-12-09',
+        time: '09:00',
+      });
+    }
+    await tick();
+    expect(send).toHaveBeenCalledTimes(1);
+    const payload = send.mock.calls[0]![1];
+    expect(payload.title).toBe('25 recordatorios');
+    expect(payload.body).toMatch(/y \d+ más$/);
+    expect(Buffer.byteLength(JSON.stringify(payload), 'utf8')).toBeLessThan(1024);
+  });
+
+  it('cuenta demo vencida se purga primero en el tick y no recibe avisos (MED-12)', async () => {
+    // Usamos la hora real para que el JWT acotado a demoExpiresAt sea válido durante la suscripción.
+    at(new Date().toISOString());
+    const demo = await request(app).post('/api/v1/auth/demo').send({});
+    const { user: demoUser, accessToken } = authResponseSchema.parse(demo.body).data;
+    const auth = { Authorization: `Bearer ${accessToken}` };
+    const sub = await request(app)
+      .post('/api/v1/notifications/subscriptions')
+      .set(auth)
+      .send({ endpoint: 'https://fcm.googleapis.com/send/demo-expired', keys: VALID_KEYS });
+    expect(sub.status).toBe(201);
+    const expiry = new Date(demoUser.demoExpiresAt!);
+    const localAtExpiry = localDateTimeInTimeZone(demoUser.timezone, expiry);
+    // Recordatorio cuya hora coincide exactamente con el instante de vencimiento.
+    const rem = await request(app)
+      .post('/api/v1/reminders')
+      .set(auth)
+      .send({ title: 'Demo vencida', date: localAtExpiry.date, time: localAtExpiry.time });
+    expect(rem.status).toBe(201);
+    at(expiry.toISOString());
+    await tick();
+    expect(send).not.toHaveBeenCalled();
+    const remaining = await getDb().select().from(users).where(eq(users.id, demoUser.id));
+    expect(remaining).toHaveLength(0);
   });
 });
 
@@ -629,6 +759,69 @@ describe('empujoncito de hábitos', () => {
     await habit(s);
     at(EIGHT_PM);
     await tick();
+    expect(send.mock.calls.map(([, p]) => p.title).sort()).toEqual(['Gastos', 'Hábitos']);
+  });
+
+  it('bordes exactos de horario silencioso [quietStart, quietEnd) en rango nocturno y diurno', async () => {
+    // Nocturno 23:00 → 07:00
+    const night = await user();
+    await prefs(night, {
+      expensesNudgeEnabled: true,
+      expensesNudgeTime: '22:55',
+      quietStart: '23:00',
+      quietEnd: '07:00',
+    });
+    at('2026-12-10T02:00:00Z'); // 23:00 local (inclusive → frena)
+    await tick();
+    expect(send).not.toHaveBeenCalled();
+    at('2026-12-10T01:59:00Z'); // 22:59 local → avisa
+    await tick();
+    expect(send).toHaveBeenCalledTimes(1);
+
+    const morning = await user();
+    await prefs(morning, {
+      expensesNudgeEnabled: true,
+      expensesNudgeTime: '06:55',
+      quietStart: '23:00',
+      quietEnd: '07:00',
+    });
+    send.mockClear();
+    at('2026-12-09T09:59:00Z'); // 06:59 local → frena
+    await tick();
+    expect(send).not.toHaveBeenCalled();
+    at('2026-12-09T10:00:00Z'); // 07:00 local (exclusive → avisa)
+    await tick();
+    expect(send).toHaveBeenCalledTimes(1);
+
+    // Diurno 20:00 → 22:00
+    const day = await user();
+    await prefs(day, {
+      expensesNudgeEnabled: true,
+      expensesNudgeTime: '21:55',
+      quietStart: '20:00',
+      quietEnd: '22:00',
+    });
+    send.mockClear();
+    at('2026-12-10T00:59:00Z'); // 21:59 local → frena
+    await tick();
+    expect(send).not.toHaveBeenCalled();
+    at('2026-12-10T01:00:00Z'); // 22:00 local → avisa
+    await tick();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('concurrencia en empujoncitos envía exactamente 1 de cada tipo y funciona sin fila en user_modules', async () => {
+    const s = await user();
+    await prefs(s, {
+      expensesNudgeEnabled: true,
+      expensesNudgeTime: '20:00',
+      habitsNudgeEnabled: true,
+    });
+    await habit(s);
+    // Sin filas en user_modules = todos los módulos activos.
+    await getDb().delete(userModules).where(and(eq(userModules.userId, s.id)));
+    at(EIGHT_PM);
+    await Promise.all([tick(), tick()]);
     expect(send.mock.calls.map(([, p]) => p.title).sort()).toEqual(['Gastos', 'Hábitos']);
   });
 });

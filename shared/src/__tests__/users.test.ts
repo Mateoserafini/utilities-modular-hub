@@ -36,6 +36,23 @@ describe('updateMeInputSchema', () => {
   it('descarta campos que no se pueden editar', () => {
     expect(updateMeInputSchema.parse({ name: 'Ana', email: 'x@y.com' })).toEqual({ name: 'Ana' });
   });
+
+  it('valida bordes de iibbRate (0..10 %) y monedas soportadas', () => {
+    for (const [raw, normalized] of [
+      ['0', '0.00'],
+      ['0,00', '0.00'],
+      ['10', '10.00'],
+      ['10,00', '10.00'],
+    ] as const) {
+      expect(updateMeInputSchema.parse({ iibbRate: raw }).iibbRate).toBe(normalized);
+    }
+    for (const bad of ['-0.01', '10.01', '2.123', 'abc']) {
+      expect(updateMeInputSchema.safeParse({ iibbRate: bad }).success).toBe(false);
+    }
+    for (const baseCurrency of ['ARS', 'USD', 'EUR'] as const) {
+      expect(updateMeInputSchema.parse({ baseCurrency }).baseCurrency).toBe(baseCurrency);
+    }
+  });
 });
 
 describe('moduleToggleSchema', () => {

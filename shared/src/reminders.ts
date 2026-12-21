@@ -148,7 +148,9 @@ export const reminderListResponseSchema = z.object({
   meta: z.object({ today: z.string() }),
 });
 
-/** Ocurrencias en orden desde `from` (inclusive), sin tope: quien consume corta. */
+const MAX_OCCURRENCE_STEPS = 100_000;
+
+/** Ocurrencias en orden desde `from` (inclusive), con tope defensivo ante fechas o datos corruptos. */
 function* occurrencesFrom(schedule: ReminderSchedule, from: string): Generator<string> {
   const { date, recurrence } = schedule;
   if (!date) return;
@@ -158,24 +160,40 @@ function* occurrencesFrom(schedule: ReminderSchedule, from: string): Generator<s
   }
   const start = date > from ? date : from;
   if (recurrence === 'daily') {
-    for (let day = start; ; day = addDays(day, 1)) yield day;
+    for (let day = start, steps = 0; steps < MAX_OCCURRENCE_STEPS; steps++) {
+      yield day;
+      const next = addDays(day, 1);
+      if (next <= day) return;
+      day = next;
+    }
+    return;
   }
   if (recurrence === 'weekly') {
-    const weekdays = schedule.weekdays ?? [];
+    const weekdays = [
+      ...new Set((schedule.weekdays ?? []).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)),
+    ];
     if (weekdays.length === 0) return;
-    for (let day = start; ; day = addDays(day, 1)) {
+    for (let day = start, steps = 0; steps < MAX_OCCURRENCE_STEPS; steps++) {
       if (weekdays.includes(weekdayOf(day))) yield day;
+      const next = addDays(day, 1);
+      if (next <= day) return;
+      day = next;
     }
+    return;
   }
   const anchorDay = Number(date.slice(8, 10));
-  for (let month = start.slice(0, 7); ; month = shiftMonth(month, 1)) {
+  for (let month = start.slice(0, 7), steps = 0; steps < MAX_OCCURRENCE_STEPS; steps++) {
     const day = `${month}-${String(Math.min(anchorDay, daysInMonth(month))).padStart(2, '0')}`;
     if (day >= start) yield day;
+    const next = shiftMonth(month, 1);
+    if (next <= month) return;
+    month = next;
   }
 }
 
 /** Fechas de ocurrencia dentro de `[from, to]` (inclusivo), en orden. */
 export function occurrencesBetween(schedule: ReminderSchedule, from: string, to: string): string[] {
+  if (from > to) return [];
   const result: string[] = [];
   for (const day of occurrencesFrom(schedule, from)) {
     if (day > to) break;

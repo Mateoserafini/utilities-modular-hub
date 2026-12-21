@@ -38,33 +38,29 @@ export async function isInResetCooldown(userId: string): Promise<boolean> {
  * link que no se guardó.
  */
 async function sendAndIssue(mailer: Mailer, appUrl: string, user: ResetUser): Promise<boolean> {
-  // El candado por usuario (vive lo que la transacción) evita que dos pedidos simultáneos guarden
-  // un token cada uno y después se borren mutuamente: el que no lo consigue no envía nada. La
-  // transacción solo sostiene el candado y repite la espera; el token se guarda fuera de ella para
-  // que ya sirva apenas sale el mail.
-  return getDb().transaction(async (tx) => {
+  const db = getDb();
+  const token = randomBytes(32).toString('base64url');
+  const tokenHash = hashToken(token);
+  // Transacción corta: toma el candado, chequea la espera y persiste el token nuevo. Se cierra
+  // antes de llamar a Resend para no retener conexiones del pool ni provocar auto-deadlock.
+  const issued = await db.transaction(async (tx) => {
     const { rows } = await tx.execute<{ locked: boolean }>(
       sql`select pg_try_advisory_xact_lock(hashtextextended(${`password-reset:${user.id}`}, 0)) as locked`,
     );
     if (!rows[0]?.locked) return false;
     const issuedAt = await repo.findPasswordResetTokenCreatedAt(tx, user.id);
     if (issuedAt && issuedAt.getTime() + RESET_COOLDOWN_MS > Date.now()) return false;
-    await issueAndSend(mailer, appUrl, user);
+    const now = Date.now();
+    await repo.insertPasswordResetToken(tx, {
+      userId: user.id,
+      tokenHash,
+      createdAt: new Date(now),
+      expiresAt: new Date(now + RESET_TOKEN_TTL_MS),
+    });
     return true;
   });
-}
+  if (!issued) return false;
 
-async function issueAndSend(mailer: Mailer, appUrl: string, user: ResetUser): Promise<void> {
-  const db = getDb();
-  const token = randomBytes(32).toString('base64url');
-  const tokenHash = hashToken(token);
-  const now = Date.now();
-  await repo.insertPasswordResetToken(db, {
-    userId: user.id,
-    tokenHash,
-    createdAt: new Date(now),
-    expiresAt: new Date(now + RESET_TOKEN_TTL_MS),
-  });
   try {
     await mailer(passwordResetEmail(user, `${appUrl}/reset-password?token=${token}`));
   } catch (err) {
@@ -78,6 +74,7 @@ async function issueAndSend(mailer: Mailer, appUrl: string, user: ResetUser): Pr
     // El mail ya salió con un link guardado y válido: no se borra, solo se avisa.
     logSendFailure('auth.password_reset.cleanup_failed', user.id, err);
   }
+  return true;
 }
 
 /**
@@ -101,9 +98,15 @@ export async function sendPasswordReset(
 }
 
 export async function resetPassword(token: string, password: string): Promise<void> {
+  const db = getDb();
+  const tokenHash = hashToken(token);
+  // Evita correr bcrypt (cost 12) ante tokens inexistentes o vencidos.
+  if (!(await repo.hasValidPasswordResetToken(db, tokenHash, new Date()))) {
+    throw new AppError(400, 'INVALID_TOKEN', INVALID_TOKEN);
+  }
   const passwordHash = await hashPassword(password);
-  const done = await getDb().transaction(async (tx) => {
-    const userId = await repo.consumePasswordResetToken(tx, hashToken(token), new Date());
+  const done = await db.transaction(async (tx) => {
+    const userId = await repo.consumePasswordResetToken(tx, tokenHash, new Date());
     if (!userId) return false;
     await repo.setPasswordAndVerify(tx, userId, passwordHash);
     // Se cierran todas las sesiones y los links de verificación pendientes ya no hacen falta.

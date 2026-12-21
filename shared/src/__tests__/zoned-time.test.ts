@@ -38,6 +38,57 @@ describe('zonedDateTimeToUtc', () => {
       new Date('2026-06-01T00:00:00Z'),
     );
   });
+
+  it('hueco DST (spring-forward): avanza a la hora válida siguiente y nunca retrocede', () => {
+    // America/New_York salta de 02:00 EST (UTC-5) a 03:00 EDT (UTC-4) el 2026-03-08.
+    const nyGap = zonedDateTimeToUtc('2026-03-08', '02:30', 'America/New_York');
+    expect(nyGap).toEqual(new Date('2026-03-08T07:30:00Z'));
+    expect(localDateTimeInTimeZone('America/New_York', nyGap)).toEqual({
+      date: '2026-03-08',
+      time: '03:30',
+    });
+
+    // Europe/Madrid salta de 02:00 CET (UTC+1) a 03:00 CEST (UTC+2) el 2026-03-29.
+    const madridGap = zonedDateTimeToUtc('2026-03-29', '02:30', 'Europe/Madrid');
+    expect(madridGap).toEqual(new Date('2026-03-29T01:30:00Z'));
+    expect(localDateTimeInTimeZone('Europe/Madrid', madridGap)).toEqual({
+      date: '2026-03-29',
+      time: '03:30',
+    });
+
+    // Europe/London salta de 01:00 GMT (UTC+0) a 02:00 BST (UTC+1) el 2026-03-29.
+    const londonGap = zonedDateTimeToUtc('2026-03-29', '01:30', 'Europe/London');
+    expect(londonGap).toEqual(new Date('2026-03-29T01:30:00Z'));
+    expect(localDateTimeInTimeZone('Europe/London', londonGap)).toEqual({
+      date: '2026-03-29',
+      time: '02:30',
+    });
+  });
+
+  it('hora ambigua en fall-back (1/11/2026 NY 01:30): devuelve instante determinista', () => {
+    const nyAmbiguous = zonedDateTimeToUtc('2026-11-01', '01:30', 'America/New_York');
+    expect(nyAmbiguous).toEqual(new Date('2026-11-01T05:30:00Z'));
+    expect(localDateTimeInTimeZone('America/New_York', nyAmbiguous)).toEqual({
+      date: '2026-11-01',
+      time: '01:30',
+    });
+  });
+
+  it('soporta zonas con desfase fraccionario (+05:30 y +12:45)', () => {
+    const kolkata = zonedDateTimeToUtc('2026-06-15', '12:00', 'Asia/Kolkata');
+    expect(kolkata).toEqual(new Date('2026-06-15T06:30:00Z'));
+    expect(localDateTimeInTimeZone('Asia/Kolkata', kolkata)).toEqual({
+      date: '2026-06-15',
+      time: '12:00',
+    });
+
+    const chatham = zonedDateTimeToUtc('2026-06-15', '12:45', 'Pacific/Chatham');
+    expect(chatham).toEqual(new Date('2026-06-15T00:00:00Z'));
+    expect(localDateTimeInTimeZone('Pacific/Chatham', chatham)).toEqual({
+      date: '2026-06-15',
+      time: '12:45',
+    });
+  });
 });
 
 describe('localDateTimeInTimeZone', () => {
@@ -47,10 +98,16 @@ describe('localDateTimeInTimeZone', () => {
     ).toEqual({ date: '2026-12-09', time: '22:30' });
   });
 
-  it('medianoche se expresa como 00:00', () => {
+  it('medianoche se expresa como 00:00 y nunca 24:00', () => {
     expect(localDateTimeInTimeZone('UTC', new Date('2026-12-10T00:05:00Z'))).toEqual({
       date: '2026-12-10',
       time: '00:05',
+    });
+    expect(
+      localDateTimeInTimeZone('America/Argentina/Buenos_Aires', new Date('2026-12-10T03:00:00Z')),
+    ).toEqual({
+      date: '2026-12-10',
+      time: '00:00',
     });
   });
 });

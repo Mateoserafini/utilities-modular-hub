@@ -73,6 +73,27 @@ describe('createResendMailer', () => {
     const send = createResendMailer({ apiKey: API_KEY, from: FROM, fetch: fetchMock });
     await expect(send(message)).rejects.toThrow(/Resend/);
   });
+
+  it('fallo de red, timeout o cuerpo 200 no-JSON rechazan sin filtrar la API key (TST-048)', async () => {
+    const cases: (typeof fetch)[] = [
+      vi.fn(async () => {
+        throw new TypeError('fetch failed');
+      }),
+      vi.fn(async () => {
+        throw new DOMException('timed out', 'TimeoutError');
+      }),
+      vi.fn(async () => new Response('<html>ok</html>', { status: 200 })),
+    ];
+    for (const fetchMock of cases) {
+      const send = createResendMailer({ apiKey: API_KEY, from: FROM, fetch: fetchMock });
+      const err = await send(message).then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+      expect(err).toBeInstanceOf(Error);
+      expect(String(err)).not.toContain(API_KEY);
+    }
+  });
 });
 
 describe('createConsoleMailer', () => {

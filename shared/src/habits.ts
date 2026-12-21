@@ -61,12 +61,15 @@ function checkFrequency(value: FrequencyFields, ctx: z.RefinementCtx): void {
   }
 }
 
+/** Color por defecto de hábitos en la paleta Hum (Pino). */
+export const DEFAULT_HABIT_COLOR = '#1d786e';
+
 export const createHabitInputSchema = z
   .object({
     name: fields.name,
     groupName: fields.groupName.default(null),
     icon: fields.icon.default('check-circle'),
-    color: colorSchema.default('#0f766e'),
+    color: colorSchema.default(DEFAULT_HABIT_COLOR),
     frequencyType: fields.frequencyType.default('daily'),
     targetDays: targetDaysSchema.nullable().optional(),
   })
@@ -84,7 +87,9 @@ export const updateHabitInputSchema = z
     if (Object.keys(value).length === 0) {
       ctx.addIssue({ code: 'custom', message: 'No hay cambios para guardar.' });
     }
-    checkFrequency(value, ctx);
+    if (value.frequencyType === 'weekdays' && value.targetDays === null) {
+      ctx.addIssue({ code: 'custom', path: ['targetDays'], message: 'Elegí al menos un día.' });
+    }
   });
 export type UpdateHabitInput = z.input<typeof updateHabitInputSchema>;
 

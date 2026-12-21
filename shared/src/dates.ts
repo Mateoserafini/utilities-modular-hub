@@ -1,15 +1,26 @@
 import { z } from 'zod';
 
-/** Fecha calendario YYYY-MM-DD que existe de verdad (rechaza 2026-02-30). */
+export const MIN_VALID_YEAR = 1900;
+export const MAX_VALID_YEAR = 2100;
+
+/** Fecha calendario YYYY-MM-DD válida entre 1900 y 2100 (rechaza 2026-02-30, 0000-01-01, 9999-12-31). */
 export const isoDateSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida.')
   .refine((value) => {
+    const year = Number(value.slice(0, 4));
+    if (year < MIN_VALID_YEAR || year > MAX_VALID_YEAR) return false;
     const date = new Date(`${value}T00:00:00Z`);
     return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
   }, 'Fecha inválida.');
 
-export const monthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Mes inválido (YYYY-MM).');
+export const monthSchema = z
+  .string()
+  .regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Mes inválido (YYYY-MM).')
+  .refine((value) => {
+    const year = Number(value.slice(0, 4));
+    return year >= MIN_VALID_YEAR && year <= MAX_VALID_YEAR;
+  }, 'Mes inválido (YYYY-MM).');
 
 /** "Hoy" en la zona horaria del usuario, no en UTC. */
 export function todayInTimeZone(timeZone: string, now: Date = new Date()): string {
@@ -23,14 +34,23 @@ export function todayInTimeZone(timeZone: string, now: Date = new Date()): strin
 
 export function monthBounds(month: string): { from: string; to: string } {
   const [year, m] = month.split('-').map(Number) as [number, number];
-  const next = m === 12 ? `${year + 1}-01` : `${year}-${String(m + 1).padStart(2, '0')}`;
+  const next =
+    m === 12
+      ? `${String(year + 1).padStart(4, '0')}-01`
+      : `${String(year).padStart(4, '0')}-${String(m + 1).padStart(2, '0')}`;
   return { from: `${month}-01`, to: `${next}-01` };
 }
 
 export function shiftMonth(month: string, delta: number): string {
   const [year, m] = month.split('-').map(Number) as [number, number];
   const index = year * 12 + (m - 1) + delta;
-  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`;
+  const targetYear = Math.floor(index / 12);
+  const targetMonth = (((index % 12) + 12) % 12) + 1;
+  const yearText =
+    targetYear < 0
+      ? `-${String(-targetYear).padStart(4, '0')}`
+      : String(targetYear).padStart(4, '0');
+  return `${yearText}-${String(targetMonth).padStart(2, '0')}`;
 }
 
 /** Suma (o resta) días a una fecha YYYY-MM-DD, sin pasar por la zona horaria. */
@@ -106,5 +126,9 @@ export function zonedDateTimeToUtc(date: string, time: string, timeZone: string)
   const guess = Date.UTC(year, month - 1, day, hour, minute);
   const first = guess - offsetMs(timeZone, new Date(guess));
   const second = guess - offsetMs(timeZone, new Date(first));
-  return new Date(second);
+  const resolved = new Date(second);
+  const local = localDateTimeInTimeZone(timeZone, resolved);
+  if (local.date === date && local.time === time) return resolved;
+  // Hueco DST (salto hacia adelante): elegir el instante posterior al salto, nunca retroceder.
+  return new Date(Math.max(first, second));
 }

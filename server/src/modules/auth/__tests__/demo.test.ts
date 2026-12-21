@@ -25,6 +25,7 @@ import type { Mailer } from '../mailer';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const BA = 'America/Argentina/Buenos_Aires';
+const VALID_PUSH_KEYS = { p256dh: 'B'.repeat(87), auth: 'A'.repeat(22) };
 
 const rateFetcher = vi.fn<RateFetcher>(async () => {
   throw new Error('la demo no debe consultar DolarApi');
@@ -303,16 +304,39 @@ describe('restricciones de una cuenta demo (403 DEMO_ACCOUNT)', () => {
     expect(mail).toHaveBeenCalledTimes(1);
   });
 
-  it('las notificaciones push siguen permitidas', async () => {
+  it('las notificaciones push y preferencias siguen permitidas (TST-050)', async () => {
     const { auth } = await demoSession();
     const res = await request(app)
       .post('/api/v1/notifications/subscriptions')
       .set(auth)
       .send({
         endpoint: 'https://fcm.googleapis.com/send/demo-device',
-        keys: { p256dh: 'p256dh-key', auth: 'auth-key' },
+        keys: VALID_PUSH_KEYS,
       });
     expect(res.status).toBe(201);
+    expect((await request(app).get('/api/v1/notifications/preferences').set(auth)).status).toBe(200);
+    expect(
+      (
+        await request(app)
+          .patch('/api/v1/notifications/preferences')
+          .set(auth)
+          .send({ expensesNudgeEnabled: true })
+      ).status,
+    ).toBe(200);
+    expect((await request(app).post('/api/v1/notifications/test').set(auth)).status).toBe(200);
+  });
+
+  it('recuperar contraseña con email demo en mayúsculas también responde 403 DEMO_ACCOUNT y POST /demo descarta campos extra', async () => {
+    const { user } = await demoSession({
+      timezone: 'UTC',
+      role: 'admin',
+      demoExpiresAt: '2099-01-01T00:00:00Z',
+    });
+    expect(user.timezone).toBe('UTC');
+    expect(user.demoExpiresAt).toBe(new Date(now.getTime() + DAY_MS).toISOString());
+    expectDemoForbidden(
+      await request(app).post('/api/v1/auth/forgot-password').send({ email: user.email.toUpperCase() }),
+    );
   });
 });
 
@@ -353,7 +377,7 @@ describe('purgeDemoAccountsJob', () => {
       .set(auth)
       .send({
         endpoint: 'https://fcm.googleapis.com/send/demo-device',
-        keys: { p256dh: 'p256dh-key', auth: 'auth-key' },
+        keys: VALID_PUSH_KEYS,
       });
     await request(app)
       .patch('/api/v1/notifications/preferences')
@@ -417,6 +441,45 @@ describe('purgeDemoAccountsJob', () => {
   it('está registrada entre las tareas del tick', () => {
     expect(tickJobs).toContain(purgeDemoAccountsJob);
   });
+
+  it('demo purgada o vencida con JWT vigente → 401 UNAUTHORIZED en rutas privadas, nunca 500 ni 200 (MED-01, TST-035)', async () => {
+    const { user, auth } = await demoSession();
+    // Caso 1: expirada antes de la purga (demo_expires_at en el pasado con JWT aún vigente).
+    await getDb()
+      .update(users)
+      .set({ demoExpiresAt: new Date(Date.now() - 1_000) })
+      .where(eq(users.id, user.id));
+    expect((await request(app).get('/api/v1/users/me').set(auth)).status).toBe(401);
+
+    // Caso 2: purgada de la base con el mismo accessToken aún sin vencer.
+    await purgeDemoAccountsJob({ now: new Date(Date.now() + 1_000) });
+    const probes = [
+      request(app).get('/api/v1/users/me').set(auth),
+      request(app)
+        .post('/api/v1/expenses/categories')
+        .set(auth)
+        .send({ name: 'Extra', type: 'expense', icon: 'tag', color: '#c24136' }),
+      request(app)
+        .post('/api/v1/expenses/transactions')
+        .set(auth)
+        .send({
+          type: 'expense',
+          amount: '10',
+          categoryId: '7d1c8c2e-1f3a-4b1e-9a55-2b8f0c1d2e3f',
+        }),
+      request(app).post('/api/v1/habits').set(auth).send({ name: 'Leer' }),
+      request(app).post('/api/v1/reminders').set(auth).send({ title: 'Test' }),
+      request(app)
+        .patch('/api/v1/notifications/preferences')
+        .set(auth)
+        .send({ enabled: false }),
+    ];
+    for (const pending of probes) {
+      const res = await pending;
+      expect(res.status).toBe(401);
+      expect(apiErrorSchema.parse(res.body).error.code).toBe('UNAUTHORIZED');
+    }
+  });
 });
 
 describe('abuso', () => {
@@ -460,5 +523,49 @@ describe('abuso', () => {
     // Reloj 24 h adelante: la primera ya venció, la nueva cabe.
     const res = await createDemo({}, capped);
     expect(res.status).toBe(201);
+  });
+
+  it('concurrencia contra demoMaxActive: 5 pedidos simultáneos con tope 2 → exactamente 2×201 y 3×503 (TST-036)', async () => {
+    const capped = createApp({ now: () => now, demoMaxActive: 2 });
+    const results = await Promise.all(
+      Array.from({ length: 5 }, (_, i) =>
+        request(capped)
+          .post('/api/v1/auth/demo')
+          .set('X-Forwarded-For', `198.51.100.${i + 1}`)
+          .send({}),
+      ),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual([201, 201, 503, 503, 503]);
+    expect(await userRowCount()).toBe(2);
+  });
+
+  it('si falla la DB del rate limit de /auth/demo → 503 sin crear usuario (TST-036)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const spy = vi.spyOn(getDb(), 'execute').mockRejectedValueOnce(new Error('db down'));
+    try {
+      const res = await createDemo();
+      expect(res.status).toBe(503);
+      expect(apiErrorSchema.parse(res.body).error.code).toBe('SERVICE_UNAVAILABLE');
+      expect(await userRowCount()).toBe(0);
+    } finally {
+      spy.mockRestore();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('direcciones IPv6 de la misma subred /56 comparten el límite de /auth/demo (MED-04)', async () => {
+    for (let i = 1; i <= 5; i++) {
+      const res = await request(app)
+        .post('/api/v1/auth/demo')
+        .set('X-Forwarded-For', `2001:db8:abcd:100::${i}`)
+        .send({});
+      expect(res.status).toBe(201);
+    }
+    const sixth = await request(app)
+      .post('/api/v1/auth/demo')
+      .set('X-Forwarded-For', '2001:db8:abcd:100::999')
+      .send({});
+    expect(sixth.status).toBe(429);
+    expect(apiErrorSchema.parse(sixth.body).error.code).toBe('RATE_LIMITED');
   });
 });

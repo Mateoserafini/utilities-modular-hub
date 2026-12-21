@@ -21,7 +21,7 @@ export interface PushSender {
   send(target: PushTarget, payload: PushPayload): Promise<void>;
 }
 
-const SEND_TIMEOUT_MS = 10_000;
+const SEND_TIMEOUT_MS = 5_000;
 const TTL_SECONDS = 60;
 
 /** La librería se importa recién en el primer envío: una falla de carga solo afecta a las notificaciones. */
