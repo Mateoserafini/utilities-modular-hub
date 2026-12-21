@@ -44,3 +44,34 @@ test('cuenta demo: entra con un toque, ve datos de muestra y "Crear cuenta" empi
   await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue('');
   await expect(page.getByLabel('Email', { exact: true })).toHaveValue('');
 });
+
+test('cuenta demo desde /login entra al Hub (TST-068)', async ({ page, isMobile }) => {
+  await page.goto('/login');
+  await page.getByRole('button', { name: 'Probar sin registrarte', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Resumen', exact: true })).toBeVisible();
+  const banner = page.getByRole('region', { name: 'Cuenta demo', exact: true });
+  await expect(banner).toBeVisible();
+
+  if (isMobile) {
+    for (const width of [360, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth,
+      );
+      expect(overflow, `overflow horizontal a ${width}px`).toBe(false);
+
+      const bannerBox = await banner.boundingBox();
+      const menuButton = page.getByRole('button', { name: 'Abrir menú' });
+      const menuBox = await menuButton.boundingBox();
+      expect(bannerBox).not.toBeNull();
+      expect(menuBox).not.toBeNull();
+      // El banner queda por encima del header y no tapa el botón "Abrir menú".
+      expect(bannerBox!.y + bannerBox!.height).toBeLessThanOrEqual(menuBox!.y + 1);
+
+      await menuButton.click();
+      await expect(page.getByRole('dialog', { name: 'Menú' })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog', { name: 'Menú' })).toBeHidden();
+    }
+  }
+});

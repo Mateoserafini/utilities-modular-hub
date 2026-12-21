@@ -78,7 +78,11 @@ test('cambiar la moneda base separa los movimientos viejos en "Otras monedas bas
   await expect(page.getByRole('status')).toHaveText('Cambios guardados.');
 
   const verify = async () => {
-    await expect(summary.getByText('2 movimientos de este mes se cargaron con otra moneda base y no se suman acá.')).toBeVisible();
+    await expect(
+      summary.getByText(
+        '2 movimientos de este mes se cargaron con otra moneda base y no se suman acá.',
+      ),
+    ).toBeVisible();
     await expect(summary.getByRole('definition')).toHaveText(['US$ 0,00', 'US$ 0,00', 'US$ 0,00']);
     const others = summary.getByRole('list', { name: 'Otras monedas base' });
     await expect(others.getByRole('listitem')).toHaveCount(1);

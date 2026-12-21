@@ -26,12 +26,14 @@ test('Cómo pagar: contado 100.000 vs 6 cuotas +10 % a 50 % anual recomienda las
   await page.getByLabel('Valor del plan 1').fill('10');
 
   const result = page.getByRole('region', { name: 'Resultado' });
-  const first = result.getByRole('listitem', { name: 'Opción 1: 6 cuotas' });
+  const options = result.getByRole('list', { name: 'Opciones ordenadas' }).getByRole('listitem');
+  const first = options.nth(0);
+  await expect(first).toContainText('6 cuotas');
   await expect(first).toContainText('Recomendada');
   await expect(first).toContainText(/Vale hoy\s+\$\s97\.893,88/);
-  await expect(first).toContainText(/Ahorrás\s+\$\s2\.106,12 frente a Efectivo/);
+  await expect(first).toContainText(/Ahorrás\s+\$\s2\.106,12 frente a pagar en efectivo/);
   await expect(first).toContainText('Tasa anual implícita 39,18 %');
-  await expect(result.getByRole('listitem', { name: 'Opción 2: Efectivo' })).toBeVisible();
+  await expect(options.nth(1)).toContainText('Efectivo');
   await expect(result).toContainText(
     'Con una tasa menor a 39,18 % anual conviene pagar de contado.',
   );

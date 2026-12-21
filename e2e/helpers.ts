@@ -15,7 +15,7 @@ export async function registerUnverifiedViaUi(
   await page.goto('/register');
   await page.getByLabel('Nombre').fill(name);
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Contraseña').fill(PASSWORD);
+  await page.getByLabel('Contraseña', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Crear cuenta' }).click();
   await expect(page.getByRole('heading', { name: 'Revisá tu correo' })).toBeVisible();
 }

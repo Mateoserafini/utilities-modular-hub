@@ -56,3 +56,37 @@ test('pagando con dólares no suma Ganancias', async ({ page }) => {
     page.getByRole('list', { name: 'Movimientos' }).getByText(/≈ \$\s?18\.450,00/),
   ).toBeVisible();
 });
+
+test('gasto en USD con cotización manual conserva la tasa guardada al editar el monto (TST-072)', async ({
+  page,
+}) => {
+  await registerViaUi(page, 'Lola', uniqueEmail('fx-manual'));
+  await page.goto('/expenses');
+  const list = page.getByRole('list', { name: 'Movimientos' });
+
+  await page.getByRole('button', { name: 'Nuevo movimiento' }).click();
+  const form = page.getByRole('form', { name: 'Nuevo movimiento' });
+  await form.getByLabel('Moneda').selectOption('USD');
+  await form.getByLabel('Monto').fill('10');
+  await form.getByLabel('Categoría').selectOption({ label: 'Suscripciones' });
+  await form.getByLabel('Descripción (opcional)').fill('Dominio');
+  await form.getByLabel(/Cotización manual/).fill('2000');
+  await expect(form.getByText(/Total a pagar: \$\s?20\.000,00/)).toBeVisible();
+  await form.getByRole('button', { name: 'Guardar' }).click();
+  await expect(form).toBeHidden();
+  await expect(list.getByText(/≈ \$\s?20\.000,00/)).toBeVisible();
+
+  await page.getByRole('button', { name: 'Editar Dominio' }).click();
+  const editForm = page.getByRole('form', { name: 'Editar movimiento' });
+  await expect(editForm.getByText('Tasa guardada (manual)')).toBeVisible();
+  await editForm.getByLabel('Monto').fill('15');
+  await editForm.getByRole('button', { name: 'Guardar' }).click();
+  await expect(editForm).toBeHidden();
+  await expect(list.getByText(/≈ \$\s?30\.000,00/)).toBeVisible();
+
+  await page.reload();
+  await page.getByRole('button', { name: 'Editar Dominio' }).click();
+  const reopened = page.getByRole('form', { name: 'Editar movimiento' });
+  await expect(reopened.getByText('Tasa guardada (manual)')).toBeVisible();
+  await expect(reopened.getByText(/Total a pagar: \$\s?30\.000,00/)).toBeVisible();
+});

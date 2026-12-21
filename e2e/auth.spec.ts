@@ -41,7 +41,7 @@ test('registro, verificación de email, sesión persistente, logout y login', as
   await expect(page.getByRole('heading', { name: 'Iniciar sesión' })).toBeVisible();
 
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Contraseña').fill(PASSWORD);
+  await page.getByLabel('Contraseña', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Entrar' }).click();
   await expect(page.getByText('Hola, Ana E2E')).toBeVisible();
 });
@@ -52,7 +52,7 @@ test('contraseña incorrecta muestra un error', async ({ page }) => {
   await page.context().clearCookies();
   await page.goto('/login');
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Contraseña').fill('incorrecta1');
+  await page.getByLabel('Contraseña', { exact: true }).fill('incorrecta1');
   await page.getByRole('button', { name: 'Entrar' }).click();
   await expect(page.getByRole('alert')).toHaveText('Email o contraseña incorrectos.');
 });
@@ -64,7 +64,7 @@ test('registrar un email que ya existe muestra el error y no abre sesión', asyn
   await page.goto('/register');
   await page.getByLabel('Nombre').fill('Otra Ana');
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Contraseña').fill(PASSWORD);
+  await page.getByLabel('Contraseña', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Crear cuenta' }).click();
   await expect(page.getByRole('alert')).toHaveText('Ya existe una cuenta con ese email.');
   await expect(page).toHaveURL(/\/register$/);
@@ -83,4 +83,67 @@ test('un link de verificación inválido muestra el error', async ({ page }) => 
 test('sin sesión, una ruta privada redirige al login', async ({ page }) => {
   await page.goto('/habits');
   await expect(page).toHaveURL(/\/login$/);
+});
+
+test('aislamiento total entre cuentas al cerrar sesión en el mismo navegador (TST-067)', async ({
+  page,
+  isMobile,
+}) => {
+  const emailA = uniqueEmail('iso-a');
+  await registerViaUi(page, 'Cuenta A', emailA);
+
+  await page.goto('/expenses');
+  await page.getByRole('button', { name: 'Nuevo movimiento' }).click();
+  const txForm = page.getByRole('form', { name: 'Nuevo movimiento' });
+  await txForm.getByLabel('Monto').fill('9999');
+  await txForm.getByLabel('Categoría').selectOption({ label: 'Comida' });
+  await txForm.getByLabel('Descripción (opcional)').fill('Privado de A');
+  await txForm.getByRole('button', { name: 'Guardar' }).click();
+  await expect(
+    page.getByRole('list', { name: 'Movimientos' }).getByText('Privado de A'),
+  ).toBeVisible();
+
+  await page.goto('/habits');
+  await page.getByRole('button', { name: 'Nuevo hábito' }).click();
+  const habitForm = page.getByRole('form', { name: 'Nuevo hábito' });
+  await habitForm.getByLabel('Nombre').fill('Hábito secreto A');
+  await habitForm.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByRole('article', { name: 'Hábito secreto A' })).toBeVisible();
+
+  await openMenuIfMobile(page, isMobile);
+  await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+  await expect(page.getByRole('heading', { name: 'Iniciar sesión' })).toBeVisible();
+
+  // Cuenta B entra en el mismo contexto de navegador: cero datos de Cuenta A.
+  await registerViaUi(page, 'Cuenta B', uniqueEmail('iso-b'));
+  await expect(page.getByText('Hola, Cuenta B')).toBeVisible();
+  await expect(page.getByText('Hábito secreto A')).toHaveCount(0);
+  await expect(page.getByText('9.999,00')).toHaveCount(0);
+
+  await page.goto('/expenses');
+  await expect(
+    page.getByRole('list', { name: 'Movimientos' }).getByText('No hay movimientos en este mes.'),
+  ).toBeVisible();
+  await expect(page.getByText('Privado de A')).toHaveCount(0);
+
+  await page.goto('/habits');
+  await expect(page.getByText('Todavía no tenés hábitos. Creá el primero.')).toBeVisible();
+  await expect(page.getByText('Hábito secreto A')).toHaveCount(0);
+});
+
+test('"Ya verifiqué" informa si falta verificar y entra al Hub al verificarse sin recargar (TST-071)', async ({
+  page,
+}) => {
+  const email = uniqueEmail('check-verified');
+  await registerUnverifiedViaUi(page, 'Vero', email);
+
+  await page.getByRole('button', { name: 'Ya verifiqué' }).click();
+  await expect(page.getByRole('status')).toHaveText(
+    'Todavía no verificaste tu email. Abrí el link del mail.',
+  );
+
+  await verifyEmailViaHook(page, email);
+  await page.getByRole('button', { name: 'Ya verifiqué' }).click();
+  await expect(page.getByRole('heading', { name: 'Resumen' })).toBeVisible();
+  await expect(page.getByText('Hola, Vero')).toBeVisible();
 });

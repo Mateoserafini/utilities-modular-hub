@@ -38,7 +38,9 @@ test(
     expect(panel).not.toBeNull();
     expect(backdrop).not.toBeNull();
     const outsideX = panel!.width + (backdrop!.width - panel!.width) / 2;
-    await page.getByTestId('drawer-backdrop').click({ position: { x: outsideX, y: backdrop!.height / 2 } });
+    await page
+      .getByTestId('drawer-backdrop')
+      .click({ position: { x: outsideX, y: backdrop!.height / 2 } });
     await expect(menu).toBeHidden();
 
     for (const section of ['Gastos', 'Hábitos', 'Módulos', 'Resumen']) {

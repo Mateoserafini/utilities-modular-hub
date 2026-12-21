@@ -5,6 +5,7 @@ const TEST_DATABASE_URL =
 
 export default defineConfig({
   testDir: '.',
+  globalSetup: './global-setup.ts',
   outputDir: '../test-results',
   reporter: [['list'], ['html', { outputFolder: '../playwright-report', open: 'never' }]],
   fullyParallel: true,
@@ -31,6 +32,7 @@ export default defineConfig({
         'pnpm --filter server db:migrate:test && pnpm --filter server db:seed:e2e && pnpm --filter server exec tsx src/main.ts',
       url: 'http://localhost:3000/api/v1/health',
       env: {
+        NODE_ENV: 'development',
         DATABASE_URL: TEST_DATABASE_URL,
         PORT: '3000',
         AUTH_RATE_LIMIT_MAX: '10000',

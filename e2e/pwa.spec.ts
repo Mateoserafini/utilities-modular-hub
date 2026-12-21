@@ -14,7 +14,7 @@ test('PWA: manifest válido, íconos accesibles y meta tags de iOS', async ({ pa
     'href',
     '/icons/apple-touch-icon.png',
   );
-  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#0f766e');
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#f6f2e4');
 
   const res = await request.get('/manifest.webmanifest');
   expect(res.ok()).toBe(true);

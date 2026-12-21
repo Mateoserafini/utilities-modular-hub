@@ -51,13 +51,27 @@ test('cargar, editar y borrar movimientos persiste tras recargar', async ({ page
 });
 
 test('un movimiento con fecha de otro mes aparece en ese mes', async ({ page }) => {
+  const previousMonth = await page.evaluate(() => {
+    const now = new Date();
+    const target = new Date(now.getFullYear(), now.getMonth() - 1, 15);
+    const yyyy = target.getFullYear();
+    const mm = String(target.getMonth() + 1).padStart(2, '0');
+    const formatted = new Intl.DateTimeFormat('es-AR', { month: 'long', year: 'numeric' }).format(
+      target,
+    );
+    return {
+      iso: `${yyyy}-${mm}-15`,
+      heading: formatted.charAt(0).toUpperCase() + formatted.slice(1),
+    };
+  });
+
   await page.getByRole('button', { name: 'Nuevo movimiento' }).click();
   const form = page.getByRole('form', { name: 'Nuevo movimiento' });
   await form.getByLabel('Monto').fill('300');
   await form.getByLabel('Categoría').selectOption({ label: 'Luz' });
-  await form.getByLabel('Fecha').fill('2026-01-15');
+  await form.getByLabel('Fecha').fill(previousMonth.iso);
   await form.getByRole('button', { name: 'Guardar' }).click();
-  await expect(page.getByText('Enero de 2026')).toBeVisible();
+  await expect(page.getByText(previousMonth.heading)).toBeVisible();
   await expect(page.getByRole('list', { name: 'Movimientos' }).getByText('Luz')).toBeVisible();
 
   // El mes actual no se contaminó con ese movimiento.

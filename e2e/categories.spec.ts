@@ -36,16 +36,16 @@ test('crear una categoría y editar una prearmada persiste tras recargar', async
   await page.getByRole('button', { name: 'Nueva categoría' }).click();
   const createForm = page.getByRole('form', { name: 'Nueva categoría' });
   await createForm.getByLabel('Nombre').fill('Mascotas');
-  await createForm.getByRole('radio', { name: 'Ícono paw-print' }).click();
-  await createForm.getByRole('radio', { name: 'Color #a855f7' }).click();
+  await createForm.getByRole('radio', { name: 'Ícono Mascotas' }).click();
+  await createForm.getByRole('radio', { name: 'Color Ciruela' }).click();
   await createForm.getByRole('button', { name: 'Guardar' }).click();
   await expect(page.getByText('Mascotas', { exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: 'Editar Comida' }).click();
   const editForm = page.getByRole('form', { name: 'Editar Comida' });
   await editForm.getByLabel('Nombre').fill('Supermercado');
-  await editForm.getByRole('radio', { name: 'Ícono shopping-cart' }).click();
-  await editForm.getByRole('radio', { name: 'Color #16a34a' }).click();
+  await editForm.getByRole('radio', { name: 'Ícono Supermercado' }).click();
+  await editForm.getByRole('radio', { name: 'Color Bosque' }).click();
   await editForm.getByRole('button', { name: 'Guardar' }).click();
   await expect(page.getByText('Supermercado', { exact: true })).toBeVisible();
 
@@ -56,11 +56,11 @@ test('crear una categoría y editar una prearmada persiste tras recargar', async
 
   await page.getByRole('button', { name: 'Editar Supermercado' }).click();
   const reopened = page.getByRole('form', { name: 'Editar Supermercado' });
-  await expect(reopened.getByRole('radio', { name: 'Ícono shopping-cart' })).toHaveAttribute(
+  await expect(reopened.getByRole('radio', { name: 'Ícono Supermercado' })).toHaveAttribute(
     'aria-checked',
     'true',
   );
-  await expect(reopened.getByRole('radio', { name: 'Color #16a34a' })).toHaveAttribute(
+  await expect(reopened.getByRole('radio', { name: 'Color Bosque' })).toHaveAttribute(
     'aria-checked',
     'true',
   );
@@ -78,11 +78,15 @@ test('una categoría creada en la pestaña Ingresos es de ingresos y persiste', 
   await page.reload();
   await page.getByRole('tab', { name: 'Ingresos' }).click();
   await expect(
-    page.getByRole('list', { name: 'Categorías de ingresos' }).getByText('Consultoría', { exact: true }),
+    page
+      .getByRole('list', { name: 'Categorías de ingresos' })
+      .getByText('Consultoría', { exact: true }),
   ).toBeVisible();
   await page.getByRole('tab', { name: 'Gastos' }).click();
   await expect(
-    page.getByRole('list', { name: 'Categorías de gastos' }).getByText('Consultoría', { exact: true }),
+    page
+      .getByRole('list', { name: 'Categorías de gastos' })
+      .getByText('Consultoría', { exact: true }),
   ).toHaveCount(0);
 });
 
