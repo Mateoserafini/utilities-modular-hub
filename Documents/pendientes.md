@@ -21,10 +21,9 @@
 
 ## Próximos pasos recomendados
 
-1. **Vos: revisión de todo lo publicado en las Sesiones 10, 11 y 12. Pospuesta por decisión tuya** para empezar la fase 4; no hay ningún casillero confirmado todavía. La guía completa está abajo, en "Revisión en dispositivos" (bloques A a H). Lo primero cuando la retomes: el bloque G, login con Google y subir foto en producción, que los tests locales no cubren.
+1. **Vos: revisión de todo lo publicado en las Sesiones 10 a 13.** No hay ningún casillero confirmado todavía. La guía completa está abajo, en "Revisión en dispositivos" (bloques A a H). Lo primero cuando la retomes: el bloque G, login con Google y subir foto en producción, que los tests locales no cubren.
 2. Cuando la revisión esté bien: borrar las ramas de respaldo de Neon (`backup-pre-migrate-20261215-2334`, `backup-pre-migrate-20261216-1037` y `backup-pre-migrate-20261216-1123`) y la copia local de la Sesión 12 (`git stash list`, "session 12 safety snapshot").
-3. Publicar la fase 4 (calendario de recordatorios, CU-20): está en `develop`, sin migración ni variables nuevas. Alcanza con llevar `develop` a `production` y `main`.
-4. Los hallazgos de Media que quedan y después Baja.
+3. Los hallazgos de Media que quedan y después Baja.
 
 ## Revisión en dispositivos
 
@@ -82,7 +81,7 @@ Perfil → "Qué avisos recibir". Las preferencias son de la cuenta: valen para 
 - [ ] Pedirlo dos veces seguidas → el segundo no manda otro mail (espera de 60 s) y el link del primero sigue sirviendo.
 - [ ] Un link ya usado muestra el error de link inválido con la opción de pedir otro.
 
-### H. Calendario de recordatorios (PC, iPhone y Android; cuando esté publicado)
+### H. Calendario de recordatorios (PC, iPhone y Android)
 
 - [ ] Recordatorios → "Calendario": el mes empieza en lunes, y hoy y el día elegido se distinguen.
 - [ ] Tocar un día muestra sus recordatorios abajo; tachar, editar y eliminar funcionan desde ahí.
@@ -212,7 +211,7 @@ Análisis de la Sesión 7. Las fases 1 (Recordatorios) y 2 (infraestructura push
 - Un recordatorio ya avisado al que se le cambia la hora el mismo día no vuelve a avisar (la clave es `id:fecha`; R3-003). _Propuesta:_ incluir la hora en la clave.
 - `notifications.job_failed` loguea solo el nombre de la tarea, sin el tipo de error (R4). _Propuesta:_ sumar el tipo como en `notifications.user_failed`.
 
-### Fase 4 — Calendario (hecha, sin publicar)
+### Fase 4 — Calendario (hecha)
 
 Resuelta en la Sesión 13 (ver [`decisiones.md`](./decisiones.md)). Ideas abiertas:
 

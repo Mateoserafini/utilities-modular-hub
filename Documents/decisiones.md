@@ -28,7 +28,7 @@ Vista de calendario (mes y semana) sobre los recordatorios que ya existen (CU-20
 
 Corregido al revisar el código, con sus tests: una recarga fallida ya no borra un alta a medio escribir, y los checks de las rutinas quedan deshabilitados mientras llega el rango nuevo (las marcas en pantalla son del anterior).
 
-Gate: shared 277, client 347, server 610, E2E 98. Revisión visual en 1440 y 390 px, en claro y oscuro. Riesgo medio según el chequeo nativo: no pidió review. Sin publicar.
+Gate: shared 277, client 347, server 610, E2E 98. Revisión visual en 1440 y 390 px, en claro y oscuro. Riesgo medio según el chequeo nativo: no pidió review. Publicado en `production` y `main`, sin migración.
 
 ---
 
