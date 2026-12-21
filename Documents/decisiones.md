@@ -4,7 +4,7 @@
 
 ---
 
-## Sesión 13 — fase 4: calendario de recordatorios (en curso)
+## Sesión 13 — fase 4: calendario de recordatorios
 
 ### Resumen
 
@@ -18,6 +18,17 @@ Vista de calendario (mes y semana) sobre los recordatorios que ya existen (CU-20
   - La semana es una agenda de 7 días con las horas escritas, no una grilla por horas: un recordatorio tiene hora pero no duración.
   - La vista y la fecha viven en la URL; no se guarda ninguna preferencia.
   - Sin librería de calendario: la grilla son fechas y `shared` ya tiene la recurrencia.
+
+### Qué se hizo
+
+| Commit | Qué cambió |
+| :--- | :--- |
+| `14c4851` feat(server) | `monthGrid`, `weekOf` y `groupOccurrencesByDay` en `shared`; `GET /reminders?from&to` con las marcas del rango (hasta 62 días). |
+| `4298d5c` feat(client) | Selector Lista / Calendario, vistas Mes y Semana, detalle del día, estado en la URL y E2E. La fila de un recordatorio pasa a `ReminderRow`, que usan las dos vistas. |
+
+Corregido al revisar el código, con sus tests: una recarga fallida ya no borra un alta a medio escribir, y los checks de las rutinas quedan deshabilitados mientras llega el rango nuevo (las marcas en pantalla son del anterior).
+
+Gate: shared 277, client 347, server 610, E2E 98. Revisión visual en 1440 y 390 px, en claro y oscuro. Riesgo medio según el chequeo nativo: no pidió review. Sin publicar.
 
 ---
 

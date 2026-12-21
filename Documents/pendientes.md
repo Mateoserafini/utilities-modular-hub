@@ -21,9 +21,9 @@
 
 ## Próximos pasos recomendados
 
-1. **Vos: revisión de todo lo publicado en las Sesiones 10, 11 y 12. Pospuesta por decisión tuya** para empezar la fase 4; no hay ningún casillero confirmado todavía. La guía completa está abajo, en "Revisión en dispositivos" (bloques A a G). Lo primero cuando la retomes: el bloque G, login con Google y subir foto en producción, que los tests locales no cubren.
+1. **Vos: revisión de todo lo publicado en las Sesiones 10, 11 y 12. Pospuesta por decisión tuya** para empezar la fase 4; no hay ningún casillero confirmado todavía. La guía completa está abajo, en "Revisión en dispositivos" (bloques A a H). Lo primero cuando la retomes: el bloque G, login con Google y subir foto en producción, que los tests locales no cubren.
 2. Cuando la revisión esté bien: borrar las ramas de respaldo de Neon (`backup-pre-migrate-20261215-2334`, `backup-pre-migrate-20261216-1037` y `backup-pre-migrate-20261216-1123`) y la copia local de la Sesión 12 (`git stash list`, "session 12 safety snapshot").
-3. Fase 4: la vista de calendario (ver abajo). **Es lo que se está haciendo ahora.**
+3. Publicar la fase 4 (calendario de recordatorios, CU-20): está en `develop`, sin migración ni variables nuevas. Alcanza con llevar `develop` a `production` y `main`.
 4. Los hallazgos de Media que quedan y después Baja.
 
 ## Revisión en dispositivos
@@ -81,6 +81,16 @@ Perfil → "Qué avisos recibir". Las preferencias son de la cuenta: valen para 
 - [ ] "¿Olvidaste tu contraseña?" con tu email → el mail dice "30 minutos" y su link cambia la contraseña.
 - [ ] Pedirlo dos veces seguidas → el segundo no manda otro mail (espera de 60 s) y el link del primero sigue sirviendo.
 - [ ] Un link ya usado muestra el error de link inválido con la opción de pedir otro.
+
+### H. Calendario de recordatorios (PC, iPhone y Android; cuando esté publicado)
+
+- [ ] Recordatorios → "Calendario": el mes empieza en lunes, y hoy y el día elegido se distinguen.
+- [ ] Tocar un día muestra sus recordatorios abajo; tachar, editar y eliminar funcionan desde ahí.
+- [ ] "Agregar para este día" abre el alta con la fecha cargada y el recordatorio aparece en su día.
+- [ ] Ir a un mes viejo: lo que se tachó en una rutina sigue tachado. En un día futuro, una rutina no se puede tachar.
+- [ ] "Semana" muestra los 7 días con sus horas; "Hoy" vuelve al día actual.
+- [ ] Recargar conserva la vista y el día.
+- [ ] En el celular no hay scroll horizontal, y los días se tocan bien con el dedo.
 
 ### G. Cambios de la Sesión 12 (PC, iPhone y Android)
 
@@ -202,9 +212,12 @@ Análisis de la Sesión 7. Las fases 1 (Recordatorios) y 2 (infraestructura push
 - Un recordatorio ya avisado al que se le cambia la hora el mismo día no vuelve a avisar (la clave es `id:fecha`; R3-003). _Propuesta:_ incluir la hora en la clave.
 - `notifications.job_failed` loguea solo el nombre de la tarea, sin el tipo de error (R4). _Propuesta:_ sumar el tipo como en `notifications.user_failed`.
 
-### Fase 4 — Calendario
+### Fase 4 — Calendario (hecha, sin publicar)
 
-- Vista de calendario sobre los mismos recordatorios (no es un módulo aparte). Quizás sumar hábitos y gastos por día.
+Resuelta en la Sesión 13 (ver [`decisiones.md`](./decisiones.md)). Ideas abiertas:
+
+- Sumar hábitos y gastos por día (descartado para la primera versión).
+- En la semana, en el celular, el detalle del día queda debajo de los 7 días: al tocar uno hay que bajar para verlo. _Propuesta:_ llevar la pantalla al detalle, o abrirlo dentro del día.
 
 ## Futuro
 

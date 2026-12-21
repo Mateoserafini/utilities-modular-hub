@@ -54,7 +54,7 @@ A diferencia de apps fragmentadas (una para gastos, otra para hábitos, otra par
 - **Dinero exacto:** Siempre `NUMERIC(14,2)` en DB y aritmética exacta en centavos/`BigInt` en `shared/`; nunca `float` para cálculos de dinero.
 - **Calculadoras sin persistencia:** `splits` y `payments` nunca envían datos a la API ni escriben en `localStorage`.
 - **Aislamiento multi-usuario:** Todos los recursos de usuario están estrictamente filtrados por `user_id` del JWT verificado.
-- **Pendiente / fuera de alcance actual:** Vista de calendario sobre recordatorios (Fase 4), app mobile nativa, captura rápida con IA por texto/audio y monetización SaaS.
+- **Pendiente / fuera de alcance actual:** app mobile nativa, captura rápida con IA por texto/audio y monetización SaaS.
 
 ## Brand Commitments
 
