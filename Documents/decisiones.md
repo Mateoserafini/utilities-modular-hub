@@ -4,6 +4,119 @@
 
 ---
 
+## Sesión 12 — auditoría integral, convivencia Antigravity/Impeccable y pulido
+
+### Resumen
+
+Auditoría integral de seguridad, bugs, tests y revisión UI/UX **Impeccable v4.13.16** sobre `develop` (Fase 1), seguida de la ejecución aprobada de todos los bloques de Fase 2 (`A`, `B`, `C`, `D1`, `D2`, `E1`, `E2` incluyendo `UI-E2-06`, `E3` `UI-E3-01`..`05`, `F1` y `SEC-05` cleanup en logout). Se estableció convivencia multi-herramienta (Claude Code / Gentle Shell + Antigravity) preservando `.claude/skills/` y `CLAUDE.md` intactos.
+
+### Decisiones
+
+- **Tuyas (aprobación completa de Fase 2):**
+  - **Bloque A (tooling e higiene):** crear `AGENTS.md` como puente hacia `CLAUDE.md`, ignorar `.agents/**` y `odd/**` en `eslint.config.js`, sincronizar docs menores (`CLAUDE.md`, `Documents/README.md`) y depurar el ítem ya resuelto de `Documents/pendientes.md`.
+  - **Bloque B y `SEC-05`:** implementar las 7 correcciones de seguridad y bugs de prioridad alta (`SEC-01` limpieza de caché React Query en `onSessionExpired`/`start()`, `BUG-01` edición de movimientos con categoría archivada, `SEC-02` cabeceras HTTP de seguridad para SPA en Vercel, `SEC-03` eliminar auto-deadlock del pool en `forgot-password`, `SEC-04` tope de dispositivos Web Push y rate limit, `SEC-05` desuscripción Web Push best-effort en `logout()`, `SEC-06` límite de 72 bytes UTF-8 en contraseñas).
+  - **Bloque C y D:** corregir los bugs de resiliencia/fechas/DST/UI (`MED-01`..`MED-22`), deuda de integridad y flakes de tests (`D1`) y batería de casos borde (`D2`).
+  - **Bloque E (Impeccable UI/UX, preservando identidad Hum):** aprobar quick wins (`E1`), mejoras estructurales/responsive/a11y (`E2`, incluido `UI-E2-06`) y las 5 decisiones de producto/diseño (`E3`: `UI-E3-01` Landing Hero/Grilla, `UI-E3-02` barra compacta móvil en Recordatorios, `UI-E3-03` Perfil en `.card` + detectar zona horaria + preview de tema, `UI-E3-04` pill *"Recomendada"* y copy en Cómo pagar, `UI-E3-05` paleta propia Hum para categorías y hábitos).
+  - **Bloque F1 (alineaciones de `spec.md`):**
+    1. Corregir `spec.md` (CU-13 y CU-12) para reflejar el patrón seguro: guardar token primero, enviar mail por Resend fuera de la transacción, borrar tokens anteriores al éxito o borrar el nuevo si falla el envío.
+    2. Precisar `spec.md` (`POST /auth/refresh`): la cookie `refresh_token` se borra solo ante sesión inválida (`401 UnauthorizedError`), no ante fallos transitorios `500` de DB (`MED-02`).
+    3. Documentar tope de dispositivos Web Push (10 por cuenta normal / 2 por cuenta demo, `409 CONFLICT` al excederlo con un endpoint nuevo) y rate limit en `POST /notifications/subscriptions` (`SEC-04`), y límite de 72 bytes UTF-8 en contraseñas (`SEC-06`).
+    4. Mover la purga de `rate_limits` vencidos al tick de QStash (`tickJobs`, `F1.3`) eliminando el contador en RAM, y borrar explícitamente `transactions` antes de `users` en `purgeDemoAccountsJob` (`F1.4`).
+    5. Actualizar el rango documentado de migraciones (`0000 a 0011`).
+
+### Cambios de requerimiento que autorizan ajustes en tests existentes
+
+Registrados **antes** de modificar ningún test (regla de `CLAUDE.md`):
+
+1. **`UI-E2-06` (A11y `<li>` sin `aria-label`):** se elimina `aria-label` sobre los elementos `<li>` en `HubPage`, `RemindersPage` y `PaymentsPage` porque ocultaba o duplicaba el contenido interno a lectores de pantalla. Autoriza actualizar los selectores de test en `client/src/features/reminders/__tests__/reminders.test.tsx`, `client/src/features/reminders/__tests__/hub-reminders.test.tsx` y `client/src/features/payments/__tests__/payments.test.tsx` que consultaban `getByRole('listitem', { name })`.
+2. **`UI-E3-02` (Recordatorios — alta compacta móvil):** el formulario de alta en `RemindersPage` se presenta como barra compacta de una línea (*Título + Agregar + "Más opciones"*) que despliega Fecha, Hora, Aviso, Repetición y Notas al abrirlo para mantener visibles *Vencidos* y *Hoy* en 390px. Autoriza actualizar tests que interactúan con esos campos inicialmente colapsados (`reminders.test.tsx`, `notify-before.test.tsx`, `e2e/reminders.spec.ts`).
+3. **`UI-E3-04` (Cómo pagar — copy):** el texto de ahorro cambia de `"frente a Efectivo"` a `"frente a pagar en efectivo"` (en línea con `pendientes.md`). Autoriza actualizar las aserciones correspondientes en `client/src/features/payments/__tests__/payments.test.tsx`.
+4. **`UI-E3-05` (Paleta Hum para categorías y hábitos) y `UI-E2-09` (etiquetas accesibles en español):** los 12 hex por defecto de Tailwind en `CATEGORY_COLORS` (`shared/src/categories.ts`), las categorías sembradas (`default-categories.ts`) y el color por defecto de hábitos (`DEFAULT_HABIT_COLOR = '#1d786e'` en `shared/src/habits.ts`) pasan a la paleta curada Hum (ver tabla abajo), y los controles de ícono/color usan etiquetas accesibles en español (`CATEGORY_COLOR_LABELS` y nombres de ícono). Autoriza actualizar los tests de `shared`, `server`, `client` y `e2e` que esperaban los hex anteriores (`#ef4444`, `#16a34a`, `#a855f7`, `#0f766e`, etc.) o `aria-label` en inglés/hex.
+5. **`MED-13` (Validación estricta de suscripciones Web Push):** `pushSubscriptionInputSchema` exige claves base64url válidas de 65 bytes (`p256dh`) y 16 bytes (`auth`) y rechaza puertos no estándar o credenciales embebidas en el endpoint. Autoriza actualizar los fixtures dummy de `p256dh`/`auth` en tests existentes de `shared` (`notifications.test.ts`), `server` (`notifications.test.ts`, `alerts.test.ts`) y `client` (`push-env.ts`).
+
+**Revisión al commitear (asistente de Gentle Shell):** una revisión independiente encontró cambios a tests existentes que no estaban en esta lista. Se registran acá:
+
+6. **`F1.3` (purge de `rate_limits` en el tick):** al sacar el contador en memoria desaparece `setRateLimitPurgeEvery`, así que se quitan sus tres tests en `server/src/modules/auth/__tests__/cleanup.test.ts`; el purge queda probado como tarea del tick.
+7. **`PasswordField` (ver/ocultar contraseña):** los campos de contraseña cambian de rótulo accesible, y `e2e/password-reset.spec.ts` actualiza sus `getByLabel`.
+8. **`MED-14` (`push-sw.js` con validación de payload):** `client/src/app/pwa/__tests__/push-sw.test.ts` divide un test en `it.each`, con las mismas aserciones.
+9. **`TST-A2`/`TST-A7`:** `exchange-rates.test.ts` y `senders.test.ts` se reescriben más estrictos (errores exactos, servidor efímero en vez del puerto 9). No relajan nada.
+10. **Restaurado:** `hub.test.tsx` había perdido las aserciones de que el balance no se trunca (`not.toMatch(/truncate/)`, `toMatch(/break-words|wrap-anywhere/)`); se volvieron a poner porque el componente sigue igual.
+
+Otros ajustes de esa revisión:
+- Se quitó `<meta name="referrer" content="no-referrer">` de `client/index.html`: pisaba el header `Referrer-Policy: strict-origin-when-cross-origin` de `SEC-02` y podía romper el login con Google.
+- Cambio no listado arriba: si dos pedidos vinculan la misma cuenta de Google a la vez, el que pierde la carrera ahora inicia sesión en la cuenta ya vinculada en vez de responder `GOOGLE_REJECTED`. Se acepta.
+
+| Color Hum | Anterior | Nuevo | Uso por defecto |
+| :--- | :---: | :---: | :--- |
+| Terracota | `#ef4444` | `#c24136` | Comida |
+| Calabaza | `#f97316` | `#dc6e24` | Gas |
+| Ocre | `#eab308` | `#d9a426` | Luz |
+| Oliva | `#65a30d` | `#4f7a1f` | Otros ingresos |
+| Bosque | `#16a34a` | `#2b7a4b` | Sueldo |
+| Pino | `#0d9488` / `#0f766e` | `#1d786e` | Freelance · default de hábitos (`DEFAULT_HABIT_COLOR`) |
+| Cerúleo | `#0ea5e9` | `#2576a6` | Transporte |
+| Índigo | `#6366f1` | `#565cb0` | Alquiler |
+| Ciruela | `#a855f7` | `#884c9e` | Suscripciones |
+| Frambuesa | `#db2777` | `#b53f6b` | Paleta sugerida |
+| Pizarra | `#64748b` | `#526577` | Impuestos |
+| Tierra | `#78716c` | `#766558` | Otros gastos |
+
+### Tooling y convivencia multi-herramienta
+
+- **`AGENTS.md` (raíz):** puente ligero hacia `@[CLAUDE.md](./CLAUDE.md)` para que Antigravity comparta las mismas reglas que Claude Code / Gentle Shell sin duplicarlas.
+- **Espejo de skills `.agents/skills/*`:** espejo íntegro de `.claude/skills/*` (`hallmark`, `impeccable`, `neon-postgres`, `nodejs-backend-patterns`), preservando `.claude/skills/` intacto.
+- **Impeccable v4.13.16 (`pbakaus/impeccable`, commit `ba1ff6f`):** instalado en `.claude/skills/impeccable/` y `.agents/skills/impeccable/`, y registrado automáticamente en `.atl/skill-registry.md` (9 filas totales).
+- **`eslint.config.js`:** se agregaron `'.agents/**'` y `'odd/**'` a `ignores` para que `pnpm lint` y `pnpm gate` pasen en verde con las skills instaladas.
+- **Contexto de producto y diseño:** se crearon `Documents/PRODUCT.md` (`impeccable:product-schema 1`) y `Documents/DESIGN.md` (tokens OKLCH y sistema visual **Hum**).
+- **Documentación sincronizada:** `CLAUDE.md` y `Documents/README.md` actualizados (CU-01 a CU-19, `impeccable`, `.agents/skills/`, `AGENTS.md`, `PRODUCT.md` y `DESIGN.md`).
+
+### Qué se hizo
+
+- **Bloque A (Tooling & Higiene — `T-01`..`T-04`):** creación de `AGENTS.md`, exclusión de `.agents/**` y `odd/**` en `eslint.config.js`, sincronización de `CLAUDE.md` y `Documents/README.md`, y depuración de `Documents/pendientes.md`.
+- **Bloque B (Seguridad & Bugs Alta — `SEC-01`..`SEC-06`, `BUG-01`):**
+  - `SEC-01`: `AuthProvider` ejecuta `queryClient.cancelQueries()` y `queryClient.clear()` en `start()`, `onSessionExpired` y `clearLocalSession()` para evitar fugas de caché entre cuentas.
+  - `BUG-01`: edición de movimientos con categoría archivada (`TransactionForm` envía `type` solo si cambió; `transactions.service` valida categoría activa solo si cambió `categoryId` o `type`).
+  - `SEC-02`: headers de seguridad para el SPA y estáticos en Vercel (`scripts/build-vercel.mjs`: `HSTS`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy` y `CSP` compatible con Fontshare, GIS y Cloudinary con `frame-ancestors 'none'`).
+  - `SEC-03`: eliminación del auto-deadlock del pool (`max: 5`) en `password-reset.service.ts` (transacción corta para lock, cooldown y persistencia del token; envío por Resend y limpieza en error fuera de la transacción).
+  - `SEC-04`: rate limit por usuario en `POST /notifications/subscriptions` (20/10 min), tope atómico de dispositivos (10 normal / 2 demo → `409 CONFLICT`) y concurrencia acotada (`4`) en `sendToUser`.
+  - `SEC-05`: desuscripción Web Push best-effort al cerrar sesión en `AuthProvider.logout()` (`deleteSubscription` + `unsubscribe()` con timeout y `try/catch`).
+  - `SEC-06`: validación de máximo 72 bytes UTF-8 vía `TextEncoder` en `passwordSchema` y `loginInputSchema` (`shared/src/auth.ts`).
+- **Bloque C (Bugs & Resiliencia Media — `MED-01`..`MED-22`):**
+  - *Auth & DB (`MED-01`..`MED-06`):* `requireVerified` responde `401` si `!user` o demo vencida; `POST /auth/refresh` borra la cookie solo ante `UnauthorizedError`; vinculación Google atómica (`FOR UPDATE` + `google_id IS NULL`), limpieza de tokens previos, `algorithms: ['RS256']` y fallback/truncado de `name`; `ipKeyGenerator` en `/auth/demo`; persistencia previa a Resend fuera de tx en `email-verification.service.ts` y pre-chequeo de token antes de `bcrypt` en `resetPassword`; bloqueo de `E2E_HOOKS=1` bajo `VERCEL` y normalización de `/` final en `CORS_ALLOWED_ORIGINS`.
+  - *Gastos, FX, Hábitos y Fechas/DST (`MED-07`..`MED-10`):* años acotados `1900–2100`, corrección de `shiftMonth`/`monthBounds` y sanitización/cota defensiva en `occurrencesFrom`/`occurrencesBetween`; `reports.service.ts` sin overflow `::numeric(14,2)`; PATCH parcial de hábitos con `targetDays: null`; ajuste *spring-forward* DST hacia adelante en `zonedDateTimeToUtc` y `to = addDays(today, 2)` en `dueReminders`.
+  - *Usuarios/Media & Notificaciones/QStash (`MED-11`..`MED-13`):* `userRateLimit`, orden de validación, límites de Multer (`fields: 0, parts: 1`) y timeout de 15 s en Cloudinary; `tickJobs` ejecuta `purgeDemoAccountsJob` primero y `purgeRateLimitsJob` al final, `listAlertUsers` filtra `email_verified = true`, demos vigentes y `failure_count < 10`, poda al llegar a `>= 10`, truncado de body agrupado `< 4 KB`, concurrencia/timeouts acotados y `maxDuration: 30` en `.vc-config.json`; `isKnownPushEndpoint` rechaza puertos no estándar/credenciales y exige claves base64url de 65 B (`p256dh`) y 16 B (`auth`).
+  - *Client & PWA (`MED-14`..`MED-22`):* `push-sw.js` endurecido contra payloads/URLs inválidas; `useServiceWorkerUpdate` con limpieza de listeners, soporte multi-pestaña y throttle en `visibilitychange`; `http.ts` con `tokenSent`, expiración ante `401` en retry/refresh y `.json().catch()`; consumo seguro de `state.from` en `PublicOnly`, limpieza de sesión en `ResetPasswordPage`, refresco real y `alreadyVerified` acotado en `VerifyEmailPage`, scrub de `?token=`; `RemindersPage`/`ReminderForm` con `Mode` por sección, `useId()` y toggles serializados; `TransactionForm` USD manual → automático y preview con `iibbRate` vigente; validación de horario silencioso sin prellenado en `NotificationPreferencesForm`; invalidación de caché de categorías/perfil y lock síncrono anti doble-submit (`useSubmit`, `DemoBanner`); `ThemeSync` en `App.tsx` sin FOUC y `<meta name="theme-color">` Hum dinámico.
+- **Bloque D (Tests & Edge Cases — `TST-A1`..`TST-A7` + D2):**
+  - Integridad y flakes (`D1`): test real contra el SDK `cloudinary` interceptando `https.request` (`TST-A1`), `createDolarApiFetcher` endurecido (`TST-A2`), `vi.useRealTimers()` en `email-verification.test.ts` (`TST-A3`), mock estricto y fixtures alineados en `client` (`TST-A4`), tests unitarios directos de `useServiceWorkerUpdate` (`TST-A5`), `e2e/global-setup.ts`, `NODE_ENV` en `playwright.config.ts` y fechas dinámicas (`TST-A6`), eliminación de aserciones por clases Tailwind/spies frágiles, reloj unificado, puerto efímero y fix del warning `act(...)` (`TST-A7`).
+  - Casos borde nuevos (`D2`) en los 4 paquetes (`shared` +33, `server` +49, `client` +45, `e2e` +16; **+143 tests nuevos**).
+- **Bloque E (Revisión Impeccable UI/UX — `UI-E1-01..14`, `UI-E2-01..11`, `UI-E3-01..05`):**
+  - `E1`: contraste dark mode (`ReminderCheck`, `stock-primary`, `--shadow-card`, `::selection`), Hub `"N vencidos"` en `text-danger`, foco/fallback en `Avatar`/`AvatarField`, inputs de hora `min-w-40` y labels visibles en `NotificationPreferencesForm`, copy actualizado (CU-18), íconos `nav.ts` en Hub/Modules, `UpdatePrompt` estático, resaltado de *Hoy* y *Vencidos*, mejoras de Auth (`PasswordField` toggle, `aria-busy`, divisor `DemoButton`), espaciado 390px y *"Limpiar"* en Splits/Payments.
+  - `E2`: resolución de colisión sticky `DemoBanner`/`Shell`, focus trap + scroll-lock + skip-link en `MobileDrawer`, filas en 2 líneas y botones `size-11` en `ExpensesPage`, `Button variant="danger"` (conservando `"Confirmar"`), `Switch` dark/44px, `<li>` sin `aria-label` (`UI-E2-06`), `GoogleButton` responsive/dark, `SegmentedControl` con flechas y grupo nombrado de días (`Lu..Do`), etiquetas accesibles en español y `size-11` en selectores de ícono/color, `QuickActions` con *"Nuevo recordatorio"* y `data-hide-fab`, primitivos `Skeleton`/`LoadingRegion`/`QueryError` con *"Reintentar"*.
+  - `E3`: Hero oscuro `stock-ink` y grilla 3+2 en `LandingPage`, barra compacta de 1 línea en `RemindersPage`, secciones `.card p-6` + detectar zona horaria + preview de tema en `ProfilePage`, pill pera *"Recomendada"* + `"frente a pagar en efectivo"` en `PaymentsPage`, paleta Hum propia en categorías y hábitos.
+- **Bloque F1 (`Documents/spec.md`):** alineaciones de CU-12/CU-13 (guardar antes de enviar, fuera de tx), `POST /auth/refresh` (borra cookie solo en `401`), tope/rate limit Web Push y validación `MED-13`, límite de 72 bytes UTF-8, `purgeRateLimitsJob` en `tickJobs`, borrado explícito de `transactions` antes de `users` en `purgeDemoAccountsJob`, migraciones `0000 a 0011` y nota de headers de seguridad SPA.
+
+### Pendientes resueltos en esta sesión
+
+Todos resueltos en el working tree de `develop` (Sesión 12, pendientes de commit manual del usuario) y retirados de [`pendientes.md`](./pendientes.md):
+
+- Conexión de DB sostenida durante el envío de mail por Resend en `email-verification.service.ts` y `password-reset.service.ts` (`SEC-03`, `MED-05`).
+- Purga de `rate_limits` dentro de la request por contador en RAM (`F1.3`, movida a `purgeRateLimitsJob` en `tickJobs`).
+- Regla de `vercel.json` para `/api` sin barra final (ya resuelto en `scripts/build-vercel.mjs:62`, depurado en `T-04`).
+- `webServer` de Playwright sin fijar `NODE_ENV` (`TST-A6`, `playwright.config.ts`).
+- Paleta propia Hum para categorías y hábitos (`UI-E3-05`).
+- _Skeletons_ de carga en lugar de `"Cargando…"` (`UI-E2-11`).
+- Accesibilidad: navegación por flechas en `radiogroup` (`SegmentedControl`), grupo de días nombrado en `HabitForm` y eliminación de `aria-label` en `<li>` (`UI-E2-06`, `UI-E2-08`).
+- Copy de ahorro en Cómo pagar: `"frente a Efectivo"` → `"frente a pagar en efectivo"` (`UI-E3-04`).
+- Filtro de `weekdays` inválidos en `occurrencesBetween` en `shared` (`MED-07`, `TST-022`).
+
+### Gate final
+
+- **`pnpm gate`: 100 % en verde** — `shared` **251** (16 archivos), `server` **593** (34 archivos), `client` **320** (31 archivos), `E2E` **96** (Desktop + Mobile) — **1,260 tests** (+143 nuevos vs cierre Sesión 11).
+- **`pnpm build:vercel`: PASS** (headers `SEC-02` verificados en `.vercel/output/config.json` y `maxDuration: 30` en `.vercel/output/functions/api.func/.vc-config.json`).
+- **Estado del repositorio:** cambios en el working tree de `develop` listos para revisión y commit del usuario (sin `git commit` ni `git push` automáticos). Se limpió `odd/audit-session-12/` al cierre.
+
+---
+
 ## Sesión 11 — cuenta demo
 
 ### Resumen

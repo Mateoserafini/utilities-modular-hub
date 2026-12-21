@@ -4,7 +4,7 @@
 >
 > Prioridad: **Alta** = antes de publicar lo último o riesgo de seguridad · **Media** = conviene antes de sumar módulos · **Baja** = cuando haya tiempo · **Futuro** = ideas y preparación, sin fecha.
 >
-> Última actualización: Sesión 10.
+> Última actualización: Sesión 12.
 
 ## Cómo retomar la próxima sesión
 
@@ -17,7 +17,7 @@
 7. Para publicar, en este orden: (1) migraciones nuevas a Neon con `pnpm db:migrate:prod` (crea el respaldo y usa la URL **directa** sin mostrarla); (2) variables nuevas en Vercel; (3) `develop` → `production` por fast-forward y push; (4) igualar `main`.
 8. Neon y Vercel: las CLIs por `npx` (`npx neonctl`, `npx vercel`) ya tienen la sesión iniciada en esta máquina. En Vercel Hobby los logs de ejecución duran cerca de 1 hora: `npx vercel logs --deployment <url> -s 55m --json`.
 9. El CI de GitHub Actions corre `pnpm gate` en cada push a `develop`.
-10. Estado al cierre de la Sesión 10: `develop` en `8739681` con la fase 3 de notificaciones (CU-18, migración `0009`) sin publicar; `production` sigue en `1894df4`. Gate: shared 217, client 263, server 514, E2E 78. Para sumar otro módulo, seguir el checklist "Agregar un módulo" de `CLAUDE.md`.
+10. Estado al cierre de la Sesión 12: cambios de auditoría integral (seguridad, resiliencia, tests, Impeccable UI/UX y convivencia Antigravity) en el working tree de `develop`, listos para revisión y commit (migraciones `0010` y `0011` pendientes de publicar si no se aplicaron aún). Gate: shared 251, server 593, client 320, E2E 96 (1,260 tests). Para sumar otro módulo, seguir el checklist "Agregar un módulo" de `CLAUDE.md`.
 
 ## Próximos pasos recomendados
 
@@ -101,10 +101,6 @@ Nada abierto con prioridad alta.
 
 ## Media
 
-### Review de los arreglos de auth de la sesión 10 (`review-14a9a0a44c23cafd`, no bloquean)
-
-- **El reenvío de verificación y el reseteo sostienen una conexión de la base mientras sale el mail.** El candado por usuario vive lo que la transacción, y la transacción espera a Resend (hasta 5 s). Está acotado a una conexión por usuario y a los límites por hora, pero muchos usuarios distintos a la vez con Resend lento podrían agotar el pool. Dónde: `email-verification.service.ts` (`resendVerification`) y `password-reset.service.ts` (`sendAndIssue`). _Propuesta:_ si aparece en los logs, sacar el envío de la transacción con un registro de "envío en curso".
-
 ### Review de la cuenta demo (`review-dc17238cc530c72c`, no bloquean)
 
 - **El candado global de alta de cuentas demo es bloqueante y cubre todo el seeding:** las altas simultáneas se encolan ocupando conexiones del pool. _Propuesta:_ `pg_try_advisory_xact_lock` y `503` si está tomado, o sacar el seeding del candado (contar e insertar el usuario bajo candado, sembrar después).
@@ -112,6 +108,13 @@ Nada abierto con prioridad alta.
 - **El purge de cuentas demo es un solo `DELETE` sin lotes:** si QStash deja de llamar un tiempo, el siguiente tick borra todo junto. _Propuesta:_ borrar de a lotes (por ejemplo 100 por tick).
 - **`forgot-password` con un email demo responde `403`** y eso revela que es demo; los emails son sintéticos (`@demo.invalid`), así que no expone nada privado.
 - **`expirationSeconds` usa `Date.now()` y no el reloj inyectado:** solo afecta a tests con reloj adelantado.
+
+### Revisión de la Sesión 12 (no bloquean)
+
+- **Tope de dispositivos push (`409`) sin mensaje propio en el client:** al pasar de 10 dispositivos (2 en la demo) se ve un error genérico. _Propuesta:_ mostrar "Llegaste al máximo de dispositivos; desactivá uno".
+- **`rate_limits` solo se purga en el tick de QStash:** si QStash deja de llamar, la tabla crece. _Propuesta:_ aceptarlo o volver a un purge ocasional en la request.
+- **CSP sin fase de prueba:** se publicó directo (sin `Content-Security-Policy-Report-Only`); un dominio faltante se vería como algo roto. Revisar la consola del navegador en producción.
+- **HSTS con `includeSubDomains`:** cualquier subdominio de `matuserafini.com` sin HTTPS quedaría inaccesible.
 
 ## Deuda técnica asumida (tapones a revisar)
 
@@ -122,7 +125,6 @@ Cosas que se dejaron a propósito de una forma "suficiente por ahora". No son er
 | Rate limit en la misma base que la app y con falla mixta (D7)                                | Sin dependencias nuevas; con la base caída el login falla igual      | Logs `auth.rate_limit.store_error` frecuentes o tráfico alto  | Store dedicado (Redis/Upstash) o rate limit en el edge de Vercel |
 | Envío de mails dentro de la request, sin cola ni reintentos                                  | Backend stateless sin cron                                           | Resend lento o caído, quejas de mails que no llegan           | Cola/worker (Vercel Queues, QStash) o reintentos con backoff     |
 | Diferencia de tiempo en `forgot-password` entre cuenta existente e inexistente               | Solo la existente manda un mail; igualarlo exigiría una cola         | Indicios de enumeración de cuentas                            | Mail fuera de la request (cola) o igualar el tiempo              |
-| Purge de `rate_limits` dentro de la request (cada 50 incrementos; con índice en `reset_at` desde la `0010`)  | Sin cron en Vercel; el volumen es chico                              | Picos de latencia en el auth                                  | Índice en `reset_at` o limpieza fuera del camino caliente        |
 | Un `decrement` fallido del rate limit durante una caída de Resend y de la base gasta un intento | Decisión tuya (Sesión 10): doble caída, cuesta un intento | Quejas de límite alcanzado sin haber recibido mails | Reintentar el decrement una vez |
 | `requireVerified` consulta la base en cada pedido privado                                    | El estado nunca queda desactualizado                                 | Latencia o costo de Neon en aumento                           | Claim en el JWT con refresh al verificar, o caché corta          |
 | Cuenta regresiva de 60 s que reinicia en cada carga                                          | El server es la autoridad                                            | Quejas de espera innecesaria                                  | Que el server informe los segundos restantes                     |
@@ -147,12 +149,8 @@ Cosas que se dejaron a propósito de una forma "suficiente por ahora". No son er
 - **Detalles menores de la revisión de M0:**
   - Otros errores del parser de JSON (encoding no soportado, request abortada) responden 500 en vez de 4xx.
   - El manejador de errores no verifica `res.headersSent`.
-  - La regla de `vercel.json` sirve `index.html` también para `/api` sin barra final.
   - La ruta de prueba `/__echo` depende solo de `NODE_ENV === 'test'`.
-  - El `webServer` de los E2E no fija `NODE_ENV`.
 - **Diseño (hallmark):**
-  - Paleta propia para categorías y hábitos (gate 74): hoy son los colores por defecto de Tailwind; cambiarlos exige tocar tests validados que los nombran, así que necesita tu OK.
-  - _Skeletons_ de carga con la forma de lo que viene, en lugar de "Cargando…".
   - Revisión final de hallmark en contexto limpio (no se corrió, para ahorrar consumo) y modo _render_ de sloplint (necesita `puppeteer-core`).
 - **El hook del aviso de versión nueva no tiene test en navegador real:** `client/src/app/pwa/useServiceWorkerUpdate.ts`. _Propuesta:_ verificarlo a mano en el próximo deploy o agregar un test de Playwright contra el build de producción.
 - **La cuenta regresiva arranca en 60 s en cada carga de la pantalla:** `CheckEmailPage`, aunque el servidor ya haya contado parte de la espera. _Propuesta:_ que el server devuelva los segundos que faltan (por ejemplo en la sesión o en un GET).
@@ -169,12 +167,15 @@ Cosas que se dejaron a propósito de una forma "suficiente por ahora". No son er
 ### Revisión de módulos (sesión 7)
 
 - **Desglose de impuestos de tarjeta:** los componentes se redondean por separado y pueden diferir en 0,01 del total. Dónde: `shared/src/card-rate.ts:58-75`. _Propuesta:_ que el último componente sea el total menos la suma de los demás.
-- **Accesibilidad:** los `radiogroup` no se mueven con las flechas (`Segmented` de `TransactionForm`, `HabitForm`, `CategoryForm`); el grupo de días de `HabitForm` no tiene nombre; el `aria-label` del `li` en `PaymentsPage.tsx:263` oculta su contenido. _Propuesta:_ navegación con flechas, nombre al grupo y sacar el `aria-label` del `li`.
-- **Texto de ahorro en Cómo pagar:** "Ahorrás $X frente a Efectivo" debería decir "frente a pagar en efectivo". Dónde: `PaymentsPage.tsx:277` y el test `payments.test.tsx:74` (cambio de requerimiento a registrar antes de tocarlo).
 - **Módulos desactivados:** el server no bloquea las APIs de un módulo desactivado (CU-04 pide solo ocultarlo en la UI) y `useModuleEnabled` asume `true` mientras carga (`useMe.ts:49`), con parpadeo o redirección. _Propuesta:_ documentar la decisión en el spec y mostrar un estado de carga.
 - **Cotización:** DolarApi `venta` se parsea como float y luego `toFixed(4)`. Dónde: `server/src/modules/exchange-rates/dolar-api.ts:27`. _Propuesta:_ aceptar un decimal en texto o validar que tenga como mucho 4 decimales.
-- **Recordatorios, aviso del verificador:** una fila editada a mano con `weekdays` fuera de 0–6 podría colgar la generación de ocurrencias; la base no impone el rango 0–6 ni la unicidad. Dónde: `reminders.weekdays` (migración `0007`) y `occurrencesBetween` en `shared`. _Propuesta:_ `CHECK` del rango y de la unicidad, y filtrar valores inválidos en `occurrencesBetween`.
 - **Recordatorios, aviso de la review:** deshacer una marca no valida la fecha (a diferencia de marcar). Despreciable: borrar una marca que no existe no cambia nada. _Propuesta:_ validar igual que en `complete` si se toca el módulo.
+
+### Auditoría integral (sesión 12)
+
+- **Backend (pospuestos Baja):** condiciones de carrera aisladas `23503`/borrado concurrente en rutas secundarias (`SRV-018`); guard defensivo de bucle infinito en `habits/streaks.ts` ante datos corruptos en DB (`SRV-019`); segundos en el nombre de backup y timeouts explícitos en `scripts/migrate-prod.mjs` (`SRV-022`).
+- **Client & PWA (pospuestos Baja):** limpiar `time`/`recurrence` al vaciar la fecha en `ReminderForm` (`CLI-020`); deriva de "hoy" al cruzar medianoche con la pestaña abierta (`CLI-021`); botón de reintento ante error VAPID no-503 (`CLI-022`); reset de `remove.error` y mostrar error de `HabitRow` en Hub (`CLI-024`); badge monocromo transparente para notificaciones en Android (`CLI-025`); `try/catch` en `Intl.supportedValuesOf` y `ErrorBoundary` global (`CLI-026`); `navigate('/register', { replace: true })` en `DemoBanner` (`CLI-031`).
+- **UI (pospuesto Baja):** unificar componente `StatusNotice` para avisos `role="status"` (`IMP-040`).
 
 ## Notificaciones y calendario (fases 2–4)
 
