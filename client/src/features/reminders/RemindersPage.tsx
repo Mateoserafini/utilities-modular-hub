@@ -1,25 +1,22 @@
-import { Pencil, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { classifyReminders, type Reminder, type ReminderOccurrence } from '@hub/shared';
-import { Button } from '../../core/components/Button';
 import { PageHeader } from '../../core/components/PageHeader';
+import { SegmentedControl } from '../../core/components/SegmentedControl';
 import { LoadingRegion, QueryError, Skeleton } from '../../core/components/Skeleton';
 import { FormError } from '../auth/FormError';
 import { absoluteDate, recurrenceLabel, relativeDate } from './labels';
-import { ReminderCheck, errorMessage } from './ReminderCheck';
+import { ReminderCalendar } from './calendar/ReminderCalendar';
+import { errorMessage } from './ReminderCheck';
 import { ReminderForm } from './ReminderForm';
-import {
-  useCreateReminder,
-  useDeleteReminder,
-  useReminders,
-  useUpdateReminder,
-} from './useReminders';
+import { ReminderRow, useReminderRows } from './ReminderRow';
+import { useCreateReminder, useReminders } from './useReminders';
 
-type Mode =
-  | { kind: 'idle' }
-  | { kind: 'edit'; id: string; section: string }
-  | { kind: 'confirm'; id: string; section: string };
+type View = 'lista' | 'calendario';
+const VIEW_OPTIONS = [
+  { value: 'lista', label: 'Lista' },
+  { value: 'calendario', label: 'Calendario' },
+] as const;
 
 function metaOf(occurrence: ReminderOccurrence<Reminder>, today: string): string {
   const { reminder, date } = occurrence;
@@ -29,14 +26,15 @@ function metaOf(occurrence: ReminderOccurrence<Reminder>, today: string): string
 }
 
 export function RemindersPage() {
-  const { data, isPending, isError, refetch } = useReminders();
   const [params, setParams] = useSearchParams();
+  const vista = params.get('vista');
+  const calendarMode = vista === 'mes' || vista === 'semana' ? vista : null;
+  const { data, isPending, isError, refetch } = useReminders(calendarMode === null);
   const [expandCreate, setExpandCreate] = useState(() => params.get('nuevo') === '1');
-  const [mode, setMode] = useState<Mode>({ kind: 'idle' });
+  const rows = useReminderRows();
+  const { remove } = rows;
   const [formKey, setFormKey] = useState(0);
   const create = useCreateReminder();
-  const update = useUpdateReminder();
-  const remove = useDeleteReminder();
 
   useEffect(() => {
     if (!params.has('nuevo')) return;
@@ -44,8 +42,29 @@ export function RemindersPage() {
       setExpandCreate(true);
       setFormKey((k) => k + 1);
     }
-    setParams({}, { replace: true });
+    // Solo se quita `nuevo`: `vista` y `fecha` del calendario se conservan.
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('nuevo');
+        return next;
+      },
+      { replace: true },
+    );
   }, [params, setParams]);
+
+  function changeView(view: View) {
+    if ((view === 'calendario') === (calendarMode !== null)) return;
+    setParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (view === 'calendario') next.set('vista', 'mes');
+      else {
+        next.delete('vista');
+        next.delete('fecha');
+      }
+      return next;
+    });
+  }
 
   const sections = data ? classifyReminders(data.reminders, data.today) : null;
   const allEmpty =
@@ -56,88 +75,17 @@ export function RemindersPage() {
       sections.undated.length ===
       0;
 
-  const close = () => {
-    setMode({ kind: 'idle' });
-    update.reset();
-    remove.reset();
-  };
-
   function renderRow(occurrence: ReminderOccurrence<Reminder>, today: string, section: string) {
-    const { reminder, date, done } = occurrence;
-    const isTarget = mode.kind !== 'idle' && mode.id === reminder.id && mode.section === section;
-    if (mode.kind === 'edit' && isTarget) {
-      return (
-        <li key={reminder.id}>
-          <ReminderForm
-            title={`Editar ${reminder.title}`}
-            initial={reminder}
-            submitLabel="Guardar"
-            pending={update.isPending}
-            error={errorMessage(update.error)}
-            onCancel={close}
-            onSubmit={(input) => update.mutate({ id: reminder.id, input }, { onSuccess: close })}
-          />
-        </li>
-      );
-    }
-    const meta = metaOf(occurrence, today);
+    const { date } = occurrence;
     return (
-      <li key={reminder.id} className="flex flex-wrap items-center gap-3 py-3">
-        <ReminderCheck reminder={reminder} date={date} done={done} />
-        <div className="min-w-0 flex-1">
-          <p
-            className={`text-base font-semibold break-words ${done ? 'line-through opacity-60' : ''}`}
-          >
-            {reminder.title}
-          </p>
-          {meta && (
-            <p className="text-sm text-ink-muted" title={date ? absoluteDate(date) : undefined}>
-              {meta}
-            </p>
-          )}
-          {reminder.notes && <p className="text-sm break-words text-ink-muted">{reminder.notes}</p>}
-        </div>
-        {mode.kind === 'confirm' && isTarget ? (
-          <div className="flex flex-wrap items-center justify-end gap-2 sm:shrink-0">
-            <Button variant="ghost" onClick={close}>
-              Cancelar
-            </Button>
-            <Button
-              variant="danger"
-              disabled={remove.isPending}
-              onClick={() => remove.mutate(reminder.id, { onSuccess: close })}
-            >
-              Confirmar
-            </Button>
-          </div>
-        ) : (
-          <div className="-mr-2 flex shrink-0 items-center">
-            <button
-              type="button"
-              aria-label={`Editar ${reminder.title}`}
-              onClick={() => {
-                update.reset();
-                remove.reset();
-                setMode({ kind: 'edit', id: reminder.id, section });
-              }}
-              className="grid size-11 cursor-pointer place-items-center rounded-stock text-ink-muted hover:bg-sunken hover:text-ink active:bg-paper-3"
-            >
-              <Pencil aria-hidden size={18} />
-            </button>
-            <button
-              type="button"
-              aria-label={`Eliminar ${reminder.title}`}
-              onClick={() => {
-                remove.reset();
-                setMode({ kind: 'confirm', id: reminder.id, section });
-              }}
-              className="grid size-11 cursor-pointer place-items-center rounded-stock text-ink-muted hover:bg-sunken hover:text-danger active:bg-paper-3"
-            >
-              <Trash2 aria-hidden size={18} />
-            </button>
-          </div>
-        )}
-      </li>
+      <ReminderRow
+        key={occurrence.reminder.id}
+        occurrence={occurrence}
+        section={section}
+        rows={rows}
+        meta={metaOf(occurrence, today)}
+        {...(date ? { metaTitle: absoluteDate(date) } : {})}
+      />
     );
   }
 
@@ -176,54 +124,67 @@ export function RemindersPage() {
         Anotá lo que no querés olvidar, con fecha o sin ella.
       </PageHeader>
       <div className="flex max-w-4xl flex-col gap-4">
-        <ReminderForm
-          key={formKey}
-          title="Nuevo recordatorio"
-          submitLabel="Agregar"
-          compact
-          defaultExpanded={expandCreate}
-          pending={create.isPending}
-          error={errorMessage(create.error)}
-          onSubmit={(input) =>
-            create.mutate(input, {
-              onSuccess: () => {
-                create.reset();
-                setExpandCreate(false);
-                setFormKey((k) => k + 1);
-              },
-            })
-          }
+        <SegmentedControl
+          label="Vista"
+          options={VIEW_OPTIONS}
+          value={calendarMode ? 'calendario' : 'lista'}
+          onChange={changeView}
+          className="self-start"
         />
-
-        {isPending && (
-          <LoadingRegion className="card flex flex-col gap-3 p-5">
-            <Skeleton className="h-11 w-full" />
-            <Skeleton className="h-11 w-full" />
-          </LoadingRegion>
-        )}
-        {isError && (
-          <QueryError
-            message="No se pudieron cargar los recordatorios."
-            onRetry={() => void refetch()}
-          />
-        )}
-        {data && data.reminders.length === 0 && (
-          <p className="text-sm text-ink-muted">
-            Todavía no anotaste nada. Agregá tu primer recordatorio arriba.
-          </p>
-        )}
-        {data && data.reminders.length > 0 && allEmpty && (
-          <p className="text-sm text-ink-muted">No tenés nada pendiente.</p>
-        )}
-        {data && sections && data.reminders.length > 0 && !allEmpty && (
+        {calendarMode ? (
+          <ReminderCalendar mode={calendarMode} />
+        ) : (
           <>
-            {renderSection('Vencidos', sections.overdue, data.today)}
-            {renderSection('Hoy', sections.today, data.today, 'No tenés nada para hoy.')}
-            {renderSection('Próximos', sections.upcoming, data.today)}
-            {renderSection('Sin fecha', sections.undated, data.today)}
+            <ReminderForm
+              key={formKey}
+              title="Nuevo recordatorio"
+              submitLabel="Agregar"
+              compact
+              defaultExpanded={expandCreate}
+              pending={create.isPending}
+              error={errorMessage(create.error)}
+              onSubmit={(input) =>
+                create.mutate(input, {
+                  onSuccess: () => {
+                    create.reset();
+                    setExpandCreate(false);
+                    setFormKey((k) => k + 1);
+                  },
+                })
+              }
+            />
+
+            {isPending && (
+              <LoadingRegion className="card flex flex-col gap-3 p-5">
+                <Skeleton className="h-11 w-full" />
+                <Skeleton className="h-11 w-full" />
+              </LoadingRegion>
+            )}
+            {isError && (
+              <QueryError
+                message="No se pudieron cargar los recordatorios."
+                onRetry={() => void refetch()}
+              />
+            )}
+            {data && data.reminders.length === 0 && (
+              <p className="text-sm text-ink-muted">
+                Todavía no anotaste nada. Agregá tu primer recordatorio arriba.
+              </p>
+            )}
+            {data && data.reminders.length > 0 && allEmpty && (
+              <p className="text-sm text-ink-muted">No tenés nada pendiente.</p>
+            )}
+            {data && sections && data.reminders.length > 0 && !allEmpty && (
+              <>
+                {renderSection('Vencidos', sections.overdue, data.today)}
+                {renderSection('Hoy', sections.today, data.today, 'No tenés nada para hoy.')}
+                {renderSection('Próximos', sections.upcoming, data.today)}
+                {renderSection('Sin fecha', sections.undated, data.today)}
+              </>
+            )}
+            {remove.error && <FormError message={errorMessage(remove.error)} />}
           </>
         )}
-        {remove.error && <FormError message={errorMessage(remove.error)} />}
       </div>
     </>
   );

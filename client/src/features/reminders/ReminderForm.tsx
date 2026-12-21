@@ -18,6 +18,8 @@ interface Props {
   /** Nombre accesible del formulario ("Nuevo recordatorio" / "Editar …"). */
   title: string;
   initial?: Reminder;
+  /** Fecha cargada en un alta (ej. el día elegido del calendario). */
+  defaultDate?: string;
   submitLabel: string;
   /** En el alta de Recordatorios arranca en 1 línea y despliega los campos secundarios con "Más opciones". */
   compact?: boolean;
@@ -31,6 +33,7 @@ interface Props {
 export function ReminderForm({
   title,
   initial,
+  defaultDate,
   submitLabel,
   compact = false,
   defaultExpanded = false,
@@ -44,7 +47,7 @@ export function ReminderForm({
   const notifyId = useId();
   const [expanded, setExpanded] = useState(!compact || defaultExpanded);
   const [text, setText] = useState(initial?.title ?? '');
-  const [date, setDate] = useState(initial?.date ?? '');
+  const [date, setDate] = useState(initial?.date ?? defaultDate ?? '');
   const [time, setTime] = useState(initial?.time ?? '');
   const [recurrence, setRecurrence] = useState<Recurrence>(initial?.recurrence ?? 'none');
   const [weekdays, setWeekdays] = useState<number[]>(initial?.weekdays ?? []);

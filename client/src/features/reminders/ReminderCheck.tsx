@@ -13,10 +13,12 @@ interface Props {
   date: string | null;
   done: boolean;
   size?: 'md' | 'lg';
+  /** Una ocurrencia futura de un recordatorio que se repite todavía no se puede tachar. */
+  disabled?: boolean;
 }
 
 /** Check de un toque: tacha (o destilda) una ocurrencia, o el recordatorio único. */
-export function ReminderCheck({ reminder, date, done, size = 'md' }: Props) {
+export function ReminderCheck({ reminder, date, done, size = 'md', disabled = false }: Props) {
   const toggle = useToggleReminder(reminder.id);
   const recurring = reminder.recurrence !== 'none';
   const dimension = size === 'lg' ? 'size-12' : 'size-11';
@@ -26,7 +28,7 @@ export function ReminderCheck({ reminder, date, done, size = 'md' }: Props) {
         type="button"
         aria-pressed={done}
         aria-label={done ? `Desmarcar ${reminder.title}` : `Marcar ${reminder.title} como hecho`}
-        disabled={toggle.isPending}
+        disabled={disabled || toggle.isPending}
         onClick={() =>
           toggle.mutate({
             id: reminder.id,

@@ -1,11 +1,25 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CreateReminderInput, Reminder } from '@hub/shared';
 import * as api from './api';
 
 export const REMINDERS_KEY = ['reminders'] as const;
 
-export function useReminders() {
-  return useQuery({ queryKey: REMINDERS_KEY, queryFn: api.fetchReminders });
+export function useReminders(enabled = true) {
+  return useQuery({ queryKey: REMINDERS_KEY, queryFn: api.fetchReminders, enabled });
+}
+
+/**
+ * Recordatorios con las marcas del rango visible del calendario. La clave cuelga de REMINDERS_KEY,
+ * así que crear, tachar, editar o eliminar lo vuelve a pedir; nunca se escribe en él una respuesta
+ * de esas acciones (solo trae las marcas de la ventana de 60 días).
+ */
+export function useReminderRange(from: string | null, to: string | null) {
+  return useQuery({
+    queryKey: [...REMINDERS_KEY, 'range', from, to],
+    queryFn: () => api.fetchReminderRange(from!, to!),
+    enabled: from !== null && to !== null,
+    placeholderData: keepPreviousData,
+  });
 }
 
 /** Reemplaza el recordatorio actualizado en la lista sin volver a pedirla entera. */
@@ -31,11 +45,16 @@ export function useCreateReminder() {
 }
 
 export function useUpdateReminder() {
+  const client = useQueryClient();
   const replace = useReplace();
   return useMutation({
     mutationFn: ({ id, input }: { id: string; input: CreateReminderInput }) =>
       api.updateReminder(id, input),
-    onSuccess: replace,
+    onSuccess: (reminder) => {
+      replace(reminder);
+      // El calendario no usa esa respuesta: vuelve a pedir su rango.
+      void client.invalidateQueries({ queryKey: REMINDERS_KEY });
+    },
   });
 }
 

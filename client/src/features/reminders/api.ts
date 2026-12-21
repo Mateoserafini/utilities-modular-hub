@@ -20,6 +20,14 @@ export async function fetchReminders(): Promise<RemindersState> {
   return { reminders: data, today: meta.today };
 }
 
+/** Lista con las marcas de `[from, to]` (inclusivo, hasta 62 días) en lugar de la ventana de 60 días. */
+export async function fetchReminderRange(from: string, to: string): Promise<RemindersState> {
+  const { data, meta } = await apiRequest(`${BASE}?from=${from}&to=${to}`, {
+    schema: reminderListResponseSchema,
+  });
+  return { reminders: data, today: meta.today };
+}
+
 export async function createReminder(input: CreateReminderInput): Promise<Reminder> {
   return (await apiRequest(BASE, { method: 'POST', body: input, schema: reminderResponseSchema }))
     .data;
