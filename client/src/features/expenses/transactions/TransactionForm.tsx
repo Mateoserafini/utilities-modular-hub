@@ -198,7 +198,7 @@ export function TransactionForm(props: Props) {
       />
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="grid grid-cols-[6rem_minmax(0,1fr)] gap-2">
+        <div className="grid grid-cols-[7rem_minmax(0,1fr)] gap-2">
           {canUseUsd ? (
             <div className="flex flex-col gap-1.5">
               <label htmlFor={currencyId} className="text-sm font-medium">
