@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Tags } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router';
 import { classifyReminders, type Reminder, type ReminderOccurrence } from '@hub/shared';
@@ -36,12 +36,15 @@ export function RemindersPage() {
   const { remove } = rows;
   const [formKey, setFormKey] = useState(0);
   const create = useCreateReminder();
+  // Si la página ya se montó con el alta abierta, no hace falta volver a montar el formulario.
+  const openedOnMount = useRef(expandCreate);
 
   useEffect(() => {
     if (!params.has('nuevo')) return;
     if (params.get('nuevo') === '1') {
       setExpandCreate(true);
-      setFormKey((k) => k + 1);
+      if (openedOnMount.current) openedOnMount.current = false;
+      else setFormKey((k) => k + 1);
     }
     // Solo se quita `nuevo`: `vista` y `fecha` del calendario se conservan.
     setParams(
@@ -67,7 +70,10 @@ export function RemindersPage() {
     });
   }
 
-  const sections = data ? classifyReminders(data.reminders, data.today) : null;
+  // Con una fila abierta no se reclasifica: cambiar de sección borraría lo que se está escribiendo.
+  const [today, setToday] = useState(data?.today);
+  if (data && rows.mode.kind === 'idle' && today !== data.today) setToday(data.today);
+  const sections = data ? classifyReminders(data.reminders, today ?? data.today) : null;
   const allEmpty =
     sections !== null &&
     sections.overdue.length +

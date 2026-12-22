@@ -5,6 +5,7 @@ import { ApiRequestError, refreshSession } from '../../core/api/http';
 import { verifyEmail } from './api';
 import { AuthLayout } from './AuthLayout';
 import { FormError } from './FormError';
+import { StatusNotice } from '../../core/components/StatusNotice';
 
 const INVALID_LINK = 'El link de verificación no es válido o venció. Pedí uno nuevo.';
 
@@ -77,14 +78,14 @@ export function VerifyEmailPage() {
     <AuthLayout title="Verificar email">
       {result.status === 'pending' && <p className="text-ink-muted">Verificando tu email…</p>}
       {result.status === 'verified' && (
-        <p role="status" className="font-semibold text-positive">
+        <StatusNotice variant="page">
           ¡Listo! Tu email quedó verificado.
-        </p>
+        </StatusNotice>
       )}
       {alreadyVerified && (
-        <p role="status" className="font-semibold text-positive">
+        <StatusNotice variant="page">
           Tu email ya está verificado.
-        </p>
+        </StatusNotice>
       )}
       {result.status === 'error' && !alreadyVerified && <FormError message={result.message} />}
       {result.status !== 'pending' && state.status !== 'loading' && (

@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router';
 import { groupOccurrencesByDay, monthGrid, weekOf } from '@hub/shared';
 import { Button } from '../../../core/components/Button';
@@ -62,6 +62,25 @@ export function ReminderCalendar({ mode }: { mode: Mode }) {
     );
   }
   const go = (fecha: string) => update({ fecha }, true);
+  // Al usar el detalle, su día queda fijo: si cambia "hoy" no se pierde lo que se está escribiendo.
+  const pinDay = () => {
+    if (fromUrl === null && selected) go(selected);
+  };
+
+  // En el celular la semana apila 7 días y el detalle queda abajo: al tocar uno se lo trae.
+  const detailRef = useRef<HTMLDivElement>(null);
+  const reveal = useRef<string | null>(null);
+  const openFromWeek = (fecha: string) => {
+    // Desde `lg` la semana es una fila de 7 columnas y el detalle ya está a la vista.
+    if (!window.matchMedia?.('(min-width: 64rem)').matches) reveal.current = fecha;
+    go(fecha);
+  };
+  useEffect(() => {
+    if (reveal.current === null || reveal.current !== selected) return;
+    reveal.current = null;
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    detailRef.current?.scrollIntoView?.({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+  });
 
   const month = selected?.slice(0, 7) ?? '';
   const week = selected ? weekOf(selected) : [];
@@ -139,15 +158,23 @@ export function ReminderCalendar({ mode }: { mode: Mode }) {
               onSelect={go}
             />
           ) : (
-            <WeekView days={week} selected={selected} today={today} byDay={byDay} onSelect={go} />
+            <WeekView
+              days={week}
+              selected={selected}
+              today={today}
+              byDay={byDay}
+              onSelect={openFromWeek}
+            />
           )}
-          <DayDetail
-            key={selected}
-            date={selected}
-            items={byDay[selected] ?? []}
-            today={today}
-            stale={range.isPlaceholderData}
-          />
+          <div ref={detailRef} onFocusCapture={pinDay} className="scroll-mt-32">
+            <DayDetail
+              key={selected}
+              date={selected}
+              items={byDay[selected] ?? []}
+              today={today}
+              stale={range.isPlaceholderData}
+            />
+          </div>
         </>
       )}
     </div>

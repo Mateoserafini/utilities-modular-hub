@@ -12,6 +12,7 @@ import { CardPreferences } from './CardPreferences';
 import { NotificationPreferencesForm } from './notifications/NotificationPreferencesForm';
 import { NotificationsSection } from './notifications/NotificationsSection';
 import { useMe, useUpdateMe } from './useMe';
+import { StatusNotice } from '../../core/components/StatusNotice';
 
 function timeZones(current: string): string[] {
   try {
@@ -154,9 +155,9 @@ function ProfileForm({ me }: { me: Me }) {
       </fieldset>
       <FormError message={error} />
       {update.isSuccess && (
-        <p role="status" className="text-sm font-semibold text-positive">
+        <StatusNotice variant="saved">
           Cambios guardados.
-        </p>
+        </StatusNotice>
       )}
       <Button type="submit" disabled={update.isPending} aria-busy={update.isPending} className="self-start">
         {update.isPending ? 'Guardando…' : 'Guardar cambios'}

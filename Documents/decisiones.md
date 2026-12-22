@@ -49,6 +49,8 @@ Módulo nuevo "Grupos" (CU-22): gastos compartidos entre usuarios de la app, con
 - `client`: `meOk` (`client/src/test/api-mock.ts`) suma `groups`; los tests que apagan "todos" los módulos a mano (`hub.test.tsx`, `hub-reminders.test.tsx`, `reminders/__tests__/category-fixtures.ts`) también tienen que apagarlo si el Resumen lo muestra.
 - E2E: los locators que choquen con "Grupos" usan `exact: true`.
 
+**e) El badge de las notificaciones es monocromo** (`CLI-025`, pendiente resuelto; autorizado). Android usa solo la transparencia del badge, así que el ícono de la app se veía como un cuadrado lleno. Pasa a `/icons/badge-96.png`, blanco sobre transparente; el ícono grande no cambia. En `client/src/app/pwa/__tests__/push-sw.test.ts` cambia solo el `badge` esperado.
+
 ---
 
 ## Sesión 14 — categorías de recordatorios

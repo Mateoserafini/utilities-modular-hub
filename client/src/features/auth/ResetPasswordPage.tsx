@@ -8,6 +8,7 @@ import { AuthLayout } from './AuthLayout';
 import { FormError } from './FormError';
 import { PasswordField } from './PasswordField';
 import { useSubmit } from './useSubmit';
+import { StatusNotice } from '../../core/components/StatusNotice';
 
 const INVALID_LINK =
   'El link para restablecer la contraseña no es válido o venció. Pedí uno nuevo.';
@@ -55,9 +56,9 @@ export function ResetPasswordPage() {
   if (done) {
     return (
       <AuthLayout title="Contraseña nueva">
-        <p role="status" className="font-semibold text-positive">
+        <StatusNotice variant="page">
           {done}
-        </p>
+        </StatusNotice>
         <Link to="/login" className={linkClass}>
           Iniciar sesión
         </Link>

@@ -17,6 +17,7 @@ import {
   useToggleHabit,
   useUpdateHabit,
 } from './useHabits';
+import { StatusNotice } from '../../core/components/StatusNotice';
 
 const message = (err: unknown) =>
   err instanceof ApiRequestError ? err.message : err ? 'No se pudo guardar.' : null;
@@ -172,9 +173,9 @@ export function HabitsPage() {
     <>
       <PageHeader title="Hábitos">Marcá el de hoy en un toque o tildá días anteriores.</PageHeader>
       {notice && (
-        <p role="status" className="mb-4 text-sm text-ink-muted">
+        <StatusNotice variant="hint" className="mb-4">
           {notice}
-        </p>
+        </StatusNotice>
       )}
       <div className="flex max-w-4xl flex-col gap-4">
         {mode.kind === 'create' ? (

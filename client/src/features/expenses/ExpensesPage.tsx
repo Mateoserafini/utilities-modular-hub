@@ -1,8 +1,9 @@
 import { ChevronLeft, ChevronRight, Pencil, Plus, Repeat, Tags, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { shiftMonth, todayInTimeZone, type Transaction } from '@hub/shared';
+import { shiftMonth, type Transaction } from '@hub/shared';
 import { useAuth } from '../../app/auth/useAuth';
+import { useToday } from '../../app/useToday';
 import { ApiRequestError } from '../../core/api/http';
 import { Button } from '../../core/components/Button';
 import { CategoryBadge } from '../../core/components/CategoryIcon';
@@ -27,8 +28,9 @@ const message = (err: unknown) =>
 type Mode =
   | { kind: 'idle' }
   | { kind: 'create' }
-  | { kind: 'edit'; id: string }
-  | { kind: 'confirm'; id: string };
+  // `month`: el listado donde está la fila, para que un cambio de día no la saque de la vista.
+  | { kind: 'edit'; id: string; month: string }
+  | { kind: 'confirm'; id: string; month: string };
 
 const titleOf = (t: Transaction) => t.description ?? t.category.name;
 
@@ -36,13 +38,19 @@ export function ExpensesPage() {
   const { state } = useAuth();
   const { data: me } = useMe();
   const user = me?.user ?? state.user!;
-  const today = todayInTimeZone(user.timezone);
-  const [month, setMonth] = useState(today.slice(0, 7));
+  const today = useToday();
   const [params, setParams] = useSearchParams();
   // ?nuevo=1 (acción rápida o Hub) abre el compositor directamente.
   const [mode, setMode] = useState<Mode>(
     params.get('nuevo') === '1' ? { kind: 'create' } : { kind: 'idle' },
   );
+  const currentMonth = today.slice(0, 7);
+  const heldMonth = mode.kind === 'edit' || mode.kind === 'confirm' ? mode.month : null;
+  // null: no se eligió un mes, se sigue el de hoy.
+  const [pickedMonth, setPickedMonth] = useState<string | null>(null);
+  const month = pickedMonth ?? heldMonth ?? currentMonth;
+  const showMonth = (next: string) =>
+    setPickedMonth(next === currentMonth && heldMonth === null ? null : next);
   useEffect(() => {
     if (!params.has('nuevo')) return;
     if (params.get('nuevo') === '1') setMode({ kind: 'create' });
@@ -64,7 +72,7 @@ export function ExpensesPage() {
 
   function changeMonth(delta: number) {
     remove.reset();
-    setMonth((m) => shiftMonth(m, delta));
+    showMonth(shiftMonth(month, delta));
   }
 
   return (
@@ -124,7 +132,7 @@ export function ExpensesPage() {
               create.mutate(values, {
                 onSuccess: (created) => {
                   close();
-                  setMonth(created.occurredAt.slice(0, 7));
+                  showMonth(created.occurredAt.slice(0, 7));
                 },
               })
             }
@@ -224,7 +232,7 @@ export function ExpensesPage() {
                         onClick={() => {
                           update.reset();
                           remove.reset();
-                          setMode({ kind: 'edit', id: t.id });
+                          setMode({ kind: 'edit', id: t.id, month });
                         }}
                         className="grid size-11 cursor-pointer place-items-center rounded-stock text-ink-muted hover:bg-sunken hover:text-ink active:bg-line"
                       >
@@ -235,7 +243,7 @@ export function ExpensesPage() {
                         aria-label={`Eliminar ${titleOf(t)}`}
                         onClick={() => {
                           remove.reset();
-                          setMode({ kind: 'confirm', id: t.id });
+                          setMode({ kind: 'confirm', id: t.id, month });
                         }}
                         className="grid size-11 cursor-pointer place-items-center rounded-stock text-ink-muted hover:bg-sunken hover:text-danger active:bg-line"
                       >

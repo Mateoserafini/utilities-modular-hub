@@ -5,6 +5,7 @@ import { Button } from '../../core/components/Button';
 import { resendVerification } from './api';
 import { AuthLayout } from './AuthLayout';
 import { FormError } from './FormError';
+import { StatusNotice } from '../../core/components/StatusNotice';
 
 const COOLDOWN_SECONDS = 60;
 const CHECK_FAILED = 'No se pudo comprobar tu sesión. Probá de nuevo.';
@@ -83,14 +84,14 @@ export function CheckEmailPage({ email }: { email: string }) {
         <p>Abrilo desde ese correo para entrar al Hub. El link vence en 1 hora.</p>
       </div>
       {sent && (
-        <p role="status" className="text-sm font-semibold text-positive">
+        <StatusNotice variant="saved">
           Listo, te enviamos un email nuevo.
-        </p>
+        </StatusNotice>
       )}
       {notVerified && (
-        <p role="status" className="text-sm font-semibold text-ink-muted">
+        <StatusNotice variant="hint" className="font-semibold">
           Todavía no verificaste tu email. Abrí el link del mail.
-        </p>
+        </StatusNotice>
       )}
       <FormError message={resendError ?? checkError} />
       <div className="flex flex-col gap-3">

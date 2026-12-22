@@ -89,7 +89,9 @@ export function TransactionForm(props: Props) {
   const [type, setType] = useState<TransactionType>(initial?.type ?? 'expense');
   const [amount, setAmount] = useState(initial ? toInputAmount(initial.amount) : '');
   const [category, setCategory] = useState(initial?.category.id ?? '');
-  const [occurredAt, setOccurredAt] = useState(initial?.occurredAt ?? today);
+  // Sin elegir fecha, el alta sigue a "hoy" aunque cambie el día.
+  const [pickedDate, setPickedDate] = useState(initial?.occurredAt ?? null);
+  const occurredAt = pickedDate ?? today;
   const [description, setDescription] = useState(initial?.description ?? '');
   const [isRecurring, setIsRecurring] = useState(initial?.isRecurring ?? false);
   const [currency, setCurrency] = useState<Currency>(
@@ -252,7 +254,7 @@ export function TransactionForm(props: Props) {
           label="Fecha"
           type="date"
           value={occurredAt}
-          onChange={(e) => setOccurredAt(e.target.value)}
+          onChange={(e) => setPickedDate(e.target.value)}
         />
         <TextField
           label="Descripción (opcional)"

@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronUp } from 'lucide-react';
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import {
   createReminderInputSchema,
   type CreateReminderInput,
@@ -68,19 +68,48 @@ export function ReminderForm({
     setWeekdays((days) => (days.includes(day) ? days.filter((d) => d !== day) : [...days, day]));
   }
 
+  // La fecha tenía un valor y quedó vacía. Mientras se retipea un tramo el campo avisa vacío,
+  // así que lo que depende de ella se limpia recién al salir del campo o al guardar.
+  const dateEmptied = useRef(false);
+
+  function changeDate(value: string) {
+    if (value) dateEmptied.current = false;
+    else if (date) dateEmptied.current = true;
+    setDate(value);
+  }
+
+  /** Hora, aviso y repetición tal como quedan: limpios si se vació la fecha. */
+  function settleSchedule() {
+    if (!dateEmptied.current) return { time, notify, recurrence, weekdays };
+    dateEmptied.current = false;
+    const cleared = {
+      time: '',
+      notify: toOption(0),
+      recurrence: 'none' as Recurrence,
+      weekdays: [] as number[],
+    };
+    setTime(cleared.time);
+    setNotify(cleared.notify);
+    setRecurrence(cleared.recurrence);
+    setWeekdays(cleared.weekdays);
+    return cleared;
+  }
+
   function submit(event: FormEvent) {
     event.preventDefault();
     if (pending) return;
+    // Enter envía sin salir del campo de fecha.
+    const schedule = settleSchedule();
     const parsed = createReminderInputSchema.safeParse({
       title: text,
       notes: notes || null,
       date: date || null,
-      time: time || null,
-      recurrence,
-      weekdays: recurrence === 'weekly' ? weekdays : null,
+      time: schedule.time || null,
+      recurrence: schedule.recurrence,
+      weekdays: schedule.recurrence === 'weekly' ? schedule.weekdays : null,
       // Solo si cambia: sin enviarlo el server conserva o aplica "A su hora".
-      ...(time && notify !== toOption(initialNotify)
-        ? { notifyBeforeMinutes: notify === 'none' ? null : Number(notify) }
+      ...(schedule.time && schedule.notify !== toOption(initialNotify)
+        ? { notifyBeforeMinutes: schedule.notify === 'none' ? null : Number(schedule.notify) }
         : {}),
       ...(categories.data && category !== initialCategory
         ? { categoryId: category || null }
@@ -158,7 +187,8 @@ export function ReminderForm({
               label="Fecha"
               type="date"
               value={date}
-              onChange={(e) => setDate(e.target.value)}
+              onChange={(e) => changeDate(e.target.value)}
+              onBlur={() => settleSchedule()}
             />
             <TextField
               label="Hora"

@@ -1,16 +1,18 @@
 import { Check, ChevronRight, Flame, Plus, Scale, Users } from 'lucide-react';
 import { Link } from 'react-router';
-import { classifyReminders, todayInTimeZone, type Habit, type ModuleKey } from '@hub/shared';
+import { classifyReminders, type Habit, type ModuleKey } from '@hub/shared';
 import { useAuth } from '../../app/auth/useAuth';
+import { useToday } from '../../app/useToday';
 import { Button } from '../../core/components/Button';
 import { HabitIcon } from '../../core/components/HabitIcon';
 import { PageHeader } from '../../core/components/PageHeader';
 import { LoadingRegion, QueryError, Skeleton } from '../../core/components/Skeleton';
 import { inkClass } from '../../core/utils/color';
 import { formatMoney, formatMonth } from '../../core/utils/money';
+import { FormError } from '../auth/FormError';
 import { useHabits, useToggleHabit } from '../habits/useHabits';
 import { ReminderCategoryTag } from '../reminders/ReminderCategoryTag';
-import { ReminderCheck } from '../reminders/ReminderCheck';
+import { ReminderCheck, errorMessage } from '../reminders/ReminderCheck';
 import { useReminders } from '../reminders/useReminders';
 import { useMe, useModuleEnabled } from '../profile/useMe';
 import { useMonthlyReport } from '../expenses/report/useMonthlyReport';
@@ -107,7 +109,7 @@ function MonthSheet({ month }: { month: string }) {
 function HabitRow({ habit }: { habit: Habit }) {
   const toggle = useToggleHabit();
   return (
-    <li className="flex items-center gap-4 py-3">
+    <li className="flex flex-wrap items-center gap-4 py-3">
       <button
         type="button"
         aria-pressed={habit.doneToday}
@@ -143,6 +145,11 @@ function HabitRow({ habit }: { habit: Habit }) {
           {`Racha: ${habit.currentStreak} ${habit.currentStreak === 1 ? 'día' : 'días'}`}
         </span>
       </span>
+      {toggle.error && (
+        <div className="basis-full">
+          <FormError message={errorMessage(toggle.error)} />
+        </div>
+      )}
     </li>
   );
 }
@@ -317,7 +324,7 @@ export function HubPage() {
   const calculators = [splits && 'splits', payments && 'payments'].filter(
     (k): k is ModuleKey => k !== false,
   );
-  const month = todayInTimeZone(user?.timezone ?? 'America/Argentina/Buenos_Aires').slice(0, 7);
+  const month = useToday().slice(0, 7);
 
   return (
     <>

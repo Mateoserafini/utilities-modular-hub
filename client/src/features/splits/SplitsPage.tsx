@@ -13,6 +13,7 @@ import { Button } from '../../core/components/Button';
 import { PageHeader } from '../../core/components/PageHeader';
 import { ValidationRegion } from '../../core/components/ValidationRegion';
 import { formatMoney } from '../../core/utils/money';
+import { StatusNotice } from '../../core/components/StatusNotice';
 
 const MIN_ROWS = 2;
 const COPIED_MS = 2500;
@@ -210,9 +211,9 @@ export function SplitsPage() {
               </div>
               {failedMessage === outcome.message && (
                 <div className="flex flex-col gap-2">
-                  <p role="status" className="text-sm text-ink-muted">
+                  <StatusNotice variant="hint">
                     No se pudo copiar. Copialo a mano.
-                  </p>
+                  </StatusNotice>
                   <textarea
                     readOnly
                     aria-label="Mensaje para copiar"

@@ -5,6 +5,7 @@ import { Button } from '../../core/components/Button';
 import { TextField } from '../../core/components/TextField';
 import { FormError } from '../auth/FormError';
 import { useUpdateMe } from './useMe';
+import { StatusNotice } from '../../core/components/StatusNotice';
 
 const MODES: { value: CardPaymentMode; label: string; hint: string }[] = [
   { value: 'pesos', label: 'En pesos', hint: 'Suma la percepción de Ganancias (30 %).' },
@@ -86,9 +87,9 @@ export function CardPreferences({ me }: { me: Me }) {
       />
       <FormError message={error} />
       {update.isSuccess && (
-        <p role="status" className="text-sm font-semibold text-positive">
+        <StatusNotice variant="saved">
           Preferencias guardadas.
-        </p>
+        </StatusNotice>
       )}
       <Button type="submit" disabled={update.isPending} aria-busy={update.isPending} className="self-start">
         {update.isPending ? 'Guardando…' : 'Guardar preferencias'}

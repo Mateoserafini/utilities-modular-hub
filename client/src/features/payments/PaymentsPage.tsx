@@ -17,6 +17,7 @@ import { PageHeader } from '../../core/components/PageHeader';
 import { TextField } from '../../core/components/TextField';
 import { ValidationRegion } from '../../core/components/ValidationRegion';
 import { formatMoney } from '../../core/utils/money';
+import { StatusNotice } from '../../core/components/StatusNotice';
 
 const RATE_LABEL = '¿Cuánto rinde tu plata o cuánta inflación esperás? (% anual)';
 
@@ -284,9 +285,9 @@ function Result({ analysis, explanation }: { analysis: PaymentAnalysis; explanat
     <>
       <p className="text-base font-medium">{explanation}</p>
       {analysis.rateAssumed && (
-        <p role="status" className="text-sm text-ink-muted">
+        <StatusNotice variant="hint">
           No cargaste la tasa: se asume 0 % anual.
-        </p>
+        </StatusNotice>
       )}
       <ol aria-label="Opciones ordenadas" className="flex flex-col gap-3">
         {analysis.options.map((option, i) => (

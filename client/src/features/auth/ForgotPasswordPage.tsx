@@ -7,6 +7,7 @@ import { forgotPassword } from './api';
 import { AuthLayout } from './AuthLayout';
 import { FormError } from './FormError';
 import { useSubmit } from './useSubmit';
+import { StatusNotice } from '../../core/components/StatusNotice';
 
 /** Pública y accesible con o sin sesión. Muestra el mismo mensaje del server exista o no la cuenta. */
 export function ForgotPasswordPage() {
@@ -26,9 +27,9 @@ export function ForgotPasswordPage() {
       <form className="flex flex-col gap-4" onSubmit={onSubmit} noValidate>
         <TextField label="Email" name="email" type="email" autoComplete="email" required />
         {message && (
-          <p role="status" className="text-sm font-semibold text-positive">
+          <StatusNotice variant="saved">
             {message}
-          </p>
+          </StatusNotice>
         )}
         <FormError message={error} />
         <Button type="submit" disabled={pending} aria-busy={pending}>

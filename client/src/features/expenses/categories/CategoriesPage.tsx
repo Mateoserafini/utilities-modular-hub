@@ -15,6 +15,7 @@ import {
   useDeleteCategory,
   useUpdateCategory,
 } from './useCategories';
+import { StatusNotice } from '../../../core/components/StatusNotice';
 
 const TABS: { type: TransactionType; label: string }[] = [
   { type: 'expense', label: 'Gastos' },
@@ -126,9 +127,9 @@ export function CategoriesPage() {
       </div>
 
       {notice && (
-        <p role="status" className="mb-4 text-sm text-ink-muted">
+        <StatusNotice variant="hint" className="mb-4">
           {notice}
-        </p>
+        </StatusNotice>
       )}
 
       <div className="flex max-w-4xl flex-col gap-3">

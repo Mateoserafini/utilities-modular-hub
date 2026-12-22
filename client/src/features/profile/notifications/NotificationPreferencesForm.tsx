@@ -7,6 +7,7 @@ import { LoadingRegion, QueryError, Skeleton } from '../../../core/components/Sk
 import { Switch } from '../../../core/components/Switch';
 import { FormError } from '../../auth/FormError';
 import { fetchNotificationPreferences, updateNotificationPreferences } from './api';
+import { StatusNotice } from '../../../core/components/StatusNotice';
 
 const QUERY_KEY = ['notifications', 'preferences'];
 
@@ -201,9 +202,9 @@ function Form({ initial }: { initial: NotificationPreferences }) {
       <div className="flex flex-col gap-3 pt-4">
         <FormError message={error} />
         {save.isSuccess && (
-          <p role="status" className="text-sm font-semibold text-positive">
+          <StatusNotice variant="saved">
             Avisos guardados.
-          </p>
+          </StatusNotice>
         )}
         <Button type="submit" disabled={save.isPending} aria-busy={save.isPending} className="self-start">
           {save.isPending ? 'Guardando…' : 'Guardar avisos'}

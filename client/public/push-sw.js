@@ -1,6 +1,8 @@
 // Manejadores de Web Push. El service worker que genera vite-plugin-pwa (sw.js) los carga con importScripts.
 // Es JavaScript plano: se sirve tal cual desde public/ y no pasa por el bundler.
 const ICON = '/icons/icon-192.png';
+// Android pinta el badge solo con su transparencia: tiene que ser una silueta blanca.
+const BADGE = '/icons/badge-96.png';
 
 self.addEventListener('push', (event) => {
   let data = {};
@@ -23,7 +25,7 @@ self.addEventListener('push', (event) => {
     self.registration.showNotification(title, {
       body,
       icon: ICON,
-      badge: ICON,
+      badge: BADGE,
       data: { url },
     }),
   );

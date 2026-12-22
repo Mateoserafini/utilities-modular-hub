@@ -2,6 +2,7 @@ import { Menu, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Outlet } from 'react-router';
 import { useAuth } from '../auth/useAuth';
+import { useRefreshOnNewDay } from '../useToday';
 import { DemoBanner } from './DemoBanner';
 import { QuickActions } from './QuickActions';
 import { SidebarContent } from './SidebarContent';
@@ -78,6 +79,7 @@ function MobileDrawer({ onClose }: { onClose: () => void }) {
 
 export function Shell() {
   const { state } = useAuth();
+  useRefreshOnNewDay();
   const [open, setOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const isDemo = Boolean(state.user?.demoExpiresAt);

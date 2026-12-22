@@ -11,6 +11,7 @@ import {
   sendTestNotification,
 } from './api';
 import { detectPushSupport, urlBase64ToUint8Array } from './push-support';
+import { StatusNotice } from '../../../core/components/StatusNotice';
 
 const IOS_NOT_INSTALLED =
   'En iPhone, primero instalá la app (Compartir → Agregar a pantalla de inicio) y abrila desde el ícono.';
@@ -20,6 +21,7 @@ const DENIED =
 const NOT_CONFIGURED = 'Las notificaciones todavía no están configuradas en el servidor.';
 const NO_PERMISSION = 'No diste el permiso, así que las notificaciones no se activaron.';
 const NO_WORKER = 'La app todavía no terminó de prepararse. Recargá la app e intentá de nuevo.';
+const DEVICE_CAP = 'Llegaste al máximo de dispositivos; desactivá uno.';
 
 async function currentSubscription(): Promise<PushSubscription | null> {
   const registration = await navigator.serviceWorker.getRegistration();
@@ -104,7 +106,11 @@ export function NotificationsSection() {
     },
     onSuccess: (done) => setActive(done ? true : false),
     onError: (error) =>
-      setFailure(errorMessage(error, 'No se pudieron activar las notificaciones.')),
+      setFailure(
+        error instanceof ApiRequestError && error.status === 409
+          ? DEVICE_CAP
+          : errorMessage(error, 'No se pudieron activar las notificaciones.'),
+      ),
   });
 
   const test = useMutation({
@@ -153,9 +159,9 @@ export function NotificationsSection() {
   else if (active) {
     body = (
       <>
-        <p role="status" className="text-sm font-semibold text-positive">
+        <StatusNotice variant="saved">
           Las notificaciones están activas en este dispositivo.
-        </p>
+        </StatusNotice>
         <div className="flex flex-wrap gap-3">
           <Button type="button" disabled={busy} aria-busy={test.isPending} onClick={() => test.mutate()}>
             Probar notificación
@@ -211,9 +217,9 @@ export function NotificationsSection() {
       </div>
       {body}
       {notice && (
-        <p role="status" className="text-sm font-semibold text-positive">
+        <StatusNotice variant="saved">
           {notice}
-        </p>
+        </StatusNotice>
       )}
       <FormError message={failure} />
     </section>
