@@ -7,7 +7,6 @@ import { closeDb, getDb } from '../../../config/db';
 import { expenseCategories, refreshTokens, userModules, users } from '../../../db/schema';
 import { resetDb } from '../../../test/db';
 import { cookieValue, refreshCookieFrom, register } from '../../../test/auth-helpers';
-import { ConflictError } from '../../../core/errors/app-error';
 import { registerUser } from '../auth.service';
 import { hashToken, verifyAccessToken } from '../tokens';
 
@@ -182,7 +181,9 @@ describe('registerUser (atomicidad)', () => {
           ],
         },
       ),
-    ).rejects.toBeInstanceOf(ConflictError);
+    ).rejects.toMatchObject({
+      cause: { code: '23505', constraint: 'expense_categories_active_name_unique' },
+    });
     expect(await getDb().select().from(users)).toHaveLength(0);
     expect(await getDb().select().from(userModules)).toHaveLength(0);
     expect(await getDb().select().from(expenseCategories)).toHaveLength(0);

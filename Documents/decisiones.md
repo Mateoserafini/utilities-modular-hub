@@ -51,6 +51,8 @@ Módulo nuevo "Grupos" (CU-22): gastos compartidos entre usuarios de la app, con
 
 **e) El badge de las notificaciones es monocromo** (`CLI-025`, pendiente resuelto; autorizado). Android usa solo la transparencia del badge, así que el ícono de la app se veía como un cuadrado lleno. Pasa a `/icons/badge-96.png`, blanco sobre transparente; el ícono grande no cambia. En `client/src/app/pwa/__tests__/push-sw.test.ts` cambia solo el `badge` esperado.
 
+**f) El registro responde "ya existe una cuenta con ese email" solo cuando choca el email** (pendiente resuelto; aprobado). `registerUser` convertía cualquier violación de unicidad, también un choque del seeding, en ese `409`. Ahora solo la de `users_email_unique`; el resto se propaga (`500`). En `server/src/modules/auth/__tests__/register.test.ts`, "si falla el seeding no queda ningún usuario creado" deja de esperar `ConflictError` y pasa a esperar la violación de unicidad sin traducir; las comprobaciones de que no queda nada no cambian.
+
 ---
 
 ## Sesión 14 — categorías de recordatorios

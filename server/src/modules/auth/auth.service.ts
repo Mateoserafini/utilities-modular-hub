@@ -55,7 +55,7 @@ export async function registerUser(
       return issueSession(tx, user);
     });
   } catch (err) {
-    if (isUniqueViolation(err)) throw new ConflictError(DUPLICATE_EMAIL);
+    if (isUniqueViolation(err, 'users_email_unique')) throw new ConflictError(DUPLICATE_EMAIL);
     throw err;
   }
 }

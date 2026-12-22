@@ -56,8 +56,12 @@ function hasPgError(err: unknown, matches: (pg: Record<string, unknown>) => bool
   return false;
 }
 
-export function isUniqueViolation(err: unknown): boolean {
-  return hasPgError(err, (pg) => pg.code === '23505');
+/** Sin `constraint`, cualquier violación de unicidad. */
+export function isUniqueViolation(err: unknown, constraint?: string): boolean {
+  return hasPgError(
+    err,
+    (pg) => pg.code === '23505' && (constraint === undefined || pg.constraint === constraint),
+  );
 }
 
 export function isForeignKeyViolation(err: unknown, constraint: string): boolean {
