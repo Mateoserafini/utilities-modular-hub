@@ -4,3 +4,10 @@ packages:
   - client
 allowBuilds:
   esbuild: true
+# Parches de seguridad en dependencias transitivas de build (pnpm audit). Quitar cada uno
+# cuando el paquete padre ya pida una versión sin la vulnerabilidad.
+overrides:
+  # drizzle-kit > @esbuild-kit (abandonado) fija esbuild 0.18; se usa el mismo que drizzle-kit.
+  '@esbuild-kit/core-utils>esbuild': ^0.25.4
+  # workbox-build 7.4.1 pide glob 11, sin parche en esa línea.
+  'workbox-build>glob': ^14.0.9
