@@ -63,15 +63,15 @@ export interface CardBreakdown {
 export function cardBreakdown(amount: string, details: CardRateDetails): CardBreakdown {
   const amountUnits = toUnits(amount, 2);
   const base = divRound(amountUnits * toUnits(details.officialRate, 4), 10000n);
-  const tax = (pct: string) => fromUnits(divRound(base * toUnits(pct, 2), 10000n), 2);
   const { effectiveRate } = cardRate(details.officialRate, details);
-  return {
-    withoutTaxes: fromUnits(base, 2),
-    iva: tax(details.ivaPct),
-    iibb: tax(details.iibbPct),
-    ganancias: tax(details.gananciasPct),
-    total: fromUnits(divRound(amountUnits * toUnits(effectiveRate, 4), 10000n), 2),
-  };
+  const total = divRound(amountUnits * toUnits(effectiveRate, 4), 10000n);
+  const pcts = [details.ivaPct, details.iibbPct, details.gananciasPct].map((p) => toUnits(p, 2));
+  const taxes = pcts.map((pct) => divRound(base * pct, 10000n));
+  // El último impuesto presente absorbe el redondeo: las líneas suman exactamente el total.
+  const last = pcts.findLastIndex((pct) => pct > 0n);
+  taxes[last] = taxes.reduce((rest, tax, i) => (i === last ? rest : rest - tax), total - base);
+  const [iva, iibb, ganancias] = taxes.map((tax) => fromUnits(tax, 2)) as [string, string, string];
+  return { withoutTaxes: fromUnits(base, 2), iva, iibb, ganancias, total: fromUnits(total, 2) };
 }
 
 const PERCENT = /^(\d{1,2})(?:[.,](\d{1,2}))?$/;

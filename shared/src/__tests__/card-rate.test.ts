@@ -56,7 +56,7 @@ describe('cardBreakdown', () => {
     });
   });
 
-  it('desglose pagando en pesos incluye percepción de Ganancias (30 %) y tolera redondeo independiente en centavos', () => {
+  it('desglose pagando en pesos incluye percepción de Ganancias (30 %) y suma exactamente el total', () => {
     const { details } = cardRate('1656.7000', { iibbPct: '2.00', paymentMode: 'pesos' });
     expect(cardBreakdown('10.00', details)).toEqual({
       withoutTaxes: '16567.00',
@@ -65,12 +65,12 @@ describe('cardBreakdown', () => {
       ganancias: '4970.10',
       total: '25347.51',
     });
-    // Con montos chicos cada línea se redondea por separado y puede diferir en 0,01 respecto del total.
+    // Con montos chicos el redondeo por línea no alcanza: Ganancias (la última) absorbe el centavo.
     expect(cardBreakdown('0.02', details)).toEqual({
       withoutTaxes: '33.13',
       iva: '6.96',
       iibb: '0.66',
-      ganancias: '9.94',
+      ganancias: '9.95',
       total: '50.70',
     });
     expect(cardBreakdown('0.01', details)).toEqual({
@@ -81,6 +81,36 @@ describe('cardBreakdown', () => {
       total: '25.35',
     });
     expect(cardBreakdown('999999999.99', details).total).toBe('2534750999974.65');
+  });
+});
+
+describe('cardBreakdown: las líneas suman el total', () => {
+  const cents = (value: string) => BigInt(value.replace('.', ''));
+  const amounts = [
+    '0.01',
+    '0.02',
+    '0.03',
+    '0.07',
+    '1.00',
+    '10.00',
+    '19.99',
+    '1234.56',
+    '999999999.99',
+  ];
+
+  it.each(['pesos', 'dollars'] as const)('pagando en %s, con y sin IIBB', (paymentMode) => {
+    for (const iibbPct of ['0.00', '2.00', '3.50']) {
+      const { details } = cardRate('1656.7000', { iibbPct, paymentMode });
+      for (const amount of amounts) {
+        const lines = cardBreakdown(amount, details);
+        const sum =
+          cents(lines.withoutTaxes) + cents(lines.iva) + cents(lines.iibb) + cents(lines.ganancias);
+        expect(sum, `${amount} con IIBB ${iibbPct}`).toBe(cents(lines.total));
+        // Un impuesto que no aplica sigue en 0: nunca recibe el redondeo.
+        if (iibbPct === '0.00') expect(lines.iibb).toBe('0.00');
+        if (paymentMode === 'dollars') expect(lines.ganancias).toBe('0.00');
+      }
+    }
   });
 });
 
