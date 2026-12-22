@@ -1,6 +1,6 @@
-import { and, count, eq } from 'drizzle-orm';
+import { and, count, eq, notLike } from 'drizzle-orm';
 import request from 'supertest';
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   authResponseSchema,
   categoryListResponseSchema,
@@ -11,6 +11,7 @@ import { closeDb, getDb } from '../../../config/db';
 import { notificationDeliveries, pushSubscriptions, userModules, users } from '../../../db/schema';
 import { register } from '../../../test/auth-helpers';
 import { resetDb } from '../../../test/db';
+import * as subscriptionsRepo from '../notifications.repository';
 import type { PushPayload, PushSender, PushTarget } from '../push-sender';
 import type { QstashVerifier } from '../qstash-verifier';
 
@@ -355,7 +356,7 @@ describe('avisos de recordatorios', () => {
     expect(await deliveries()).toBe(0);
   });
 
-  it('fallo parcial (410 + 201) borra el 410 y actualiza el sano; fallo total (500) registra delivery y no reintenta', async () => {
+  it('fallo parcial (410 + 201) borra el 410 y actualiza el sano; fallo total (500) se reintenta y suma una sola falla', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const s = await user();
     const deadEndpoint = 'https://fcm.googleapis.com/send/dead-device';
@@ -373,17 +374,21 @@ describe('avisos de recordatorios', () => {
     expect(subs[0]!.lastSuccessAt).not.toBeNull();
     expect(await deliveries()).toBe(1);
 
-    // Fallo total: sube failureCount, registra delivery y un segundo tick no reintenta.
+    // Fallo total: el segundo tick reintenta, y el aviso suma una sola falla al dispositivo.
     send.mockReset();
     send.mockRejectedValue(Object.assign(new Error('down'), { statusCode: 500 }));
     await reminder(s, { title: 'Caído', date: '2026-12-09', time: '09:05' });
     at('2026-12-09T12:05:00Z');
     await tick();
     await tick();
-    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(2);
     const [after] = await getDb().select().from(pushSubscriptions);
     expect(after!.failureCount).toBe(1);
-    expect(await deliveries()).toBe(2);
+    send.mockResolvedValue();
+    await tick();
+    await tick();
+    expect(send).toHaveBeenCalledTimes(3);
+    expect(send.mock.calls[2]![1].body).toBe('Caído · 09:05');
   });
 
   it('recordatorio a las 00:05 con 15 min de anticipación avisa a las 23:50 del día anterior; completado 1 min antes no avisa', async () => {
@@ -823,5 +828,273 @@ describe('empujoncito de hábitos', () => {
     at(EIGHT_PM);
     await Promise.all([tick(), tick()]);
     expect(send.mock.calls.map(([, p]) => p.title).sort()).toEqual(['Gastos', 'Hábitos']);
+  });
+});
+
+const failWith = (statusCode?: number) =>
+  Object.assign(new Error('push failed'), statusCode === undefined ? {} : { statusCode });
+
+/** Avisos registrados, sin contar la marca que deja un aviso liberado para reintentar. */
+const registered = async () =>
+  (
+    await getDb()
+      .select({ n: count() })
+      .from(notificationDeliveries)
+      .where(notLike(notificationDeliveries.refKey, 'retry:%'))
+  )[0]!.n;
+const failureCounts = async () =>
+  (await getDb().select().from(pushSubscriptions)).map((row) => row.failureCount);
+
+async function secondDevice(s: Session) {
+  const endpoint = `${s.endpoint}-second`;
+  const res = await request(app)
+    .post('/api/v1/notifications/subscriptions')
+    .set(s.auth)
+    .send({ endpoint, keys: VALID_KEYS });
+  expect(res.status).toBe(201);
+  return endpoint;
+}
+
+describe('reintento de un aviso que ningún dispositivo aceptó', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ['red o timeout', undefined],
+    ['429', 429],
+    ['500', 500],
+    ['503', 503],
+  ])('ante %s libera el registro y el próximo tick reintenta', async (_name, status) => {
+    const s = await user();
+    await reminder(s, { title: 'Uno', date: '2026-12-09', time: '09:00' });
+    send.mockRejectedValueOnce(failWith(status));
+    await tick();
+    expect(await registered()).toBe(0);
+    at('2026-12-09T12:05:00Z');
+    await tick();
+    await tick();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(await registered()).toBe(1);
+  });
+
+  it('los reintentos terminan con la ventana de 15 minutos', async () => {
+    const s = await user();
+    await reminder(s, { title: 'Uno', date: '2026-12-09', time: '09:00' });
+    send.mockRejectedValue(failWith(500));
+    for (const minute of ['00', '05', '10', '15', '20']) {
+      at(`2026-12-09T12:${minute}:00Z`);
+      await tick();
+    }
+    expect(send).toHaveBeenCalledTimes(3);
+    expect(await registered()).toBe(0);
+  });
+
+  it('un aviso suma a lo sumo una falla por dispositivo, sin importar los intentos', async () => {
+    const s = await user();
+    await secondDevice(s);
+    await reminder(s, { title: 'Uno', date: '2026-12-09', time: '09:00' });
+    send.mockRejectedValue(failWith(500));
+    for (const minute of ['00', '05', '10']) {
+      at(`2026-12-09T12:${minute}:00Z`);
+      await tick();
+    }
+    expect(send).toHaveBeenCalledTimes(6);
+    expect(await failureCounts()).toEqual([1, 1]);
+  });
+
+  it('un aviso nuevo agrupado con uno reintentado sí suma su falla', async () => {
+    const s = await user();
+    await reminder(s, { title: 'Uno', date: '2026-12-09', time: '09:00' });
+    await reminder(s, { title: 'Dos', date: '2026-12-09', time: '09:05' });
+    send.mockRejectedValue(failWith(500));
+    await tick();
+    expect(await failureCounts()).toEqual([1]);
+    at('2026-12-09T12:05:00Z');
+    await tick();
+    expect(await failureCounts()).toEqual([2]);
+    at('2026-12-09T12:10:00Z');
+    await tick();
+    expect(send).toHaveBeenCalledTimes(3);
+    expect(await failureCounts()).toEqual([2]);
+  });
+
+  it('un dispositivo que siempre falla se borra recién con 10 avisos fallidos', async () => {
+    const s = await user();
+    await prefs(s, { expensesNudgeEnabled: true });
+    send.mockRejectedValue(failWith(500));
+    const nudgeDay = async (day: number) => {
+      for (const minute of [0, 5, 10]) {
+        at(new Date(Date.parse(NINE_PM) + (day * 1440 + minute) * 60_000).toISOString());
+        await tick();
+      }
+    };
+    for (let day = 0; day < 9; day++) await nudgeDay(day);
+    expect(send).toHaveBeenCalledTimes(27);
+    expect(await failureCounts()).toEqual([9]);
+    await nudgeDay(9);
+    expect(send).toHaveBeenCalledTimes(28);
+    expect(await failureCounts()).toEqual([]);
+  });
+
+  it('un empujoncito fallido se reintenta dentro de su ventana', async () => {
+    const s = await user();
+    await prefs(s, { expensesNudgeEnabled: true });
+    send.mockRejectedValueOnce(failWith(503));
+    at(NINE_PM);
+    await tick();
+    expect(await registered()).toBe(0);
+    at('2026-12-10T00:05:00Z');
+    await tick();
+    await tick();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(await registered()).toBe(1);
+  });
+
+  it('si un dispositivo aceptó, no se reintenta aunque otro falle', async () => {
+    const s = await user();
+    const second = await secondDevice(s);
+    await reminder(s, { title: 'Uno', date: '2026-12-09', time: '09:00' });
+    send.mockImplementation(async (target) => {
+      if (target.endpoint === second) throw failWith(500);
+    });
+    await tick();
+    await tick();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(await deliveries()).toBe(1);
+  });
+
+  it('si el envío se aceptó pero falla anotarlo, no se reintenta', async () => {
+    const s = await user();
+    await reminder(s, { title: 'Uno', date: '2026-12-09', time: '09:00' });
+    const markSuccess = vi
+      .spyOn(subscriptionsRepo, 'markSuccess')
+      .mockRejectedValue(new Error('db down'));
+    await tick();
+    await tick();
+    expect(markSuccess).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(await deliveries()).toBe(1);
+  });
+
+  it.each([404, 410, 400, 403])(
+    'ante %i en todos los dispositivos conserva el registro',
+    async (status) => {
+      const s = await user();
+      await reminder(s, { title: 'Uno', date: '2026-12-09', time: '09:00' });
+      send.mockRejectedValue(failWith(status));
+      await tick();
+      await tick();
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(await deliveries()).toBe(1);
+    },
+  );
+
+  it('con un dispositivo dado de baja y otro con falla pasajera, reintenta el que queda', async () => {
+    const s = await user();
+    const second = await secondDevice(s);
+    await reminder(s, { title: 'Uno', date: '2026-12-09', time: '09:00' });
+    send.mockImplementation(async (target) => {
+      throw failWith(target.endpoint === second ? 500 : 410);
+    });
+    await tick();
+    expect(await registered()).toBe(0);
+    send.mockReset();
+    send.mockResolvedValue();
+    await tick();
+    expect(send.mock.calls.map(([target]) => target.endpoint)).toEqual([second]);
+    expect(await registered()).toBe(1);
+  });
+});
+
+describe('un recordatorio que cambia de horario', () => {
+  const change = async (s: Session, id: string, body: object) => {
+    const res = await request(app).patch(`/api/v1/reminders/${id}`).set(s.auth).send(body);
+    expect(res.status).toBe(200);
+  };
+  /** Registro con la clave anterior (`id:fecha`), como lo dejó la versión ya desplegada. */
+  const oldDelivery = (s: Session, id: string, createdAt: string) =>
+    getDb()
+      .insert(notificationDeliveries)
+      .values({
+        userId: s.id,
+        kind: 'reminder',
+        refKey: `${id}:2026-12-09`,
+        createdAt: new Date(createdAt),
+      });
+
+  it('vuelve a avisar si cambia la hora el mismo día', async () => {
+    const s = await user();
+    const r = await reminder(s, { title: 'Uno', date: '2026-12-09', time: '09:00' });
+    await tick();
+    await change(s, r.id, { time: '09:30' });
+    at('2026-12-09T12:30:00Z');
+    await tick();
+    await tick();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[1]![1].body).toBe('Uno · 09:30');
+  });
+
+  it('vuelve a avisar si cambia la anticipación y eso mueve el momento del aviso', async () => {
+    const s = await user();
+    const r = await reminder(s, {
+      title: 'Uno',
+      date: '2026-12-09',
+      time: '09:30',
+      notifyBeforeMinutes: 60,
+    });
+    at('2026-12-09T11:30:00Z'); // 08:30 local
+    await tick();
+    await change(s, r.id, { notifyBeforeMinutes: 15 });
+    at('2026-12-09T12:15:00Z'); // 09:15 local
+    await tick();
+    await tick();
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('no repite un aviso registrado con la clave anterior', async () => {
+    const s = await user();
+    const r = await reminder(s, { title: 'Uno', date: '2026-12-09', time: '09:00' });
+    await oldDelivery(s, r.id, NINE_BA);
+    at('2026-12-09T12:05:00Z');
+    await tick();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('un registro con la clave anterior no frena una hora posterior a ese aviso', async () => {
+    const s = await user();
+    const r = await reminder(s, { title: 'Uno', date: '2026-12-09', time: '09:30' });
+    await oldDelivery(s, r.id, NINE_BA);
+    at('2026-12-09T12:30:00Z');
+    await tick();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('una tarea del despertador que falla', () => {
+  it('se loguea con el tipo de error y sin su mensaje', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const target = createApp({
+      qstashVerifier: verify,
+      tickJobs: [
+        async function brokenJob() {
+          throw new TypeError('user@example.com');
+        },
+      ],
+    });
+    expect((await tick(target)).status).toBe(200);
+    expect(warn.mock.calls).toEqual([
+      [
+        JSON.stringify({
+          event: 'notifications.job_failed',
+          job: 'brokenJob',
+          error: 'TypeError',
+        }),
+      ],
+    ]);
+    warn.mockRestore();
   });
 });

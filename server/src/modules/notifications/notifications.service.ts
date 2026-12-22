@@ -83,35 +83,54 @@ function statusCodeOf(error: unknown): number | undefined {
   return undefined;
 }
 
-/** Envía un aviso a todos los dispositivos del usuario con concurrencia acotada y limpia los dados de baja. */
+/** Solo el tipo de un error: su mensaje puede traer datos del usuario o de la suscripción. */
+export const errorName = (error: unknown) => (error instanceof Error ? error.name : 'unknown');
+
+/** Sin respuesta (red o timeout), 429 o 5xx: el mismo envío puede salir más tarde. */
+const isRetryable = (statusCode: number | undefined) =>
+  statusCode === undefined || statusCode === 429 || statusCode >= 500;
+
+/**
+ * Envía un aviso a todos los dispositivos del usuario con concurrencia acotada y limpia los dados
+ * de baja. `retryable`: ningún dispositivo lo aceptó y al menos uno falló de forma pasajera.
+ * Sin `countFailures` (un reintento) la falla no suma para podar la suscripción.
+ */
 export async function sendToUser(
   userId: string,
   payload: PushPayload,
   sender: PushSender,
-): Promise<TestPushResult> {
+  countFailures = true,
+): Promise<TestPushResult & { retryable: boolean }> {
   const db = getDb();
   const subscriptions = await repo.listByUser(db, userId);
   const outcomes = await mapWithConcurrency(subscriptions, SEND_CONCURRENCY, async (subscription) => {
+    let accepted = false;
     try {
       await sender.send(subscription, payload);
+      accepted = true;
       await repo.markSuccess(db, subscription.id);
-      return true;
+      return 'sent';
     } catch (error) {
       const statusCode = statusCodeOf(error);
       // Solo el código de estado: el error de la librería trae el endpoint y las cabeceras.
       console.warn(JSON.stringify({ event: 'notifications.push_failed', statusCode }));
       if (statusCode === 404 || statusCode === 410) await repo.removeById(db, subscription.id);
-      else await repo.markFailure(db, subscription.id);
-      return false;
+      else if (countFailures) await repo.markFailure(db, subscription.id);
+      // Ya aceptado y falló anotarlo: nunca es 'retry', reintentarlo lo duplicaría.
+      if (accepted) return 'unrecorded';
+      return isRetryable(statusCode) ? 'retry' : 'rejected';
     }
   });
-  const sent = outcomes.filter(Boolean).length;
-  return { sent, failed: outcomes.length - sent };
+  const sent = outcomes.filter((outcome) => outcome === 'sent').length;
+  const retryable =
+    outcomes.includes('retry') && !outcomes.includes('sent') && !outcomes.includes('unrecorded');
+  return { sent, failed: outcomes.length - sent, retryable };
 }
 
 /** Envía la notificación de prueba a todos los dispositivos del usuario. */
-export function sendTest(userId: string, sender: PushSender): Promise<TestPushResult> {
-  return sendToUser(userId, TEST_NOTIFICATION, sender);
+export async function sendTest(userId: string, sender: PushSender): Promise<TestPushResult> {
+  const { sent, failed } = await sendToUser(userId, TEST_NOTIFICATION, sender);
+  return { sent, failed };
 }
 
 /** Lo que recibe cada tarea del despertador: la hora del tick y el envío push (sin VAPID, ninguno). */
@@ -136,10 +155,13 @@ export async function runTick(jobs: TickJob[], ctx: TickContext): Promise<void> 
   for (const job of jobs) {
     try {
       await job(ctx);
-    } catch {
-      // Sin el error: puede traer datos del usuario o de la suscripción.
+    } catch (error) {
       console.warn(
-        JSON.stringify({ event: 'notifications.job_failed', job: job.name || 'anonymous' }),
+        JSON.stringify({
+          event: 'notifications.job_failed',
+          job: job.name || 'anonymous',
+          error: errorName(error),
+        }),
       );
     }
   }

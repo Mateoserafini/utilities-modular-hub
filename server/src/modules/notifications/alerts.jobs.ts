@@ -10,7 +10,12 @@ import { getDb } from '../../config/db';
 import { isTargetDay } from '../habits/streaks';
 import * as repo from './alerts.repository';
 import { pruneFailed } from './notifications.repository';
-import { mapWithConcurrency, sendToUser, type TickContext } from './notifications.service';
+import {
+  errorName,
+  mapWithConcurrency,
+  sendToUser,
+  type TickContext,
+} from './notifications.service';
 import type { PushPayload } from './push-sender';
 
 /** Ventana de cada aviso: el tick corre cada 5 minutos, así que se tolera hasta este retraso. */
@@ -88,14 +93,41 @@ async function eachUser(
     try {
       await withTimeout(run(user), USER_TIMEOUT_MS);
     } catch (error) {
-      const name = error instanceof Error ? error.name : 'unknown';
-      console.warn(JSON.stringify({ event: 'notifications.user_failed', job, error: name }));
+      console.warn(
+        JSON.stringify({ event: 'notifications.user_failed', job, error: errorName(error) }),
+      );
     }
   });
 }
 
+/**
+ * Envía un aviso ya registrado. Si ningún dispositivo lo aceptó por una falla pasajera, borra el
+ * registro: el próximo tick lo reintenta mientras siga dentro de su ventana. Antes deja una marca
+ * `retry:<clave>`, para que un aviso sume a lo sumo una falla por dispositivo.
+ */
+async function sendClaimed(
+  ctx: TickContext,
+  userId: string,
+  kind: repo.DeliveryKind,
+  refKeys: string[],
+  payload: PushPayload,
+): Promise<void> {
+  const db = getDb();
+  const marks = refKeys.map((refKey) => `retry:${refKey}`);
+  const retried = await repo.deliveryTimes(db, userId, kind, marks);
+  // Un envío agrupado suma si lleva al menos un aviso que todavía no se había intentado.
+  const countFailures = retried.size < refKeys.length;
+  const { retryable } = await sendToUser(userId, payload, ctx.sender!, countFailures);
+  if (!retryable) return;
+  await repo.claimDeliveries(db, userId, kind, marks, ctx.now);
+  await repo.releaseDeliveries(db, userId, kind, refKeys);
+}
+
 interface DueReminder {
+  /** Clave del aviso: cambia si cambia la hora o la anticipación, y entonces avisa de nuevo. */
   ref: string;
+  /** Clave anterior (`id:fecha`), con la que pudo quedar registrado antes de desplegar. */
+  legacyRef: string;
   title: string;
   time: string;
   alertAt: number;
@@ -127,17 +159,28 @@ async function dueReminders(user: repo.AlertUser, now: Date): Promise<DueReminde
       weekdays: row.weekdays,
     };
     for (const date of occurrencesBetween(schedule, from, to)) {
-      const ref = `${row.id}:${date}`;
-      if (completed.has(ref)) continue;
+      const occurrence = `${row.id}:${date}`;
+      if (completed.has(occurrence)) continue;
       const alertAt =
         zonedDateTimeToUtc(date, time, user.timezone).getTime() -
         row.notifyBeforeMinutes! * MINUTE_MS;
       if (alertAt > windowStart && alertAt <= now.getTime()) {
-        due.push({ ref, title: row.title, time, alertAt });
+        const ref = `${occurrence}:${time}:${row.notifyBeforeMinutes}`;
+        due.push({ ref, legacyRef: occurrence, title: row.title, time, alertAt });
       }
     }
   }
-  return due.sort((a, b) => a.alertAt - b.alertAt || a.title.localeCompare(b.title));
+  // Transición de la clave anterior: cuenta solo si se registró cuando este aviso ya tocaba (si es
+  // anterior, era de otra hora). Se puede quitar un día después de desplegar.
+  const legacy = await repo.deliveryTimes(
+    db,
+    user.id,
+    'reminder',
+    due.map((item) => item.legacyRef),
+  );
+  return due
+    .filter((item) => !((legacy.get(item.legacyRef)?.getTime() ?? -Infinity) >= item.alertAt))
+    .sort((a, b) => a.alertAt - b.alertAt || a.title.localeCompare(b.title));
 }
 
 /** Mantiene el cuerpo agrupado muy por debajo del límite de 4 KB de Web Push (RFC 8291). */
@@ -168,15 +211,14 @@ export async function reminderAlertsJob(ctx: TickContext): Promise<void> {
   await eachUser('reminderAlertsJob', users, async (user) => {
     const due = await dueReminders(user, ctx.now);
     if (due.length === 0) return;
-    const fresh = new Set(
-      await repo.claimDeliveries(
-        getDb(),
-        user.id,
-        'reminder',
-        due.map((item) => item.ref),
-        ctx.now,
-      ),
+    const claimed = await repo.claimDeliveries(
+      getDb(),
+      user.id,
+      'reminder',
+      due.map((item) => item.ref),
+      ctx.now,
     );
+    const fresh = new Set(claimed);
     const toSend = due.filter((item) => fresh.has(item.ref));
     const [first] = toSend;
     if (!first) return;
@@ -188,7 +230,7 @@ export async function reminderAlertsJob(ctx: TickContext): Promise<void> {
             body: formatGroupedBody(toSend),
             url: '/reminders',
           };
-    await sendToUser(user.id, payload, ctx.sender!);
+    await sendClaimed(ctx, user.id, 'reminder', claimed, payload);
   });
 }
 
@@ -207,7 +249,7 @@ async function nudge(
   if (!payload) return;
   const fresh = await repo.claimDeliveries(getDb(), user.id, kind, [local.date], ctx.now);
   if (fresh.length === 0) return;
-  await sendToUser(user.id, payload, ctx.sender!);
+  await sendClaimed(ctx, user.id, kind, fresh, payload);
 }
 
 /** "¿Gastaste algo hoy?" si no hay ningún gasto con fecha de hoy. */

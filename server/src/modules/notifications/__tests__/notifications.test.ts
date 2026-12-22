@@ -527,7 +527,7 @@ describe('POST /api/v1/internal/notifications/tick', () => {
     expect(res.body).toEqual({ data: { ok: true } });
     expect(order).toEqual(['broken', 'healthy']);
     expect(warn).toHaveBeenCalledWith(
-      JSON.stringify({ event: 'notifications.job_failed', job: 'brokenJob' }),
+      JSON.stringify({ event: 'notifications.job_failed', job: 'brokenJob', error: 'Error' }),
     );
   });
 

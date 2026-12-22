@@ -115,6 +115,45 @@ export async function claimDeliveries(
   return rows.map((r) => r.refKey);
 }
 
+/** Deshace el registro de avisos que no salieron, para que otro tick los reintente. */
+export async function releaseDeliveries(
+  db: Executor,
+  userId: string,
+  kind: DeliveryKind,
+  refKeys: string[],
+): Promise<void> {
+  await db
+    .delete(notificationDeliveries)
+    .where(
+      and(
+        eq(notificationDeliveries.userId, userId),
+        eq(notificationDeliveries.kind, kind),
+        inArray(notificationDeliveries.refKey, refKeys),
+      ),
+    );
+}
+
+/** Cuándo se registró cada uno de estos avisos (solo los que existen). */
+export async function deliveryTimes(
+  db: Executor,
+  userId: string,
+  kind: DeliveryKind,
+  refKeys: string[],
+): Promise<Map<string, Date>> {
+  if (refKeys.length === 0) return new Map();
+  const rows = await db
+    .select({ refKey: notificationDeliveries.refKey, createdAt: notificationDeliveries.createdAt })
+    .from(notificationDeliveries)
+    .where(
+      and(
+        eq(notificationDeliveries.userId, userId),
+        eq(notificationDeliveries.kind, kind),
+        inArray(notificationDeliveries.refKey, refKeys),
+      ),
+    );
+  return new Map(rows.map((r) => [r.refKey, r.createdAt]));
+}
+
 /** Borra los avisos registrados antes de `before`. */
 export async function purgeDeliveriesBefore(db: Executor, before: Date): Promise<void> {
   await db.delete(notificationDeliveries).where(lt(notificationDeliveries.createdAt, before));
