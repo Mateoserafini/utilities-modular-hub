@@ -59,7 +59,7 @@ Módulo nuevo "Grupos" (CU-22): gastos compartidos entre usuarios de la app, con
 | :--- | :--- |
 | `183b969` fix(shared) | El desglose de tarjeta suma exactamente el total. |
 | `5e1ed65` feat(shared) | CU-22 en el spec y la lógica de dinero de Grupos. |
-| `96b7e6e` ci | Actions del workflow en versiones con Node 24 (falta ver su primera corrida). |
+| `96b7e6e` ci | Actions del workflow en versiones con Node 24. |
 | `6948995` fix(db) | Segundos en el nombre del respaldo y timeouts en `migrate-prod.mjs` (`SRV-022`). |
 | `45e80c9` fix(client) | `CLI-020`, `021`, `022`, `024`, `025`, `026` e `IMP-040`; mensaje propio al llegar al tope de dispositivos; sin parpadeo mientras cargan los módulos; en la Semana del celular, el detalle del día tocado queda a la vista. |
 | `1684312` fix(server) | Un aviso que ningún dispositivo aceptó se reintenta; cambiar la hora vuelve a avisar; `job_failed` incluye el tipo de error. |
@@ -81,7 +81,7 @@ Módulo nuevo "Grupos" (CU-22): gastos compartidos entre usuarios de la app, con
 
 ### Verificación
 
-Gate completo, observado **antes** del seguimiento de la review (abajo): shared 312, client 471, server 758, E2E 105 (Desktop y Mobile). El E2E de Grupos no encontró errores del producto. La verificación independiente terminó sin bloqueantes. Sin publicar: faltan las migraciones `0013` y `0014` en Neon.
+Gate completo, observado **antes** del seguimiento de la review (abajo): shared 312, client 471, server 758, E2E 105 (Desktop y Mobile). El E2E de Grupos no encontró errores del producto. La verificación independiente terminó sin bloqueantes.
 
 Review nativa de la API de Grupos `review-edf5c261de17eb37`: aprobada, con cinco hallazgos que no bloquean. Seguimiento:
 
@@ -92,6 +92,10 @@ Review nativa de la API de Grupos `review-edf5c261de17eb37`: aprobada, con cinco
 5. Saldos oculta una moneda en cero hasta que una página cargada la incluye. **Se deja:** mostrarla como saldada exige que la API diga qué monedas tienen movimientos (cambio de contrato). Quedó en [`pendientes.md`](./pendientes.md).
 
 Después del seguimiento: server `groups` 34 tests, client `groups` 62, `pnpm typecheck` y `pnpm lint` sin errores.
+
+### Publicación
+
+Publicado el 2026-12-22. `develop` y `production` en `bef84d1`, y `main` quedó igualada. CI en verde con las versiones nuevas de las actions (corrida `51140474405`). La comprobación previa en producción para la `0014` dio 0 filas que no cumplieran en las 12 columnas. `pnpm db:migrate:prod` creó el respaldo `backup-pre-migrate-20261222-155958` y aplicó la `0013` y la `0014` (de 13 a 15 migraciones). Deploy de Vercel en *Ready*; health `ok` con la base arriba; `/groups` responde `200` y `/api/v1/groups`, sin sesión, `401`.
 
 ---
 
