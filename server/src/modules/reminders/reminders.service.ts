@@ -13,6 +13,7 @@ import type { z } from 'zod';
 import { getDb, type Executor } from '../../config/db';
 import { NotFoundError, UnauthorizedError, ValidationError } from '../../core/errors/app-error';
 import { findUser } from '../users/users.repository';
+import * as categories from './categories.repository';
 import * as repo from './reminders.repository';
 
 type CreateInput = z.output<typeof createReminderInputSchema>;
@@ -20,6 +21,7 @@ type UpdateInput = z.output<typeof updateReminderInputSchema>;
 export type Clock = () => Date;
 
 const NOT_FOUND = 'Recordatorio no encontrado.';
+const BAD_CATEGORY = 'Elegí una categoría válida.';
 const NEEDS_DATE = 'Indicá la fecha de la ocurrencia.';
 
 function toReminder(row: repo.ReminderRow, completions: string[]): Reminder {
@@ -33,6 +35,7 @@ function toReminder(row: repo.ReminderRow, completions: string[]): Reminder {
     recurrence: row.recurrence as Recurrence,
     weekdays: row.weekdays,
     notifyBeforeMinutes: row.notifyBeforeMinutes,
+    categoryId: row.categoryId,
     doneAt: row.doneAt ? row.doneAt.toISOString() : null,
     completions,
   };
@@ -60,6 +63,17 @@ async function withCompletions(
   return toReminder(row, dates);
 }
 
+/** La categoría tiene que ser del usuario; una ajena o inexistente no revela que existe. */
+async function assertOwnCategory(
+  db: Executor,
+  userId: string,
+  categoryId: string | null | undefined,
+) {
+  if (categoryId && !(await categories.exists(db, userId, categoryId))) {
+    throw new ValidationError([], BAD_CATEGORY);
+  }
+}
+
 async function findOrThrow(db: Executor, userId: string, id: string) {
   const row = await repo.findOwned(db, userId, id);
   if (!row) throw new NotFoundError(NOT_FOUND);
@@ -75,7 +89,8 @@ export async function listReminders(
   const today = await userToday(db, userId, now);
   const rows = await repo.listByUser(db, userId);
   // Con rango (calendario) las marcas son las de ese rango en lugar de la ventana de 60 días.
-  const { from, to } = range.from && range.to ? { from: range.from, to: range.to } : windowOf(today);
+  const { from, to } =
+    range.from && range.to ? { from: range.from, to: range.to } : windowOf(today);
   const dates = await repo.completionDates(
     db,
     rows.map((r) => r.id),
@@ -95,6 +110,7 @@ export async function createReminder(
 ): Promise<Reminder> {
   const db = getDb();
   const today = await userToday(db, userId, now);
+  await assertOwnCategory(db, userId, input.categoryId);
   return withCompletions(db, await repo.insert(db, userId, input), today);
 }
 
@@ -125,9 +141,11 @@ export async function updateReminder(
       input.notifyBeforeMinutes !== undefined
         ? input.notifyBeforeMinutes
         : current.notifyBeforeMinutes,
+    categoryId: input.categoryId !== undefined ? input.categoryId : current.categoryId,
   };
   const [issue] = scheduleIssues(merged);
   if (issue) throw new ValidationError([], issue.message);
+  await assertOwnCategory(db, userId, input.categoryId);
 
   const row = await repo.update(db, userId, id, merged);
   if (!row) throw new NotFoundError(NOT_FOUND);

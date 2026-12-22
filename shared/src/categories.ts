@@ -94,7 +94,7 @@ const descriptionSchema = z
   .nullable()
   .transform((value) => (value ? value : null));
 const iconSchema = z.enum(CATEGORY_ICONS, { message: 'Ícono no disponible.' });
-const colorSchema = z
+export const categoryColorSchema = z
   .string()
   .regex(/^#[0-9a-fA-F]{6}$/, 'El color debe tener formato #RRGGBB.')
   .transform((value) => value.toLowerCase());
@@ -103,7 +103,7 @@ export const createCategoryInputSchema = z.object({
   name: nameSchema,
   type: z.enum(TRANSACTION_TYPES, { message: 'Tipo inválido.' }),
   icon: iconSchema,
-  color: colorSchema,
+  color: categoryColorSchema,
   description: descriptionSchema.optional(),
 });
 export type CreateCategoryInput = z.input<typeof createCategoryInputSchema>;
@@ -112,7 +112,7 @@ export const updateCategoryInputSchema = z
   .object({
     name: nameSchema,
     icon: iconSchema,
-    color: colorSchema,
+    color: categoryColorSchema,
     description: descriptionSchema,
   })
   .partial()

@@ -1,6 +1,13 @@
 import { addDays, todayInTimeZone } from '@hub/shared';
 import type { Executor } from '../../config/db';
-import { expenseCategories, habitLogs, habits, reminders, transactions } from '../../db/schema';
+import {
+  expenseCategories,
+  habitLogs,
+  habits,
+  reminderCategories,
+  reminders,
+  transactions,
+} from '../../db/schema';
 import { eq } from 'drizzle-orm';
 
 /** Tasa fija guardada del dólar de muestra: la demo nunca consulta DolarApi. */
@@ -85,16 +92,28 @@ export async function seedDemoData(
       ...[1, 2, 3].map((days) => ({ userId, habitId: reading!.id, logDate: ago(days) })),
     ]);
 
+  const reminderCats = await db
+    .select({ id: reminderCategories.id, name: reminderCategories.name })
+    .from(reminderCategories)
+    .where(eq(reminderCategories.userId, userId));
+  const reminderCategory = (name: string) => reminderCats.find((c) => c.name === name)!.id;
+
   await db.insert(reminders).values([
-    { userId, title: 'Llamar al médico', date: today },
+    { userId, title: 'Llamar al médico', date: today, categoryId: reminderCategory('Salud') },
     {
       userId,
       title: 'Reunión con el equipo',
       date: addDays(today, 1),
       time: '10:00',
       notifyBeforeMinutes: 15,
+      categoryId: reminderCategory('Trabajo'),
     },
-    { userId, title: 'Pagar la luz', date: addDays(today, 3) },
-    { userId, title: 'Comprar yerba' },
+    {
+      userId,
+      title: 'Pagar la luz',
+      date: addDays(today, 3),
+      categoryId: reminderCategory('Pagos'),
+    },
+    { userId, title: 'Comprar yerba', categoryId: reminderCategory('Casa') },
   ]);
 }

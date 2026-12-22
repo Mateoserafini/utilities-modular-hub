@@ -85,6 +85,7 @@ const fields = {
   recurrence: recurrenceSchema,
   weekdays: weekdaysSchema.nullable(),
   notifyBeforeMinutes: notifyBeforeSchema,
+  categoryId: z.uuid({ message: 'Elegí una categoría válida.' }).nullable(),
 };
 
 export const createReminderInputSchema = z
@@ -97,6 +98,8 @@ export const createReminderInputSchema = z
     weekdays: fields.weekdays.default(null),
     // Sin enviar queda sin valor y la base aplica su default (0 = a su hora).
     notifyBeforeMinutes: fields.notifyBeforeMinutes.optional(),
+    // Sin enviar queda sin categoría (la base deja NULL).
+    categoryId: fields.categoryId.optional(),
   })
   .superRefine((value, ctx) => {
     for (const issue of scheduleIssues(value)) {
@@ -135,6 +138,8 @@ export const reminderSchema = z.object({
    * Opcional en el contrato para no invalidar clientes y fixtures anteriores; el server siempre lo envía.
    */
   notifyBeforeMinutes: z.number().int().nullable().optional(),
+  /** Categoría propia (CU-21) o `null` sin categoría. Opcional en el contrato por clientes y fixtures anteriores; el server siempre lo envía. */
+  categoryId: z.uuid().nullable().optional(),
   /** Cuándo se marcó hecho un recordatorio que no se repite. */
   doneAt: z.string().nullable(),
   /** Ocurrencias tachadas entre 60 días atrás y 60 días adelante, ordenadas. */

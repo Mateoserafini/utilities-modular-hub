@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  char,
   check,
   date,
   index,
@@ -8,10 +9,28 @@ import {
   smallint,
   time,
   timestamp,
+  uniqueIndex,
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
 import { users } from './users';
+
+export const reminderCategories = pgTable(
+  'reminder_categories',
+  {
+    id: uuid('id')
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: varchar('name', { length: 40 }).notNull(),
+    color: char('color', { length: 7 }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('reminder_categories_user_name_unique').on(t.userId, sql`lower(${t.name})`)],
+);
 
 export const reminders = pgTable(
   'reminders',
@@ -30,12 +49,16 @@ export const reminders = pgTable(
     weekdays: smallint('weekdays').array(),
     // Minutos de anticipación del aviso (0 = a su hora); null = sin aviso.
     notifyBeforeMinutes: smallint('notify_before_minutes').default(0),
+    categoryId: uuid('category_id').references(() => reminderCategories.id, {
+      onDelete: 'set null',
+    }),
     doneAt: timestamp('done_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     index('reminders_user_id_idx').on(t.userId),
+    index('reminders_category_id_idx').on(t.categoryId),
     check(
       'reminders_recurrence_check',
       sql`${t.recurrence} IN ('none', 'daily', 'weekly', 'monthly')`,

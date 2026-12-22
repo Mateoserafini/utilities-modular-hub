@@ -1,11 +1,12 @@
 import { and, count, desc, eq, gt, inArray, isNull, lte, ne } from 'drizzle-orm';
-import { MODULE_KEYS } from '@hub/shared';
+import { DEFAULT_REMINDER_CATEGORIES, MODULE_KEYS } from '@hub/shared';
 import type { Executor } from '../../config/db';
 import {
   emailVerificationTokens,
   expenseCategories,
   passwordResetTokens,
   refreshTokens,
+  reminderCategories,
   transactions,
   userModules,
   users,
@@ -108,6 +109,9 @@ export async function seedUserDefaults(
   await db
     .insert(expenseCategories)
     .values(categories.map((c) => ({ ...c, userId, isDefaultSeed: true })));
+  await db
+    .insert(reminderCategories)
+    .values(DEFAULT_REMINDER_CATEGORIES.map((c) => ({ ...c, userId })));
 }
 
 export async function insertRefreshToken(

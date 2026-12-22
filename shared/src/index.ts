@@ -14,3 +14,4 @@ export * from './payments';
 export * from './reminders';
 export * from './notifications';
 export * from './calendar';
+export * from './reminder-categories';
