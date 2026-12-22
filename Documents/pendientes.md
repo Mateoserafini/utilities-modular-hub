@@ -21,7 +21,24 @@ En este orden:
 Lo de la Sesión 15 está solo en tu máquina (`develop`, sin push). No hay variables de entorno nuevas.
 
 - [ ] `git push` de `develop` y mirar en GitHub → Actions la **primera corrida** del CI con las versiones nuevas de las actions (`checkout@v7`, `pnpm/action-setup@v6`, `setup-node@v7`, `upload-artifact@v7`).
-- [ ] `pnpm db:migrate:prod`: aplica la `0013` (tablas de Grupos) y la `0014` (`CHECK` en las columnas tipo enum), con respaldo previo. Si algún dato viejo no cumpliera un `CHECK`, la migración falla: no publiques y avisá.
+- [ ] Antes de migrar, comprobación de solo lectura en producción para la `0014`: todas las filas tienen que dar `0`.
+
+  ```sql
+  select 'users.base_currency' as columna, count(*) as fuera from users where base_currency not in ('ARS', 'USD', 'EUR')
+  union all select 'users.theme', count(*) from users where theme not in ('light', 'dark')
+  union all select 'users.card_payment_mode', count(*) from users where card_payment_mode not in ('pesos', 'dollars')
+  union all select 'expense_categories.type', count(*) from expense_categories where type not in ('expense', 'income')
+  union all select 'transactions.type', count(*) from transactions where type not in ('expense', 'income')
+  union all select 'transactions.currency', count(*) from transactions where currency not in ('ARS', 'USD', 'EUR')
+  union all select 'transactions.base_currency', count(*) from transactions where base_currency not in ('ARS', 'USD', 'EUR')
+  union all select 'exchange_rates_cache.from_currency', count(*) from exchange_rates_cache where from_currency not in ('USD')
+  union all select 'exchange_rates_cache.to_currency', count(*) from exchange_rates_cache where to_currency not in ('ARS')
+  union all select 'exchange_rates_cache.rate_type', count(*) from exchange_rates_cache where rate_type not in ('oficial', 'tarjeta')
+  union all select 'habits.frequency_type', count(*) from habits where frequency_type not in ('daily', 'weekdays')
+  union all select 'notification_deliveries.kind', count(*) from notification_deliveries where kind not in ('reminder', 'expenses_nudge', 'habits_nudge');
+  ```
+
+- [ ] `pnpm db:migrate:prod`: aplica la `0013` (tablas de Grupos) y la `0014` (`CHECK` en las columnas tipo enum), con respaldo previo. Si algún dato viejo no cumpliera un `CHECK`, la migración falla: no publiques y avisá. Si una de las dos falla, la `0013` y la `0014` se revierten juntas.
 - [ ] Llevar `develop` a `production` (fast-forward) y pushear; después igualar `main`. Tus ramas locales `production` y `main` están atrasadas respecto de `origin`: actualizalas antes.
 - [ ] Después del deploy, en una app que ya tenías abierta, comprobar que aparece "Hay una versión nueva".
 
@@ -150,6 +167,7 @@ Nada abierto.
 
 ### Baja
 
+- **Grupos: una moneda saldada puede no verse en Saldos:** si sus saldos están todos en cero, aparece recién cuando una página de movimientos cargada la incluye. _Propuesta:_ que el detalle del grupo diga qué monedas tienen movimientos (cambio de contrato) y mostrarla como "Están al día".
 - **La landing no muestra Grupos:** tiene una sección por módulo, menos la de Grupos. _Propuesta:_ sumarla cuando Grupos esté publicado.
 - **Sin review nativa del cambio de la Sesión 12** (~5.700 líneas, superó el tope de contexto de los revisores); quedó cubierto por una revisión independiente y el gate. _Propuesta:_ si se quiere, revisar por partes `dc49451` (server) y `0238913` (client) en un worktree.
 - **Revisión independiente de M1 a M10:** no se hizo en la Sesión 1; sigue sin hacerse, sobre todo en auth y dinero (parte de auth ya pasó por reviews nativas).
@@ -216,7 +234,7 @@ Cosas que se dejaron a propósito de una forma "suficiente por ahora". No son er
 7. Para publicar, en este orden: (1) migraciones nuevas a Neon con `pnpm db:migrate:prod` (crea el respaldo y usa la URL **directa** sin mostrarla); (2) variables nuevas en Vercel; (3) `develop` → `production` por fast-forward y push; (4) igualar `main`.
 8. Neon y Vercel: las CLIs por `npx` (`npx neonctl`, `npx vercel`) ya tienen la sesión iniciada en esta máquina. En Vercel Hobby los logs de ejecución duran cerca de 1 hora: `npx vercel logs --deployment <url> -s 55m --json`.
 9. El CI de GitHub Actions corre `pnpm gate` en cada push a `develop`.
-10. Estado al cierre de la Sesión 15: publicado hasta las categorías de recordatorios (CU-21, migración `0012`); `develop` tiene además, sin push ni publicar, Grupos (CU-22) y la resolución de pendientes (migraciones `0013` y `0014`). Verificado al cerrar: E2E 105 y server `auth` + `users` + `groups` 274. Para sumar otro módulo, seguir el checklist "Agregar un módulo" de `CLAUDE.md`.
+10. Estado al cierre de la Sesión 15: publicado hasta las categorías de recordatorios (CU-21, migración `0012`); `develop` tiene además, sin push ni publicar, Grupos (CU-22) y la resolución de pendientes (migraciones `0013` y `0014`). Gate completo, observado antes del seguimiento de la review de Grupos: shared 312, client 471, server 758, E2E 105. Después del seguimiento: server `groups` 34, client `groups` 62, typecheck y lint. Para sumar otro módulo, seguir el checklist "Agregar un módulo" de `CLAUDE.md`.
 
 ## Recomendaciones
 

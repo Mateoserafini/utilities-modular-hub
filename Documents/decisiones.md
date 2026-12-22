@@ -70,7 +70,8 @@ Módulo nuevo "Grupos" (CU-22): gastos compartidos entre usuarios de la app, con
 | `3decb7f` feat(client) | Pantallas de Grupos e invitación. |
 | `436edb2` feat(db) | Migración `0013_expense_groups`. |
 | `bc150a0` feat(server) | API de Grupos. |
-| Cierre de la sesión | Migración `0014` (`CHECK` en las columnas tipo enum, pendiente resuelto), E2E de Grupos con dos y tres usuarios, tests del server con `groups` en la lista de módulos y documentación. |
+| `ef975a5` feat(db) | Migración `0014`: `CHECK` en las columnas tipo enum (pendiente resuelto). Es el commit "feat(db): check enum-like columns in the database". |
+| Cierre de la sesión | E2E de Grupos con dos y tres usuarios, tests del server con `groups` en la lista de módulos y documentación. |
 
 - **Select de moneda de Gastos:** en 390 y 1440 px se cortaban "ARS" y "USD" (se leía "USI"), comprobado en Chromium. La columna pasa de `6rem` a `7rem`, como en Grupos.
 - **Elecciones del server en Grupos** (quedaron en el spec): sacar a quien ya salió es un `204` sin cambios y sacar al admin un `409`; los saldos incluyen a quienes salieron en `0.00`; un pedido de invitación mal formado es `400 INVALID_TOKEN`; 30 intentos cada 15 minutos por usuario; "Mis grupos" va del más viejo al más nuevo.
@@ -80,7 +81,17 @@ Módulo nuevo "Grupos" (CU-22): gastos compartidos entre usuarios de la app, con
 
 ### Verificación
 
-`pnpm typecheck` y `pnpm lint` sin errores; server `auth` + `users` + `groups`: 274 tests; E2E: 105 (Desktop y Mobile). El E2E de Grupos no encontró errores del producto. Sin publicar: faltan las migraciones `0013` y `0014` en Neon.
+Gate completo, observado **antes** del seguimiento de la review (abajo): shared 312, client 471, server 758, E2E 105 (Desktop y Mobile). El E2E de Grupos no encontró errores del producto. La verificación independiente terminó sin bloqueantes. Sin publicar: faltan las migraciones `0013` y `0014` en Neon.
+
+Review nativa de la API de Grupos `review-edf5c261de17eb37`: aprobada, con cinco hallazgos que no bloquean. Seguimiento:
+
+1. Un cursor con año `0000` respondía `500` (Postgres lo rechaza); ahora es `400 VALIDATION_ERROR`.
+2. Un test de concurrencia que fallara a mitad dejaba tomado el candado y arrastraba a los siguientes; ahora un `afterEach` lo suelta y espera los pedidos pendientes. Ninguna comprobación cambia.
+3. La comprobación de saldos de quienes salieron corre una sola vez y sigue siendo la norma; solo la saltean, a propósito, las mutaciones que no pueden romperla (renombrar, eliminar, crear, cancelar y aceptar invitaciones). Los mensajes no cambian.
+4. "Mis grupos" suma en SQL solo las membresías de quien pregunta, con el mismo resultado.
+5. Saldos oculta una moneda en cero hasta que una página cargada la incluye. **Se deja:** mostrarla como saldada exige que la API diga qué monedas tienen movimientos (cambio de contrato). Quedó en [`pendientes.md`](./pendientes.md).
+
+Después del seguimiento: server `groups` 34 tests, client `groups` 62, `pnpm typecheck` y `pnpm lint` sin errores.
 
 ---
 
