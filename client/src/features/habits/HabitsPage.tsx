@@ -51,6 +51,8 @@ function HabitCard({
   const toggle = useToggleHabit();
   const pendingDate = toggle.isPending ? (toggle.variables?.date ?? 'today') : null;
   const error = message(toggle.error);
+  // El server rechaza marcar un día que no toca; desmarcar una marca vieja sigue permitido.
+  const restToday = !habit.week.at(-1)?.target && !habit.doneToday;
 
   return (
     <article aria-label={habit.name} className="card flex flex-col gap-4 p-4 sm:p-6">
@@ -61,9 +63,11 @@ function HabitCard({
           aria-label={
             habit.doneToday
               ? `Desmarcar ${habit.name} de hoy`
-              : `Marcar ${habit.name} como hecho hoy`
+              : restToday
+                ? `${habit.name} no toca hoy`
+                : `Marcar ${habit.name} como hecho hoy`
           }
-          disabled={pendingDate !== null}
+          disabled={pendingDate !== null || restToday}
           onClick={() => toggle.mutate({ id: habit.id })}
           className={`grid size-16 shrink-0 cursor-pointer place-items-center rounded-full disabled:cursor-not-allowed disabled:opacity-60 ${
             habit.doneToday ? `stock-pressed ${inkClass(habit.color)}` : 'stock text-ink'
@@ -91,6 +95,7 @@ function HabitCard({
               {`Racha: ${habit.currentStreak} ${habit.currentStreak === 1 ? 'día' : 'días'}`}
             </span>
             <span>{`Mejor: ${habit.bestStreak}`}</span>
+            {restToday && <span>Hoy no toca</span>}
           </p>
         </div>
         <div className="flex shrink-0 items-center">
@@ -122,14 +127,14 @@ function HabitCard({
               type="button"
               aria-pressed={day.done}
               aria-label={`${habit.name}, ${dayLabel(day.date)}: ${day.done ? 'hecho' : 'sin hacer'}${day.target ? '' : ' (no toca)'}`}
-              disabled={pendingDate !== null}
+              disabled={pendingDate !== null || (!day.target && !day.done)}
               onClick={() => toggle.mutate({ id: habit.id, date: day.date })}
               className={`flex h-14 cursor-pointer flex-col items-center justify-center rounded-stock disabled:cursor-not-allowed disabled:opacity-60 ${
                 day.done
                   ? `stock-pressed ${inkClass(habit.color)}`
                   : day.target
                     ? 'stock text-ink-muted hover:text-ink'
-                    : 'border border-dashed border-edge text-ink-muted hover:bg-sunken hover:text-ink'
+                    : 'border border-dashed border-edge text-ink-muted'
               } ${isToday ? 'ring-2 ring-ink/40 ring-offset-1 ring-offset-surface' : ''}`}
               style={day.done ? pressedOn(habit.color) : undefined}
             >
