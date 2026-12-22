@@ -8,3 +8,4 @@ export * from './password-reset';
 export * from './reminders';
 export * from './push-subscriptions';
 export * from './notification-settings';
+export * from './groups';
