@@ -1,7 +1,8 @@
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { useAuth } from '../../app/auth/useAuth';
 import { Button } from '../../core/components/Button';
 import { TextField } from '../../core/components/TextField';
+import { InviteHint } from '../groups/InviteHint';
 import { AuthLayout } from './AuthLayout';
 import { DemoButton } from './DemoButton';
 import { FormError } from './FormError';
@@ -11,6 +12,8 @@ import { useSubmit } from './useSubmit';
 
 export function LoginPage() {
   const { login, loginWithGoogle } = useAuth();
+  // El destino pendiente (`from`) viaja entre login y registro.
+  const { state } = useLocation();
   const google = useSubmit(async (form) => loginWithGoogle(String(form.get('idToken'))));
   const { error, pending, onSubmit } = useSubmit((form) =>
     login({ email: String(form.get('email')), password: String(form.get('password')) }),
@@ -19,6 +22,7 @@ export function LoginPage() {
 
   return (
     <AuthLayout title="Iniciar sesión" homeLink>
+      <InviteHint />
       <form className="flex flex-col gap-4" onSubmit={onSubmit} noValidate>
         <TextField label="Email" name="email" type="email" autoComplete="email" required />
         <PasswordField
@@ -56,6 +60,7 @@ export function LoginPage() {
         ¿No tenés cuenta?{' '}
         <Link
           to="/register"
+          state={state}
           className="font-semibold text-link underline decoration-1 underline-offset-4 hover:decoration-2"
         >
           Creá una

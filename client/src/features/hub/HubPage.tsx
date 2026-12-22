@@ -321,6 +321,7 @@ export function HubPage() {
   const reminders = useModuleEnabled('reminders');
   const splits = useModuleEnabled('splits');
   const payments = useModuleEnabled('payments');
+  const groups = useModuleEnabled('groups');
   const calculators = [splits && 'splits', payments && 'payments'].filter(
     (k): k is ModuleKey => k !== false,
   );
@@ -336,6 +337,16 @@ export function HubPage() {
           {reminders && <RemindersToday />}
           {calculators.length > 0 && <CalculatorShortcuts enabled={calculators} />}
         </div>
+      ) : groups ? (
+        <p className="text-base text-ink-muted">
+          Tus gastos compartidos están en{' '}
+          <Link
+            to="/groups"
+            className="font-semibold text-link underline decoration-1 underline-offset-4 hover:decoration-2"
+          >
+            Grupos
+          </Link>
+        </p>
       ) : (
         <p className="text-base text-ink-muted">
           No tenés módulos activos.{' '}

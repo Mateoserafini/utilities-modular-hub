@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router';
 import { CheckEmailPage } from '../../features/auth/CheckEmailPage';
+import { readPendingInvite, savePendingInvite } from '../../features/groups/pendingInvite';
 import { LandingPage } from '../../features/landing/LandingPage';
 import { useAuth } from './useAuth';
 
@@ -30,6 +31,11 @@ export function RequireAuth() {
   useEffect(() => {
     if (state.status === 'authenticated') hadSession.current = true;
   }, [state.status]);
+  // Antes de redirigir a nadie, la invitación abierta queda guardada (CU-22).
+  const inviteToken = location.pathname === '/groups/join' ? location.hash.slice(1) : '';
+  useLayoutEffect(() => {
+    if (inviteToken) savePendingInvite(inviteToken);
+  }, [inviteToken]);
   if (state.status === 'loading') return <Splash />;
   if (state.status === 'anonymous') {
     if (location.pathname === '/' && !hadSession.current) return <LandingPage />;
@@ -38,6 +44,11 @@ export function RequireAuth() {
   }
   // Sin email verificado no hay Hub: solo la pantalla para revisar el correo.
   if (!state.user.emailVerified) return <CheckEmailPage email={state.user.email} />;
+  // Quien entró por otro camino (ej. desde el mail) vuelve a su invitación, una sola vez.
+  if (location.pathname === '/' && !state.user.demoExpiresAt) {
+    const invite = readPendingInvite();
+    if (invite && !invite.shown) return <Navigate to="/groups/join" replace />;
+  }
   return <Outlet />;
 }
 

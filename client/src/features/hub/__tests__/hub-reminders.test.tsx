@@ -31,7 +31,14 @@ function api(modules: { reminders?: boolean } = {}) {
     '/auth/refresh': () => [200, authOk],
     '/users/me': () => [
       200,
-      meOk({ expenses: false, habits: false, splits: false, payments: false, ...modules }),
+      meOk({
+        expenses: false,
+        habits: false,
+        splits: false,
+        payments: false,
+        groups: false,
+        ...modules,
+      }),
     ],
     '/expenses/reports/monthly': () => [200, emptyReport(TODAY.slice(0, 7))],
     // Mientras carga /users/me los módulos figuran activos y el Hub pide todo.

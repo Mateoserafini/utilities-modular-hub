@@ -1,32 +1,14 @@
-import { useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
-import { Button } from '../../core/components/Button';
 import { useAuth } from '../auth/useAuth';
+import { CreateAccountButton } from './CreateAccountButton';
 
 const HOUR_MS = 3_600_000;
 
-/** CU-19: aviso fijo en cuentas demo. "Crear cuenta" cierra la demo y empieza un registro de cero. */
+/** CU-19: aviso fijo en cuentas demo. */
 export function DemoBanner() {
-  const { state, logout } = useAuth();
-  const navigate = useNavigate();
-  const [pending, setPending] = useState(false);
-  const lockRef = useRef(false);
+  const { state } = useAuth();
   const expiresAt = state.user?.demoExpiresAt;
   if (!expiresAt) return null;
   const hours = Math.max(1, Math.ceil((new Date(expiresAt).getTime() - Date.now()) / HOUR_MS));
-
-  async function onCreateAccount() {
-    if (lockRef.current) return;
-    lockRef.current = true;
-    setPending(true);
-    try {
-      await logout();
-      navigate('/register', { replace: true });
-    } finally {
-      lockRef.current = false;
-      setPending(false);
-    }
-  }
 
   return (
     <section
@@ -36,16 +18,7 @@ export function DemoBanner() {
       <p className="min-w-0">
         Cuenta demo: se borra en {hours} {hours === 1 ? 'hora' : 'horas'}.
       </p>
-      <Button
-        type="button"
-        variant="secondary"
-        disabled={pending}
-        aria-busy={pending}
-        className="min-h-10 shrink-0 px-3 text-xs sm:min-h-11 sm:px-4 sm:text-sm"
-        onClick={() => void onCreateAccount()}
-      >
-        {pending ? 'Saliendo…' : 'Crear cuenta'}
-      </Button>
+      <CreateAccountButton className="min-h-10 shrink-0 px-3 text-xs sm:min-h-11 sm:px-4 sm:text-sm" />
     </section>
   );
 }

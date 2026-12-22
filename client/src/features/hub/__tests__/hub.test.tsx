@@ -185,6 +185,7 @@ const noModules = {
   reminders: false,
   splits: false,
   payments: false,
+  groups: false,
 };
 
 describe('Hub: estado vacío y accesos a las calculadoras', () => {

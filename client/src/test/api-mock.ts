@@ -90,6 +90,7 @@ export const meOk = (
     splits?: boolean;
     payments?: boolean;
     reminders?: boolean;
+    groups?: boolean;
     user?: Partial<typeof user> & { demoExpiresAt?: string };
   } = {},
 ) => ({
@@ -101,6 +102,7 @@ export const meOk = (
       { key: 'splits', enabled: overrides.splits ?? true },
       { key: 'payments', enabled: overrides.payments ?? true },
       { key: 'reminders', enabled: overrides.reminders ?? true },
+      { key: 'groups', enabled: overrides.groups ?? true },
     ],
   },
 });

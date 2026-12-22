@@ -1,5 +1,5 @@
 import type { ModuleKey } from '@hub/shared';
-import { CircleCheck, NotebookPen, Scale, Users, Wallet, type LucideIcon } from 'lucide-react';
+import { CircleCheck, HandCoins, NotebookPen, Scale, Users, Wallet, type LucideIcon } from 'lucide-react';
 import { ApiRequestError } from '../../core/api/http';
 import { PageHeader } from '../../core/components/PageHeader';
 import { LoadingRegion, QueryError, Skeleton } from '../../core/components/Skeleton';
@@ -25,6 +25,12 @@ const MODULES: { key: ModuleKey; label: string; description: string; icon: Lucid
     label: 'Recordatorios',
     description: 'Anotá cosas con fecha y rutinas que se repiten.',
     icon: NotebookPen,
+  },
+  {
+    key: 'groups',
+    label: 'Grupos',
+    description: 'Gastos compartidos con otras personas y quién le debe a quién.',
+    icon: HandCoins,
   },
   {
     key: 'splits',

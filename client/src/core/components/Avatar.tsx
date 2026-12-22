@@ -4,17 +4,19 @@ interface AvatarProps {
   name: string;
   url: string | null;
   size?: 'sm' | 'lg';
+  /** Vacío cuando el nombre ya está al lado. */
+  alt?: string;
 }
 
 const sizes = { sm: 'size-7 text-xs', lg: 'size-20 text-2xl' } as const;
 
-export function Avatar({ name, url, size = 'sm' }: AvatarProps) {
+export function Avatar({ name, url, size = 'sm', alt = 'Foto de perfil' }: AvatarProps) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   if (url && failedUrl !== url) {
     return (
       <img
         src={url}
-        alt="Foto de perfil"
+        alt={alt}
         referrerPolicy="no-referrer"
         onError={() => setFailedUrl(url)}
         className={`${sizes[size]} shrink-0 rounded-full object-cover`}
