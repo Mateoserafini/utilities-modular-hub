@@ -9,6 +9,9 @@ const projectId = process.env.NEON_PROJECT_ID ?? 'small-night-77247479';
 const database = 'hub';
 const role = 'hub_owner';
 const sourceBranch = 'production';
+const NEONCTL_TIMEOUT_MS = 120_000; // incluye la descarga de neonctl por npx
+const DB_TIMEOUT_MS = 30_000; // conexión y consultas; Neon puede tardar en despertar
+const MIGRATE_TIMEOUT_MS = 900_000; // holgado: cortar una migración a la mitad es lo peor
 
 if (!/^[a-z0-9-]+$/.test(projectId)) {
   console.error('NEON_PROJECT_ID inválido.');
@@ -17,7 +20,7 @@ if (!/^[a-z0-9-]+$/.test(projectId)) {
 
 const pad = (n) => String(n).padStart(2, '0');
 const now = new Date();
-const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
+const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
 const backupName = `backup-pre-migrate-${stamp}`;
 
 const redact = (text) =>
@@ -27,23 +30,37 @@ const neonctl = (args) => {
   const result = spawnSync('npx', ['-y', 'neonctl@9.15.5', ...args], {
     encoding: 'utf8',
     shell: process.platform === 'win32',
+    timeout: NEONCTL_TIMEOUT_MS,
   });
+  if (result.error?.code === 'ETIMEDOUT') {
+    throw new Error(
+      `neonctl ${args[0]} ${args[1] ?? ''} superó el tiempo máximo de ${NEONCTL_TIMEOUT_MS / 1000} s. No se aplicó ninguna migración.`,
+    );
+  }
   if (result.status !== 0) {
     throw new Error(`neonctl ${args[0]} ${args[1] ?? ''} falló: ${result.stderr || result.error}`);
   }
   return result.stdout;
 };
 
-async function countMigrations(url) {
+async function countMigrations(url, failureContext) {
   const require = createRequire(new URL('../server/package.json', import.meta.url));
   const { Client } = require('pg');
-  const client = new Client({ connectionString: url });
-  await client.connect();
+  const client = new Client({
+    connectionString: url,
+    connectionTimeoutMillis: DB_TIMEOUT_MS,
+    query_timeout: DB_TIMEOUT_MS,
+  });
   try {
+    await client.connect();
     const exists = await client.query("select to_regclass('drizzle.__drizzle_migrations') as t");
     if (!exists.rows[0].t) return 0;
     const res = await client.query('select count(*)::int as n from drizzle.__drizzle_migrations');
     return res.rows[0].n;
+  } catch (error) {
+    throw new Error(
+      `No se pudieron contar las migraciones (límite ${DB_TIMEOUT_MS / 1000} s): ${error.message}. ${failureContext}`,
+    );
   } finally {
     await client.end();
   }
@@ -90,7 +107,7 @@ async function main() {
   ]).trim();
   if (!/^postgres(ql)?:\/\//.test(url)) throw new Error('neonctl no devolvió una URL válida.');
 
-  const before = await countMigrations(url);
+  const before = await countMigrations(url, 'No se aplicó ninguna migración.');
   console.log(`Migraciones aplicadas antes: ${before}`);
 
   console.log('Aplicando migraciones...');
@@ -100,6 +117,7 @@ async function main() {
   const result = spawnSync('pnpm', ['--filter', 'server', 'db:migrate'], {
     encoding: 'utf8',
     shell: process.platform === 'win32',
+    timeout: MIGRATE_TIMEOUT_MS,
     env: {
       ...process.env,
       DATABASE_URL: url,
@@ -108,11 +126,20 @@ async function main() {
       JWT_REFRESH_SECRET: process.env.JWT_REFRESH_SECRET ?? filler,
     },
   });
+  if (result.error?.code === 'ETIMEDOUT') {
+    throw new Error(
+      `db:migrate superó el tiempo máximo de ${MIGRATE_TIMEOUT_MS / 1000} s. Puede haber quedado a medias o seguir corriendo: ` +
+        `revisá el estado de la base antes de reintentar o publicar. Backup: ${backupName}.`,
+    );
+  }
   if (result.status !== 0) {
     throw new Error(`db:migrate falló: ${result.stderr || result.stdout || result.error}`);
   }
 
-  const after = await countMigrations(url);
+  const after = await countMigrations(
+    url,
+    `db:migrate terminó sin errores, pero revisá el estado de la base. Backup: ${backupName}.`,
+  );
   console.log(`Migraciones aplicadas después: ${after} (nuevas: ${after - before})`);
 }
 
