@@ -24,11 +24,17 @@ export function allowOrForbid(allowed: boolean): void {
 
 const UNSETTLED = 'No se puede: alguien que salió del grupo quedaría con saldo distinto de cero.';
 
+/** Solo para mutaciones que no pueden cambiar saldos ni hacer que alguien salga del grupo. */
+export const SKIP_SETTLED_CHECK = null;
+
+/** Mensaje del `409` si la invariante no se cumple, o `SKIP_SETTLED_CHECK` para no comprobarla. */
+export type SettledCheck = string | typeof SKIP_SETTLED_CHECK;
+
 /** Invariante de CU-22: quien salió tiene saldo exactamente cero en las dos monedas. */
-export async function assertFormerMembersSettled(
+async function assertFormerMembersSettled(
   tx: Tx,
   groupId: string,
-  message = UNSETTLED,
+  message: string,
 ): Promise<void> {
   const balances = await repo.netBalances(tx, [groupId]);
   if (balances.some((row) => row.left && row.net !== '0.00')) throw new ConflictError(message);
@@ -36,21 +42,23 @@ export async function assertFormerMembersSettled(
 
 /**
  * Única puerta de las mutaciones: en una transacción bloquea la fila del grupo (siempre primero,
- * así no hay interbloqueos), carga la membresía, corre `run` y comprueba la invariante; cualquier
- * error deshace todo. Cada sentencia posterior al candado ve lo que ya confirmaron las anteriores.
+ * así no hay interbloqueos), carga la membresía, corre `run` y comprueba la invariante (salvo que
+ * se pida saltearla); cualquier error deshace todo. Cada sentencia posterior al candado ve lo que ya
+ * confirmaron las anteriores.
  */
 export function withLockedGroup<T>(
   userId: string,
   groupId: string,
   missing: () => Error,
   run: (ctx: { tx: Tx; group: repo.GroupRow; membership?: repo.MemberRow }) => Promise<T>,
+  settled: SettledCheck = UNSETTLED,
 ): Promise<T> {
   return getDb().transaction(async (tx) => {
     const group = await repo.lockGroup(tx, groupId);
     if (!group) throw missing();
     const membership = await repo.findMembership(tx, group.id, userId);
     const result = await run({ tx, group, membership });
-    await assertFormerMembersSettled(tx, group.id);
+    if (settled !== SKIP_SETTLED_CHECK) await assertFormerMembersSettled(tx, group.id, settled);
     return result;
   });
 }
@@ -65,12 +73,14 @@ export function mutateGroup<T>(
   userId: string,
   groupId: string,
   run: (ctx: GroupContext) => Promise<T>,
+  settled?: SettledCheck,
 ): Promise<T> {
   return withLockedGroup(
     userId,
     groupId,
     () => new NotFoundError(),
     ({ tx, group, membership }) => run({ tx, group, me: assertActive(membership) }),
+    settled,
   );
 }
 

@@ -134,8 +134,13 @@ export interface BalanceRow extends Record<string, unknown> {
 /**
  * Saldo neto de cada miembro por moneda, sumado en `NUMERIC`: lo que pagó − sus partes + pagos que
  * hizo − pagos que recibió. Sale ordenado por id de miembro y sin pasar por float.
+ * Con `onlyUserId`, solo las membresías de ese usuario.
  */
-export async function netBalances(db: Executor, groupIds: string[]): Promise<BalanceRow[]> {
+export async function netBalances(
+  db: Executor,
+  groupIds: string[],
+  onlyUserId?: string,
+): Promise<BalanceRow[]> {
   if (groupIds.length === 0) return [];
   const ids = sql.join(
     groupIds.map((id) => sql`${id}::uuid`),
@@ -158,7 +163,7 @@ export async function netBalances(db: Executor, groupIds: string[]): Promise<Bal
       union all
       select to_member_id, currency, -amount from group_payments where group_id in (${ids})
     ) as d on d.member_id = m.id and d.currency = c.currency
-    where m.group_id in (${ids})
+    where m.group_id in (${ids}) ${onlyUserId ? sql`and m.user_id = ${onlyUserId}` : sql``}
     group by m.group_id, m.id, c.currency
     order by m.id
   `);

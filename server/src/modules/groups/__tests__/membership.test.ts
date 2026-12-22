@@ -327,8 +327,13 @@ describe('salir, sacar y volver', () => {
       expense(ids.ana, [ids.ana, ids.beto], { currency: 'USD' }),
     );
     const before = await stateOf(users.ana, id);
-    expectError(await as(users.beto).post(`/${id}/leave`), 409, 'CONFLICT');
-    expectError(await as(users.ana).delete(`/${id}/members/${ids.beto}`), 409, 'CONFLICT');
+    expect(expectError(await as(users.beto).post(`/${id}/leave`), 409, 'CONFLICT').message).toBe(
+      'Para salir, tu saldo tiene que estar en cero en las dos monedas.',
+    );
+    const removal = await as(users.ana).delete(`/${id}/members/${ids.beto}`);
+    expect(expectError(removal, 409, 'CONFLICT').message).toBe(
+      'Solo se puede sacar a alguien con saldo cero en las dos monedas.',
+    );
     expect(await stateOf(users.ana, id)).toEqual(before);
 
     await as(users.beto).post(
@@ -391,7 +396,9 @@ describe('salir, sacar y volver', () => {
       await as(users.ana).patch(paidPath, payment(ids.cora, ids.ana, { amount: '40' })),
       await as(users.ana).delete(paidPath),
     ]) {
-      expectError(res, 409, 'CONFLICT');
+      expect(expectError(res, 409, 'CONFLICT').message).toBe(
+        'No se puede: alguien que salió del grupo quedaría con saldo distinto de cero.',
+      );
     }
     // Quien salió no entra en movimientos nuevos ni en ediciones de movimientos ajenos a él.
     for (const res of [

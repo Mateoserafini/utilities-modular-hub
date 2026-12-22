@@ -226,7 +226,8 @@ const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
 
 /** `timestamptz` con microsegundos y que exista (Date solo llega a milisegundos). */
 const isTimestamp = (value: string) => {
-  if (!TIMESTAMP.test(value)) return false;
+  // Postgres no tiene año 0000: llegaría a la consulta y sería un 500.
+  if (!TIMESTAMP.test(value) || value.startsWith('0000')) return false;
   const millis = `${value.slice(0, 23)}Z`;
   const parsed = new Date(millis);
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString() === millis;

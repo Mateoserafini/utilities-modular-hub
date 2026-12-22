@@ -1,7 +1,7 @@
 import pg from 'pg';
 import { eq, sql } from 'drizzle-orm';
 import type request from 'supertest';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { closeDb, getDb, isForeignKeyViolation, isUniqueViolation } from '../../../config/db';
 import {
   groupExpenses,
@@ -29,19 +29,25 @@ beforeEach(async () => {
 });
 afterAll(closeDb);
 
+/** Candado tomado por la prueba en curso: si falla antes de soltarlo, no bloquea a las demás. */
+let held: pg.Client | undefined;
+
+async function releaseGroupLock() {
+  const client = held;
+  held = undefined;
+  if (!client) return;
+  await client.query('commit');
+  await client.end();
+}
+
 /** Otra conexión toma el candado del grupo: las mutaciones tienen que esperarla. */
 async function holdGroupLock(groupId: string) {
   const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
   await client.connect();
+  held = client;
   await client.query('begin');
   await client.query('select 1 from expense_groups where id = $1 for update', [groupId]);
-  return {
-    client,
-    async release() {
-      await client.query('commit');
-      await client.end();
-    },
-  };
+  return { client, release: releaseGroupLock };
 }
 
 async function waitForLockWaiters(n: number) {
@@ -57,7 +63,18 @@ async function waitForLockWaiters(n: number) {
 }
 
 /** Los pedidos de supertest no salen hasta que se les pide el resultado. */
-const start = (pending: request.Test) => pending.then((res) => res);
+const inFlight: Promise<unknown>[] = [];
+const start = (pending: request.Test) => {
+  const sent = pending.then((res) => res);
+  inFlight.push(sent);
+  return sent;
+};
+
+/** Si la prueba falló a mitad: suelta el candado y espera sus pedidos antes del próximo reset. */
+afterEach(async () => {
+  await releaseGroupLock();
+  await Promise.allSettled(inFlight.splice(0));
+});
 
 /** Miembros de relleno cargados directo en la base, para llegar al tope sin registrar 50 cuentas. */
 async function fillMembers(groupId: string, count: number) {

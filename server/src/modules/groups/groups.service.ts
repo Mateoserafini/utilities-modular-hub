@@ -18,13 +18,14 @@ import { AppError, ConflictError, NotFoundError } from '../../core/errors/app-er
 import { hashToken } from '../auth/tokens';
 import {
   allowOrForbid,
-  assertFormerMembersSettled,
   isAdmin,
   mutateGroup,
   readGroup,
   readSnapshot,
+  SKIP_SETTLED_CHECK,
   withLockedGroup,
   type GroupContext,
+  type SettledCheck,
 } from './group-access';
 import * as repo from './groups.repository';
 
@@ -79,13 +80,8 @@ export function listGroups(userId: string): Promise<GroupSummary[]> {
     const mine = await repo.listActiveMemberships(tx, userId);
     const ids = mine.map(({ group }) => group.id);
     const counts = await repo.countActiveMembers(tx, ids);
-    const balances = await repo.netBalances(tx, ids);
-    const myIds = new Set(mine.map(({ member }) => member.id));
-    const nets = new Map(
-      balances
-        .filter((row) => myIds.has(row.member_id))
-        .map((row) => [`${row.group_id}:${row.currency}`, row.net]),
-    );
+    const balances = await repo.netBalances(tx, ids, userId);
+    const nets = new Map(balances.map((row) => [`${row.group_id}:${row.currency}`, row.net]));
     return mine.map(({ group, member }) => {
       const net = (currency: GroupCurrency) => nets.get(`${group.id}:${currency}`)!;
       return {
@@ -120,11 +116,17 @@ function asAdmin<T>(
   userId: string,
   groupId: string,
   run: (ctx: GroupContext) => Promise<T>,
+  settled?: SettledCheck,
 ): Promise<T> {
-  return mutateGroup(userId, groupId, (ctx) => {
-    allowOrForbid(isAdmin(ctx.me));
-    return run(ctx);
-  });
+  return mutateGroup(
+    userId,
+    groupId,
+    (ctx) => {
+      allowOrForbid(isAdmin(ctx.me));
+      return run(ctx);
+    },
+    settled,
+  );
 }
 
 export function renameGroup(
@@ -133,14 +135,24 @@ export function renameGroup(
   input: CreateGroupInput,
   now: Clock,
 ): Promise<GroupDetail> {
-  return asAdmin(userId, groupId, async (ctx) => {
-    const group = await repo.updateGroup(ctx.tx, ctx.group.id, { name: input.name });
-    return buildDetail({ ...ctx, group }, now());
-  });
+  return asAdmin(
+    userId,
+    groupId,
+    async (ctx) => {
+      const group = await repo.updateGroup(ctx.tx, ctx.group.id, { name: input.name });
+      return buildDetail({ ...ctx, group }, now());
+    },
+    SKIP_SETTLED_CHECK,
+  );
 }
 
 export function deleteGroup(userId: string, groupId: string): Promise<void> {
-  return asAdmin(userId, groupId, ({ tx, group }) => repo.deleteGroup(tx, group.id));
+  return asAdmin(
+    userId,
+    groupId,
+    ({ tx, group }) => repo.deleteGroup(tx, group.id),
+    SKIP_SETTLED_CHECK,
+  );
 }
 
 export function createInvitation(
@@ -148,21 +160,31 @@ export function createInvitation(
   groupId: string,
   now: Clock,
 ): Promise<GroupInvitation> {
-  return asAdmin(userId, groupId, async ({ tx, group }) => {
-    const token = randomBytes(32).toString('base64url');
-    const expiresAt = new Date(now().getTime() + GROUP_INVITE_TTL_DAYS * DAY_MS);
-    await repo.updateGroup(tx, group.id, {
-      inviteTokenHash: hashToken(token),
-      inviteExpiresAt: expiresAt,
-    });
-    return { token, expiresAt: expiresAt.toISOString() };
-  });
+  return asAdmin(
+    userId,
+    groupId,
+    async ({ tx, group }) => {
+      const token = randomBytes(32).toString('base64url');
+      const expiresAt = new Date(now().getTime() + GROUP_INVITE_TTL_DAYS * DAY_MS);
+      await repo.updateGroup(tx, group.id, {
+        inviteTokenHash: hashToken(token),
+        inviteExpiresAt: expiresAt,
+      });
+      return { token, expiresAt: expiresAt.toISOString() };
+    },
+    SKIP_SETTLED_CHECK,
+  );
 }
 
 export function cancelInvitation(userId: string, groupId: string): Promise<void> {
-  return asAdmin(userId, groupId, async ({ tx, group }) => {
-    await repo.updateGroup(tx, group.id, { inviteTokenHash: null, inviteExpiresAt: null });
-  });
+  return asAdmin(
+    userId,
+    groupId,
+    async ({ tx, group }) => {
+      await repo.updateGroup(tx, group.id, { inviteTokenHash: null, inviteExpiresAt: null });
+    },
+    SKIP_SETTLED_CHECK,
+  );
 }
 
 async function findInvited(db: Executor, tokenHash: string, now: Date) {
@@ -197,34 +219,40 @@ export async function acceptInvitation(
 ): Promise<{ groupId: string }> {
   const tokenHash = hashToken(token);
   const { id } = await findInvited(getDb(), tokenHash, now());
-  return withLockedGroup(userId, id, invalidInvitation, async ({ tx, group, membership }) => {
-    // Bajo el candado: el link pudo cancelarse, reemplazarse o vencer mientras se esperaba.
-    if (group.inviteTokenHash !== tokenHash || !isLive(group.inviteExpiresAt, now())) {
-      throw invalidInvitation();
-    }
-    if (membership && !membership.leftAt) return { groupId: group.id };
-    const active = (await repo.countActiveMembers(tx, [group.id])).get(group.id) ?? 0;
-    if (active >= GROUP_MAX_ACTIVE_MEMBERS) {
-      throw new ConflictError(`El grupo ya tiene ${GROUP_MAX_ACTIVE_MEMBERS} miembros.`);
-    }
-    if (membership) await repo.setLeftAt(tx, membership.id, null);
-    else await repo.insertMember(tx, { groupId: group.id, userId, role: 'member' });
-    return { groupId: group.id };
-  });
+  return withLockedGroup(
+    userId,
+    id,
+    invalidInvitation,
+    async ({ tx, group, membership }) => {
+      // Bajo el candado: el link pudo cancelarse, reemplazarse o vencer mientras se esperaba.
+      if (group.inviteTokenHash !== tokenHash || !isLive(group.inviteExpiresAt, now())) {
+        throw invalidInvitation();
+      }
+      if (membership && !membership.leftAt) return { groupId: group.id };
+      const active = (await repo.countActiveMembers(tx, [group.id])).get(group.id) ?? 0;
+      if (active >= GROUP_MAX_ACTIVE_MEMBERS) {
+        throw new ConflictError(`El grupo ya tiene ${GROUP_MAX_ACTIVE_MEMBERS} miembros.`);
+      }
+      if (membership) await repo.setLeftAt(tx, membership.id, null);
+      else await repo.insertMember(tx, { groupId: group.id, userId, role: 'member' });
+      return { groupId: group.id };
+    },
+    SKIP_SETTLED_CHECK,
+  );
 }
 
 export function leaveGroup(userId: string, groupId: string, now: Clock): Promise<void> {
-  return mutateGroup(userId, groupId, async ({ tx, group, me }) => {
-    if (isAdmin(me)) {
-      throw new ConflictError('El administrador no puede salir: tiene que eliminar el grupo.');
-    }
-    await repo.setLeftAt(tx, me.id, now());
-    await assertFormerMembersSettled(
-      tx,
-      group.id,
-      'Para salir, tu saldo tiene que estar en cero en las dos monedas.',
-    );
-  });
+  return mutateGroup(
+    userId,
+    groupId,
+    async ({ tx, me }) => {
+      if (isAdmin(me)) {
+        throw new ConflictError('El administrador no puede salir: tiene que eliminar el grupo.');
+      }
+      await repo.setLeftAt(tx, me.id, now());
+    },
+    'Para salir, tu saldo tiene que estar en cero en las dos monedas.',
+  );
 }
 
 export function removeMember(
@@ -233,18 +261,18 @@ export function removeMember(
   memberId: string,
   now: Clock,
 ): Promise<void> {
-  return asAdmin(userId, groupId, async ({ tx, group }) => {
-    const member = await repo.findMember(tx, group.id, memberId);
-    if (!member) throw new NotFoundError();
-    if (isAdmin(member)) {
-      throw new ConflictError('El administrador no puede salir: tiene que eliminar el grupo.');
-    }
-    if (member.leftAt) return;
-    await repo.setLeftAt(tx, member.id, now());
-    await assertFormerMembersSettled(
-      tx,
-      group.id,
-      'Solo se puede sacar a alguien con saldo cero en las dos monedas.',
-    );
-  });
+  return asAdmin(
+    userId,
+    groupId,
+    async ({ tx, group }) => {
+      const member = await repo.findMember(tx, group.id, memberId);
+      if (!member) throw new NotFoundError();
+      if (isAdmin(member)) {
+        throw new ConflictError('El administrador no puede salir: tiene que eliminar el grupo.');
+      }
+      if (member.leftAt) return;
+      await repo.setLeftAt(tx, member.id, now());
+    },
+    'Solo se puede sacar a alguien con saldo cero en las dos monedas.',
+  );
 }

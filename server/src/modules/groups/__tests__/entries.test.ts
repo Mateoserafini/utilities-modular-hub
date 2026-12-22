@@ -396,6 +396,8 @@ describe('lista de movimientos', () => {
       `?cursor=${encode('a|b|c')}`,
       `?cursor=${encode(`2026-02-31|${stamp}|${MISSING}`)}`,
       `?cursor=${encode(`2026-03-01|2026-13-01T10:00:00.000000Z|${MISSING}`)}`,
+      // Postgres no tiene año 0000 (22008).
+      `?cursor=${encode(`2026-03-01|0000-01-01T10:00:00.000000Z|${MISSING}`)}`,
       `?cursor=${encode(`2026-03-01|${stamp}|x`)}`,
       `?cursor=${encode(`2026-03-01|${stamp}|${MISSING}|x`)}`,
       '?cursor=a&cursor=b',
