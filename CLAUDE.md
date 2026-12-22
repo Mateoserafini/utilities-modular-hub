@@ -46,7 +46,7 @@ Fuentes de verdad: `Documents/intent.md` (visión y alcance), `Documents/spec.md
 - Única excepción: un cambio de requerimiento documentado que obliga a cambiar un test. La justificación se escribe en `Documents/decisiones.md` antes de tocarlo.
 - Una integración externa (librería o servicio) necesita al menos un test contra la librería real, no solo mocks.
 - Helpers: `register()` del server y `registerViaUi` de E2E devuelven usuarios **ya verificados**. Un test que necesite un usuario sin verificar lo registra sin el helper (E2E: `registerUnverifiedViaUi`).
-- Antes de dar un trabajo por terminado: typecheck + lint + tests modulares + E2E Playwright (Desktop y Mobile) al 100% (`pnpm gate`).
+- Antes de dar un trabajo por terminado: typecheck + lint + tests modulares + E2E Playwright (`desktop`, `mobile`, `iphone` y `push`) al 100% (`pnpm gate`).
 
 ## Documentación (`Documents/`)
 

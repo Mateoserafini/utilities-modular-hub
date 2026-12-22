@@ -1036,4 +1036,4 @@ Suite E2E (`pnpm e2e`, en `e2e/`) ejecutable en navegador real: `Desktop 1440×9
    - Typecheck (`tsc --noEmit` con `strict: true` en `shared/`, `client/`, `server/` y `e2e/`).
    - Lint (`eslint`).
    - Todos los tests modulares (unitarios e integración).
-   - Toda la suite End-to-End de Playwright en navegador real (Desktop y Mobile).
+   - Toda la suite End-to-End de Playwright en navegador real (Desktop, Mobile, iPhone y push).

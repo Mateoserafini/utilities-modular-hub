@@ -4,15 +4,17 @@
 
 ---
 
-## Sesión 16 — avisos de recordatorios visibles y suscripción por cuenta
+## Sesión 16 — avisos que llegan, tests con iPhone y push, revisión automatizada y dependencias
 
 ### Resumen
 
-"No me llegaba la notificación cuando le digo que lo recuerdo un ratito antes." Eran dos cosas: un teléfono dormido perdía el aviso, y no se veía a qué dispositivos iba a llegar. El aviso ahora sale urgente y espera al teléfono; además el estado de "este dispositivo" lo confirma el server para la cuenta actual, Perfil lista y quita los dispositivos de la cuenta, y el formulario del recordatorio dice cuándo y en cuántos dispositivos va a avisar (CU-16, CU-17 y CU-18). Sin migración.
+La sesión (2026-12-22) tuvo cuatro frentes: actualizar las dependencias, arreglar los avisos de recordatorios, cubrir los avisos de punta a punta y sumar un iPhone emulado a los tests, y automatizar la revisión en dispositivos (con sus arreglos de pantalla y una pasada visual). Todo está en `develop` **sin publicar**; no hay migraciones ni variables de entorno nuevas.
+
+El pedido de los avisos: "No me llegaba la notificación cuando le digo que lo recuerdo un ratito antes." Eran dos cosas: un teléfono dormido perdía el aviso, y no se veía a qué dispositivos iba a llegar. El aviso ahora sale urgente y espera al teléfono; además el estado de "este dispositivo" lo confirma el server para la cuenta actual, Perfil lista y quita los dispositivos de la cuenta, y el formulario del recordatorio dice cuándo y en cuántos dispositivos va a avisar (CU-16, CU-17 y CU-18). Sin migración.
 
 ### Causas encontradas
 
-1. **El envío no esperaba al teléfono** (reproducido en producción con un Android real). Todo salía con `TTL` de 60 s y sin urgencia: si el teléfono estaba en reposo (Doze) o sin conexión un momento, el servicio push lo aceptaba y después lo descartaba. Un aviso de "5 min antes" fue aceptado por FCM (`201`) a las 17:40:01 y nunca apareció; la prueba, con la pantalla prendida, sí llegaba.
+1. **El envío no esperaba al teléfono** (reproducido en producción con un emulador de Android 17). Todo salía con `TTL` de 60 s y sin urgencia: si el teléfono estaba en reposo (Doze) o sin conexión un momento, el servicio push lo aceptaba y después lo descartaba. Un aviso de "5 min antes" fue aceptado por FCM (`201`) a las 17:40:01 y nunca apareció; la prueba, con la pantalla prendida, sí llegaba.
 2. **Cuenta y dispositivo no coincidían** (producción, solo lectura). El tick corría cada 5 minutos y los avisos salían a tiempo. La cuenta con los recordatorios tenía **una** sola suscripción (Chrome en la PC); el teléfono estaba suscripto en **otra** cuenta. La app mostraba "activas en este dispositivo" mirando solo la suscripción del navegador, sin preguntar de qué cuenta era.
 
 Además, un aviso cuyo momento ya había pasado al guardar no se informaba en ningún lado.
@@ -64,6 +66,47 @@ Los bloques B a J de la revisión en dispositivos, salvo lo que necesita un tel�
 | En 390 px, "Suscripciones" se cortaba en "Gastos por categoría". | El monto reserva menos ancho en el celular. |
 | "Se repite todos los meses" medía 20 px de alto y cada día de la matriz de hábitos 43 px de ancho. | Los dos llegan a 44 px. |
 | En un iPhone instalado, "Cerrar sesión" podía quedar bajo la barra de inicio (visto en el código; no se puede emular). | El pie del menú respeta `safe-area-inset-bottom`. |
+
+### Dependencias
+
+- Actualizadas en `19c9b2d` (entre ellas Playwright, Vite, React Router, TanStack Query, ESLint y jsdom) y `pnpm` pasa a 12.30.1.
+- `pnpm audit`: de 4 moderadas a 0, con dos `overrides` acotados en `pnpm-workspace.yaml` (`@esbuild-kit/core-utils>esbuild` y `workbox-build>glob`). Cada uno se quita cuando su paquete padre deje de necesitarlo.
+- **Quedaron atrás:** TypeScript 7 (`typescript-eslint` exige una versión menor que 6.1) y `vite` 8.4.5, `lucide-react` 1.95.0 y `typescript-eslint` 8.77.0, publicadas hacía menos de 3 días.
+- **Node:** la versión local, 26.15.0, es la última de seguridad. Existe la 26.15.1, que no es de seguridad.
+
+### Cómo se probó en el emulador
+
+Envíos reales por FCM a un **emulador** de Android 17 (no un teléfono físico).
+
+| Configuración | Resultado |
+| :--- | :--- |
+| Anterior (`TTL` de 60 s, sin urgencia) | Se perdieron 2 de 2 (en reposo y en modo avión). |
+| Nueva | Llegaron 11 de 12: en reposo 1/1, modo avión 6/6 en rondas repetidas, con conexión 3/3 y uno demorado por el corte que se mostró después. |
+
+El que falta llegó a Chrome al reconectar y no se mostró. No se reprodujo en 9 intentos más; la causa no se conoce (quedó en [`pendientes.md`](./pendientes.md)).
+
+### Qué se hizo
+
+| Commit | Qué cambió |
+| :--- | :--- |
+| `19c9b2d` build | Dependencias actualizadas y `pnpm audit` sin hallazgos. |
+| `6339231` fix(server) | Avisos que esperan a un teléfono dormido, estado "activo" confirmado por el server, lista de dispositivos y "cuándo te avisamos" en el formulario. |
+| `52f8974` test(e2e) | Avisos del tick a la notificación (proyecto `push`), proyecto `iphone` (WebKit) y el CI instala `webkit`. |
+| `c13d9a4` test(e2e) | Bloques de la revisión en dispositivos automatizados, arreglos de pantalla y pasada visual (`pnpm e2e:visual`). |
+
+### Verificación y review nativa
+
+- **Gate final:** shared 321, client 498 y server 780 (1.599 tests unitarios y de integración) y E2E 194 (`desktop`, `mobile`, `iphone` y `push`) en 5,3 minutos; en total, unos 11 minutos.
+- **Verificación independiente** de `6339231` y `52f8974`: sin bloqueantes; 100.800 combinaciones de la vista previa del formulario contra la regla del server, sin diferencias.
+- **Review nativa: sin veredicto.** En `review-baea116606d69cf2` (avisos) y, en la Sesión 15, en `review-ffcb23982bf771fb` (auth), el revisor `antigravity/gemini-helium-acp` no dio una primera respuesta en 120 s. La Sesión 15 además dejó la mayoría de sus commits sin review nativa: solo se aprobó la API de Grupos.
+
+### Herramientas
+
+Context7 quedó configurado a nivel de usuario (`~/.gentle-shell/agent/mcp.json`); está disponible al abrir una sesión nueva. También sirve la CLI: `npx ctx7@latest`.
+
+### Estado al cierre
+
+**Sin pushear ni publicar.** Producción sigue en la publicación de la Sesión 15 y **todavía pierde los avisos** en teléfonos dormidos.
 
 ---
 

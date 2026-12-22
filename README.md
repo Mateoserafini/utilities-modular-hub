@@ -140,7 +140,7 @@ Para ver la app en un Android de verdad (Chrome, instalación y notificaciones) 
 
 Sin `-no-window` se ve la pantalla. En Git Bash, poner `MSYS_NO_PATHCONV=1` antes de usar `adb`. Chrome muestra su pantalla de bienvenida hasta agregar `--disable-fre` a su archivo de línea de comandos.
 
-La primera vez que se corre `pnpm e2e` puede pedir instalar el navegador: `pnpm exec playwright install chromium`.
+La primera vez que se corre `pnpm e2e` puede pedir instalar los navegadores: `pnpm exec playwright install chromium webkit`.
 
 Para ver el reporte visual de Playwright (con capturas si algo falla): `pnpm exec playwright show-report playwright-report`.
 

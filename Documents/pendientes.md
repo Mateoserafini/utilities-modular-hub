@@ -10,10 +10,13 @@
 
 En este orden:
 
-1. **Revisión a mano** (abajo). Lo primero: publicar `develop` y activar los avisos en todos tus teléfonos con la misma cuenta.
-2. **Consola del navegador en producción:** recorrer la app buscando errores de `Content-Security-Policy`. La CSP se publicó sin fase de prueba (sin `Report-Only`): un dominio faltante se vería como algo roto.
-3. Cuando la revisión esté bien: borrar las ramas de respaldo de Neon (`backup-pre-migrate-20261215-2334`, `backup-pre-migrate-20261216-1037`, `backup-pre-migrate-20261216-1123`, `backup-pre-migrate-20261221-2145` y `backup-pre-migrate-20261222-155958`) y la copia local de la Sesión 12 (`git stash list`, "session 12 safety snapshot").
-4. Si querés, limpiar tu base local: las cuentas `…@example.com` de `hub_dev` y la base extra `hub_e2e` (`drop database hub_e2e`).
+1. **Dar el OK para publicar `develop`** (no hay migraciones ni variables nuevas). Hasta entonces producción **sigue perdiendo avisos** en teléfonos dormidos. Antes de pasar a `production`, esperar el CI en verde: es la primera corrida con WebKit en Linux y va a tardar más.
+2. **Revisión a mano** (abajo). Lo primero: activar los avisos en todos tus teléfonos con la misma cuenta.
+3. **Consola del navegador en producción:** recorrer la app buscando errores de `Content-Security-Policy`. La CSP se publicó sin fase de prueba (sin `Report-Only`): un dominio faltante se vería como algo roto.
+4. Cuando la revisión esté bien: borrar las ramas de respaldo de Neon (`backup-pre-migrate-20261215-2334`, `backup-pre-migrate-20261216-1037`, `backup-pre-migrate-20261216-1123`, `backup-pre-migrate-20261221-2145` y `backup-pre-migrate-20261222-155958`) y la copia local de la Sesión 12 (`git stash list`, "session 12 safety snapshot").
+5. Si querés, limpiar tu base local: las cuentas `…@example.com` de `hub_dev` y la base extra `hub_e2e` (`drop database hub_e2e`).
+6. **Elegir otro modelo para el revisor de resiliencia** en `/gentle:profiles`: `antigravity/gemini-helium-acp` no respondió en 120 s y las reviews nativas quedaron sin veredicto.
+7. Opcional: actualizar tu Node a 26.15.1 (no es de seguridad).
 
 ### Opcional: automatizar las migraciones de producción
 
@@ -30,7 +33,7 @@ Solo quedan las cosas que necesitan un teléfono real, un mail real o la cuenta 
 
 **Confirmado por vos (2026-12-22):** el bloque A (activar notificaciones y probarlas) anda en PC, iPhone y Android; el bloque D (cuenta demo) anda en celular y PC; el login con Google anda en PC, Android e iPhone.
 
-**Antes de empezar:** publicar `develop` (el arreglo de los avisos que no llegaban y la lista "Dispositivos con avisos" todavía no están en producción). En cada dispositivo, si aparece "Hay una versión nueva", tocá **Recargar**.
+**Antes de empezar:** tiene que estar publicado `develop` (el arreglo de los avisos que no llegaban y la lista "Dispositivos con avisos" todavía no están en producción). En cada dispositivo, si aparece "Hay una versión nueva", tocá **Recargar**.
 
 #### 1. Activar los avisos en todos los teléfonos con la MISMA cuenta
 
@@ -95,7 +98,19 @@ Nada abierto.
 - **Revisión independiente de M1 a M10:** no se hizo en la Sesión 1; sigue sin hacerse, sobre todo en auth y dinero (parte de auth ya pasó por reviews nativas).
 - **Diseño (hallmark):** revisión final en contexto limpio y modo _render_ de sloplint (necesita `puppeteer-core`).
 - **Formato:** correr `pnpm exec prettier --check .` para confirmar el formato de todo el repo.
-- **Dependencias deprecadas transitivas:** `@esbuild-kit/*` (viene de drizzle-kit) y `glob@11` (devDeps del client). Sus paquetes padre ya están en la última versión; se resuelve cuando ellos actualicen.
+- **Dependencias deprecadas transitivas:** `@esbuild-kit/*` (viene de drizzle-kit). El paquete padre ya está en la última versión; se resuelve cuando actualice.
+- **Versiones que quedaron atrás** (`package.json`, `client/package.json`): `vite` 8.4.5, `lucide-react` 1.95.0 y `typescript-eslint` 8.77.0 (recién publicadas al actualizar) y TypeScript 7. _Propuesta:_ subir las tres en la próxima actualización; TypeScript 7 cuando `typescript-eslint` lo admita (hoy exige menos de 6.1).
+- **Dos `overrides` de seguridad** (`pnpm-workspace.yaml`). _Propuesta:_ en cada actualización, ver si `drizzle-kit` y `workbox-build` ya no los necesitan y quitarlos.
+- **Un aviso se perdió al reconectar, una vez** (emulador de Android; `client/public/push-sw.js`): llegó a Chrome y no se mostró; no se repitió en 9 intentos. _Propuesta:_ si vuelve a pasar, reproducirlo mirando los logs del service worker.
+- **Commits de las Sesiones 15 y 16 sin review nativa** (todos los de la 16; de la 15, todo menos la API de Grupos). _Propuesta:_ con otro modelo de revisor, revisar por partes, primero auth (`ee8e054`, `fa19067`) y avisos (`6339231`).
+- **Google: otros choques de unicidad se responden como rechazo** (`googleSignIn`, `server/src/modules/auth/auth.service.ts`): una violación que no es del email ni de `googleId` termina en `401` "No se pudo iniciar sesión con Google." y queda tapada. _Propuesta:_ traducir solo esas dos y propagar el resto, como en el registro.
+- **Un aviso de hace 10 a 15 minutos puede no salir** (`shared/src/reminders.ts`, `client/src/features/reminders/AlertPreview.tsx`): al guardar, el formulario dice que llega "en los próximos minutos", pero el próximo tick puede caer fuera de la ventana. _Propuesta:_ en esa franja, decir que puede no llegar.
+- **E2E: un `role="status"` buscado en toda la página** (`e2e/report.spec.ts:78`): puede encontrar dos y fallar, como pasó en `profile.spec.ts`. _Propuesta:_ buscarlo dentro de la sección "Cuenta", registrando antes el cambio de test.
+- **El E2E tarda cerca de 6 minutos** (`e2e/playwright.config.ts`; 5,3 en la última corrida). _Propuesta:_ medirlo en el CI y, si molesta, repartirlo en jobs.
+- **El selector de zona horaria se corta en WebKit a 390 px** (`client/src/features/profile/ProfilePage.tsx`). _Propuesta:_ ajustar su ancho y verificar con `pnpm e2e:visual`.
+- **El botón flotante "+" tapa contenido** (`client/src/app/shell/QuickActions.tsx`), por ejemplo los últimos interruptores de Módulos. _Propuesta:_ dejar espacio al final de la página u ocultarlo ahí (`data-hide-fab`).
+- **Días de hábitos sin marcar poco visibles en oscuro** (`client/src/features/habits/HabitsPage.tsx`, borde `border-edge`). _Propuesta:_ el mismo borde que el check de recordatorios (`ink-muted` al 70 %).
+- **Zonas seguras laterales en horizontal** (`client/src/app/shell/`): solo se respetan arriba y abajo. _Propuesta:_ sumar `safe-area-inset-left` y `right` y probar en un iPhone.
 
 ## Deuda técnica asumida (tapones a revisar)
 
@@ -120,6 +135,8 @@ Cosas que se dejaron a propósito de una forma "suficiente por ahora". No son er
 | Los `DELETE` responden `200` o `204` según el recurso | La regla está en `spec.md` §3; unificar cambiaría el contrato | Un cliente nuevo que se confunda | Unificar en una versión nueva de la API |
 | Destildar un recordatorio no valida la fecha (tildar sí) | Borrar una marca que no existe no cambia nada | Que destildar pase a tener efectos | Validar igual que en `complete` |
 | Un empujoncito cerca de la medianoche (ej. 23:55) tiene la ventana cortada a las 00:00 | Caso raro: el tick tendría que demorarse más allá | Un aviso de la noche que no llegó | Limitar la hora elegible a 23:45 |
+| Un aviso ya enviado no se puede retirar si el recordatorio se completa con el teléfono sin conexión | El aviso espera hasta 6 h para no perderse | Quejas de avisos de algo ya hecho | Acortar el `TTL` o mandar un push que lo cierre |
+| El service worker no maneja `pushsubscriptionchange` | Registrar el `endpoint` nuevo pide el token que vive en la app; lo cubre el estado al abrir Perfil | Dispositivos que dejan de recibir sin que nadie abra la app | Endpoint para renovar la suscripción desde el service worker |
 
 ## Futuro
 
@@ -155,7 +172,7 @@ Cosas que se dejaron a propósito de una forma "suficiente por ahora". No son er
 7. Para publicar, en este orden: (1) migraciones nuevas a Neon con `pnpm db:migrate:prod` (crea el respaldo y usa la URL **directa** sin mostrarla); (2) variables nuevas en Vercel; (3) `develop` → `production` por fast-forward y push; (4) igualar `main`.
 8. Neon y Vercel: las CLIs por `npx` (`npx neonctl`, `npx vercel`) ya tienen la sesión iniciada en esta máquina. En Vercel Hobby los logs de ejecución duran cerca de 1 hora: `npx vercel logs --deployment <url> -s 55m --json`.
 9. El CI de GitHub Actions corre `pnpm gate` en cada push a `develop`.
-10. Estado al cierre de la Sesión 15: `develop` y `production` en `bef84d1`, y `main` quedó igualada, con todo publicado hasta Grupos (CU-22) y la resolución de pendientes (migración `0014`). En esta máquina `hub_dev` ya está migrada. Gate completo, observado antes del seguimiento de la review de Grupos: shared 312, client 471, server 758, E2E 105. Después del seguimiento: server `groups` 34, client `groups` 62, typecheck y lint. Para sumar otro módulo, seguir el checklist "Agregar un módulo" de `CLAUDE.md`.
+10. Estado al cierre de la Sesión 16: `develop` local va adelante con `19c9b2d`, `6339231`, `52f8974`, `c13d9a4` y la documentación del cierre, **sin pushear**; `origin/develop`, `production` y `main` siguen en `d9b547b` (publicación de la Sesión 15). No hay migraciones ni variables nuevas. Último gate completo: shared 321, client 498, server 780, E2E 194 (unos 11 minutos). Para correr el E2E en otra máquina: `pnpm exec playwright install chromium webkit`. Para sumar otro módulo, seguir el checklist "Agregar un módulo" de `CLAUDE.md`.
 
 ## Recomendaciones
 
