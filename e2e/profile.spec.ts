@@ -12,7 +12,10 @@ test('perfil: guarda preferencias, aplica el tema y persisten tras recargar', as
   await page.getByLabel('Zona horaria').selectOption('Europe/Madrid');
   await page.getByRole('radio', { name: 'Oscuro' }).check();
   await page.getByRole('button', { name: 'Guardar cambios' }).click();
-  await expect(page.getByRole('status')).toHaveText('Cambios guardados.');
+  // Acotado a la sección: en Perfil hay otras regiones `status` (cargas y avisos).
+  await expect(page.getByRole('region', { name: 'Cuenta' }).getByRole('status')).toHaveText(
+    'Cambios guardados.',
+  );
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
   await page.reload();
@@ -20,6 +23,31 @@ test('perfil: guarda preferencias, aplica el tema y persisten tras recargar', as
   await expect(page.getByLabel('Moneda base')).toHaveValue('USD');
   await expect(page.getByLabel('Zona horaria')).toHaveValue('Europe/Madrid');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+});
+
+test('perfil: detectar la zona horaria y previsualizar el tema sin guardar', async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto('/profile');
+  const zone = page.getByLabel('Zona horaria');
+  const browserZone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+  await zone.selectOption('Europe/Madrid');
+  await page.getByRole('button', { name: 'Detectar automáticamente' }).click();
+  await expect(zone).toHaveValue(browserZone);
+
+  const html = page.locator('html');
+  await page.getByRole('radio', { name: 'Oscuro' }).check();
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+  // Salir sin guardar vuelve al tema guardado.
+  await openMenuIfMobile(page, isMobile);
+  await page
+    .getByRole('navigation', { name: 'Principal' })
+    .last()
+    .getByRole('link', { name: 'Resumen', exact: true })
+    .click();
+  await expect(page.getByRole('heading', { name: 'Resumen' })).toBeVisible();
+  await expect(html).toHaveAttribute('data-theme', 'light');
 });
 
 test('preferencias de tarjeta: modo de pago e IIBB persisten tras recargar', async ({ page }) => {

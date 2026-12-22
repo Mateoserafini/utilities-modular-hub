@@ -4,13 +4,13 @@
 >
 > Primero va lo que solo podés hacer vos; después, lo que puede hacer el asistente. Prioridad: **Alta** = antes de publicar lo último o riesgo de seguridad · **Media** = conviene antes de sumar módulos · **Baja** = cuando haya tiempo · **Futuro** = ideas y preparación, sin fecha.
 >
-> Última actualización: Sesión 15.
+> Última actualización: Sesión 16.
 
 ## Solo para vos
 
 En este orden:
 
-1. **Revisión en dispositivos** (bloques A a J). No hay ningún casillero confirmado todavía. Lo primero cuando la retomes: el bloque G, login con Google y subir foto en producción, que los tests locales no cubren.
+1. **Revisión a mano** (abajo). Lo primero: publicar `develop` y activar los avisos en todos tus teléfonos con la misma cuenta.
 2. **Consola del navegador en producción:** recorrer la app buscando errores de `Content-Security-Policy`. La CSP se publicó sin fase de prueba (sin `Report-Only`): un dominio faltante se vería como algo roto.
 3. Cuando la revisión esté bien: borrar las ramas de respaldo de Neon (`backup-pre-migrate-20261215-2334`, `backup-pre-migrate-20261216-1037`, `backup-pre-migrate-20261216-1123`, `backup-pre-migrate-20261221-2145` y `backup-pre-migrate-20261222-155958`) y la copia local de la Sesión 12 (`git stash list`, "session 12 safety snapshot").
 4. Si querés, limpiar tu base local: las cuentas `…@example.com` de `hub_dev` y la base extra `hub_e2e` (`drop database hub_e2e`).
@@ -24,114 +24,62 @@ Hoy se aplican a mano antes de publicar. Automatizarlas necesita cosas que solo 
 - **En Vercel:** desactivar el deploy automático de `production` (si no, despliega antes de migrar) y comprobar que el *Ignored Build Step* no cancele el deploy del hook.
 - Con eso listo, el asistente puede escribir el workflow.
 
-### Revisión en dispositivos
+### Revisión a mano
 
-Plataformas: **PC** = navegador de escritorio (Chrome o Edge) en https://modular-hub.matuserafini.com, y la app de escritorio si la tenés instalada; **iPhone** = la app instalada desde Safari (Compartir → Agregar a pantalla de inicio), las notificaciones no andan en Safari sin instalar; **Android** = Chrome, instalada con "Instalar app" o "Agregar a pantalla principal" (primera prueba en Android).
+Solo quedan las cosas que necesitan un teléfono real, un mail real o la cuenta de producción. Lo demás lo comprueba `pnpm e2e` (abajo).
 
-Antes de empezar: si ves "Hay una versión nueva", tocá **Recargar**. Las notificaciones llegan con el despertador de QStash, que pasa cada 5 minutos: esperá hasta 5 minutos después de la hora elegida.
+**Confirmado por vos (2026-12-22):** el bloque A (activar notificaciones y probarlas) anda en PC, iPhone y Android; el bloque D (cuenta demo) anda en celular y PC; el login con Google anda en PC, Android e iPhone.
 
-#### A. Notificaciones: activar (PC, iPhone, Android)
+**Antes de empezar:** publicar `develop` (el arreglo de los avisos que no llegaban y la lista "Dispositivos con avisos" todavía no están en producción). En cada dispositivo, si aparece "Hay una versión nueva", tocá **Recargar**.
 
-- [ ] Perfil → Notificaciones → "Activar en este dispositivo" pide el permiso al tocarlo (no antes).
-- [ ] "Probar notificación" llega y muestra "Enviada a N dispositivo(s)."; N cuenta todos tus dispositivos activos.
-- [ ] Tocar la notificación abre la app en Perfil.
-- [ ] "Desactivar en este dispositivo" y volver a activar funciona.
-- [ ] Android: es la primera vez; probar todo este bloque con la app instalada.
+#### 1. Activar los avisos en todos los teléfonos con la MISMA cuenta
 
-#### B. Avisos de recordatorios (activar en PC, recibir en los tres)
+- [ ] PC: entrá a https://modular-hub.matuserafini.com con tu cuenta.
+- [ ] Android: Chrome → menú → "Instalar app" → abrila desde el ícono → entrá con **esa misma cuenta** → Perfil → Notificaciones → "Activar en este dispositivo" → Permitir.
+- [ ] iPhone: Safari → Compartir → "Agregar a pantalla de inicio" → abrila desde el ícono → la misma cuenta → Perfil → Notificaciones → "Activar en este dispositivo" → Permitir.
+- [ ] En cualquiera: Perfil → **"Dispositivos con avisos"** lista los tres, y el que estás usando dice "Este dispositivo". Si falta uno, ese teléfono está en otra cuenta o sin activar.
 
-Creá los recordatorios en un dispositivo; el aviso llega a todos los que tengan las notificaciones activas.
+#### 2. Que los avisos lleguen de verdad (teléfonos bloqueados)
 
-- [ ] Recordatorio para hoy, hora = ahora + 10 min, "Aviso: A su hora" → llega "Recordatorio" / "<título> · HH:MM" a esa hora (hasta 5 min después).
-- [ ] Otro con "15 min antes" → llega 15 minutos antes de su hora, y el cuerpo muestra la hora del recordatorio.
-- [ ] Dos recordatorios a la misma hora → llega **una sola** notificación "2 recordatorios" con los dos títulos.
-- [ ] Uno que tachás antes de su hora → no avisa.
-- [ ] Uno con "Sin aviso" o sin hora → no avisa.
-- [ ] Tocar el aviso abre Recordatorios.
-- [ ] El campo "Aviso" solo aparece cuando elegís una hora (PC y celular).
+- [ ] Perfil → "Probar notificación": dice "Enviada a 3 dispositivo(s)." y llega a los tres. Tocarla abre Perfil.
+- [ ] Recordatorio para hoy, hora = ahora + 15 min, Aviso "5 min antes". Bloqueá los teléfonos: llega 10 minutos después (puede tardar hasta 5 más).
+- [ ] Otro igual, con un teléfono en modo avión desde antes del aviso hasta 2 minutos después: llega al sacar el modo avión.
+- [ ] Perfil → "Qué avisos recibir" → "¿Gastaste algo hoy?" a ahora + 10 min → "Guardar avisos". Sin gastos cargados hoy, llega.
 
-#### C. Empujoncitos y preferencias (configurar en PC o celular, recibir en los tres)
+#### 3. Mail real
 
-Perfil → "Qué avisos recibir". Las preferencias son de la cuenta: valen para todos tus dispositivos.
+- [ ] Cerrar sesión → "¿Olvidaste tu contraseña?" → tu email. El mail dice "30 minutos" y su link deja poner una contraseña nueva y entrar con ella.
 
-- [ ] Prender "¿Gastaste algo hoy?" con la hora = ahora + 10 min y "Guardar avisos" → muestra "Avisos guardados." y persiste al recargar.
-- [ ] Sin gastos cargados hoy → llega "Gastos" / "¿Gastaste algo hoy? Anotalo en un toque."; al tocarlo abre Gastos.
-- [ ] Al día siguiente (o con otra cuenta), cargar un gasto antes de la hora → no avisa. Un ingreso no cuenta como gasto.
-- [ ] Prender "Hábitos pendientes" con hábitos de hoy sin marcar → llega "Te faltan N hábitos de hoy." (o "Te falta 1 hábito de hoy."); abre Hábitos.
-- [ ] Horario silencioso que incluya la hora del empujoncito → el empujoncito no llega, pero un recordatorio en ese horario **sí** llega.
-- [ ] Apagar "Recibir avisos" → no llega nada (la "Probar notificación" sí).
-- [ ] Desactivar el módulo Gastos o Hábitos en Módulos → no llega su empujoncito.
-- [ ] Cada empujoncito llega una sola vez por día.
+#### 4. Cuenta de producción
 
-#### D. Cuenta demo (PC y un celular, sin sesión: ventana privada o cerrar sesión)
+- [ ] Perfil → "Cambiar foto" sube una foto.
+- [ ] Entrando con Google, la foto de Google se ve.
 
-- [ ] "Probar sin registrarte" aparece en la landing (`/`) y en el login.
-- [ ] Al tocarlo entra al Resumen con datos: gastos del mes (ARS y uno en USD), hábitos "Tomar agua" y "Leer 20 minutos" con racha, recordatorios para hoy y los próximos días.
-- [ ] Arriba aparece "Cuenta demo: se borra en 24 horas." con "Crear cuenta".
-- [ ] "Crear cuenta" cierra la demo y lleva al registro vacío.
-- [ ] En Perfil no se puede subir foto ("No disponible en la cuenta demo…") y no se ve el email.
-- [ ] Se pueden activar notificaciones en la demo (opcional).
-- [ ] Al día siguiente, esa demo ya no existe: la sesión manda a `/login`.
-- [ ] En un celular, la franja de la demo no tapa el menú ni desborda.
+#### 5. Grupos con una segunda persona
 
-#### E. Arreglos de cuenta (PC)
-
-- [ ] "¿Olvidaste tu contraseña?" con tu email → el mail dice "30 minutos" y su link cambia la contraseña.
-- [ ] Pedirlo dos veces seguidas → el segundo no manda otro mail (espera de 60 s) y el link del primero sigue sirviendo.
-- [ ] Un link ya usado muestra el error de link inválido con la opción de pedir otro.
-
-#### I. Categorías de recordatorios (PC y un celular)
-
-- [ ] Tu cuenta ya tiene Salud, Trabajo, Casa, Pagos y Personal, y tus recordatorios anteriores siguen igual, sin categoría.
-- [ ] Elegir la categoría al crear y al editar un recordatorio; en la Lista y el Resumen se ve el color con el nombre.
-- [ ] En el calendario, los puntos tienen el color de cada categoría (también en el día elegido y en modo oscuro); los hechos son un aro.
-- [ ] Recordatorios → "Categorías": crear una, cambiarle el color y eliminarla; sus recordatorios quedan sin categoría.
-- [ ] En el celular, el alta rápida deja escribir el título cómodo.
-
-#### H. Calendario de recordatorios (PC, iPhone y Android)
-
-- [ ] Recordatorios → "Calendario": el mes empieza en lunes, y hoy y el día elegido se distinguen.
-- [ ] Tocar un día muestra sus recordatorios abajo; tachar, editar y eliminar funcionan desde ahí.
-- [ ] "Agregar para este día" abre el alta con la fecha cargada y el recordatorio aparece en su día.
-- [ ] Ir a un mes viejo: lo que se tachó en una rutina sigue tachado. En un día futuro, una rutina no se puede tachar.
-- [ ] "Semana" muestra los 7 días con sus horas; "Hoy" vuelve al día actual.
-- [ ] Recargar conserva la vista y el día.
-- [ ] En el celular no hay scroll horizontal, y los días se tocan bien con el dedo.
-
-#### G. Cambios de la Sesión 12 (PC, iPhone y Android)
-
-- [ ] Login con Google funciona en producción (con los headers de seguridad nuevos) y la foto de perfil se ve.
-- [ ] Subir una foto de perfil (cuenta real) funciona.
-- [ ] El ojo de "ver/ocultar contraseña" en login, registro y reseteo.
-- [ ] Modo oscuro: los checks de Recordatorios, el resumen del Hub y los colores nuevos de categorías y hábitos (paleta Hum) se leen bien.
-- [ ] Celular (390 px): el menú lateral atrapa el foco y no deja scrollear el fondo; la franja de la demo no tapa nada.
-- [ ] Recordatorios en el celular: la barra compacta con "Más opciones" despliega fecha, hora, aviso y repetición.
-- [ ] Perfil: "Detectar automáticamente" la zona horaria y la vista previa del tema.
-- [ ] Cerrar sesión con notificaciones activas: ese dispositivo deja de recibir avisos.
-- [ ] Cambiar de cuenta (o entrar a la demo) en la misma pestaña no muestra datos de la cuenta anterior.
-- [ ] Si aparece un error de carga, el botón "Reintentar" lo recupera.
-
-#### F. Lo de siempre, rápido (iPhone y Android)
-
-- [ ] Login, Gastos (cargar un USD), Hábitos (marcar uno), Recordatorios (tachar uno), Dividir gastos y Cómo pagar abren y funcionan.
-- [ ] Sin scroll horizontal y el menú lateral abre y cierra.
-- [ ] En una app que ya tenías abierta antes de publicar Grupos, aparece "Hay una versión nueva" (también en PC).
-
-#### J. Grupos (dos cuentas reales; PC y un celular)
-
-Necesitás dos cuentas: la tuya y otra (de otra persona, o tuya en una ventana privada o en otro celular). La cuenta demo no sirve.
-
-- [ ] "Grupos" aparece en el menú y en Módulos; crear un grupo y "Generar link".
-- [ ] "Copiar link" y "Compartir" (en el celular abre el menú de compartir del sistema).
-- [ ] La otra persona abre el link sin sesión, se registra, verifica desde el mail real y llega a la invitación; "Unirme".
+- [ ] Crear un grupo → "Generar link" → "Compartir" en el celular abre el menú del sistema.
+- [ ] La otra persona abre el link desde WhatsApp en un iPhone: se abre en el navegador, no en la app instalada. Ver si el recorrido se entiende.
+- [ ] Sin cuenta: se registra, verifica desde el mail real, llega a la invitación y toca "Unirme".
 - [ ] Lo mismo entrando con Google.
-- [ ] En el iPhone, abrir el link desde WhatsApp: se abre en el navegador y no en la app instalada. Ver si el recorrido se entiende.
-- [ ] Anotar un gasto en ARS y otro en USD; los dos ven los mismos saldos, cada moneda por separado.
-- [ ] Quien no administra edita solo lo que anotó y no puede eliminar; el admin edita y elimina todo.
-- [ ] "Registrar pago" desde una deuda la salda.
-- [ ] Salir con deuda no deja; en cero sí. Eliminar el grupo avisa si hay saldos, y la otra persona ve "No encontramos este grupo".
-- [ ] En la cuenta demo, Grupos dice que no está disponible.
-- [ ] En el celular no hay scroll horizontal; en modo oscuro se lee bien.
+
+#### 6. iPhone con la app instalada
+
+- [ ] Abrir el menú: "Cerrar sesión" queda entero, por encima de la barra de inicio de abajo.
+
+#### Ya cubierto por `pnpm e2e` (no hace falta probarlo a mano)
+
+| Bloque | Qué se comprueba solo |
+| :--- | :--- |
+| B y C (avisos y empujoncitos) | Del tick a la notificación mostrada y tocada, con el servicio push simulado (`e2e/push/`). |
+| D (demo) | Datos de muestra, franja, Perfil, activar avisos; el vencimiento, en los tests del server. |
+| E (contraseña) | Link de un solo uso y "pedir otro"; la espera de 60 s y el vencimiento, en los tests del server. |
+| F (lo de siempre) | Los recorridos de cada módulo en Chromium y WebKit, sin scroll horizontal, menú, y aviso de versión nueva. |
+| G | Ojo de contraseña, contraste claro y oscuro, menú (foco y fondo), "Más opciones", zona horaria y tema, cerrar sesión con avisos, cambio de cuenta y "Reintentar". |
+| H (calendario) | Lunes primero, tocar días, mes viejo, día futuro, semana, recargar, editar y eliminar desde el detalle. |
+| I (categorías) | Elegir, ver, colores de los puntos, crear, cambiar color y eliminar; la carga a cuentas anteriores, en los tests del server. |
+| J (grupos) | Copiar y compartir el link, unirse, saldos en ARS y USD, permisos, pagos, sacar, salir, eliminar y link cancelado; el vencido, en los tests del server. |
+
+La emulación no reemplaza al teléfono en tres cosas: la app instalada, la entrega real de las notificaciones y las zonas seguras (muesca y barra de inicio).
 
 ## Lo que puede hacer el asistente
 
@@ -164,7 +112,6 @@ Cosas que se dejaron a propósito de una forma "suficiente por ahora". No son er
 | Ventana de gracia de 30 s para refresh tokens rotados (R1-001 aceptado) y sin tope de reusos | Evita deslogueos por pestañas o navegación                           | Logs `auth.refresh.grace_reuse` o `reuse_detected` frecuentes | Ajustar la ventana con datos reales o tope por token (migración) |
 | Vinculación automática de Google por email                                                   | El spec lo permite; el _pre-hijacking_ quedó cubierto en la Sesión 4 | —                                                             | Revisar si se suman más proveedores                              |
 | E2E no prueba el mail real (usa la ruta de test `/__e2e`)                                    | El token solo vive en el mail                                        | Bug en el link real no detectado                              | Bandeja de prueba (Resend test, Mailpit) en E2E                  |
-| Aviso de versión nueva sin test en navegador real                                            | jsdom no tiene service worker                                        | Aviso que no aparece tras un deploy                           | Prueba manual en el próximo deploy o Playwright contra el build  |
 | Observabilidad solo con logs JSON en la consola de Vercel                                    | Sin servicio extra                                                   | Necesitar alertas                                             | Log drain o alertas en Vercel                                    |
 | CLIs de Neon/Vercel logueadas en esta máquina                                                | Permite al asistente operar producción                               | Cambio de máquina o de cuenta                                 | Documentado en "Cómo retomar"; volver a loguearse                |
 | `forgot-password` con un email demo responde `403` y revela que es demo | Los emails demo son sintéticos (`@demo.invalid`): no expone nada privado | Que una cuenta demo pueda tener un email real | Responder el mismo `202` |

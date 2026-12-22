@@ -42,6 +42,41 @@ export async function registerViaUi(page: Page, name: string, email: string): Pr
   await expect(page.getByRole('heading', { name: 'Resumen' })).toBeVisible();
 }
 
+export async function expectNoHorizontalScroll(page: Page): Promise<void> {
+  const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(scrollWidth).toBeLessThanOrEqual(page.viewportSize()!.width);
+}
+
+export type Api = <T = unknown>(method: string, path: string, data?: object) => Promise<T>;
+
+/**
+ * Pedidos a la API como ese usuario, para sembrar datos sin pasar por los formularios; falla si no
+ * responde 2xx.
+ */
+export async function apiFor(page: Page, email: string): Promise<Api> {
+  const login = await page.request.post('/api/v1/auth/login', {
+    data: { email, password: PASSWORD },
+  });
+  expect(login.status()).toBe(200);
+  const token = ((await login.json()) as { data: { accessToken: string } }).data.accessToken;
+  return async <T>(method: string, path: string, data?: object) => {
+    const res = await page.request.fetch(`/api/v1${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${token}` },
+      ...(data ? { data } : {}),
+    });
+    expect(res.ok(), `${method} ${path} → ${res.status()}`).toBe(true);
+    return res.status() === 204 ? (undefined as T) : ((await res.json()) as { data: T }).data;
+  };
+}
+
+/** Las cuentas demo se limitan a 5 por hora e IP (CU-19): este test pide la suya desde otra. */
+export async function demoFromIp(page: Page, ip: string): Promise<void> {
+  await page.route('**/api/v1/auth/demo', (route) =>
+    route.continue({ headers: { ...route.request().headers(), 'x-forwarded-for': ip } }),
+  );
+}
+
 export async function openMenuIfMobile(page: Page, isMobile: boolean): Promise<void> {
   if (isMobile) await page.getByRole('button', { name: 'Abrir menú' }).click();
 }

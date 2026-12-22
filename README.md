@@ -122,10 +122,23 @@ Abre el server en `http://localhost:3000` y la app en **http://localhost:5173**.
 | Comando | Qué hace |
 | :--- | :--- |
 | `pnpm test` | Tests unitarios e integración de `shared`, `server` y `client` (Vitest). Necesita `pnpm db:up`. |
-| `pnpm e2e` | Tests en navegador real con Playwright, en Desktop (1440×900) y Mobile (390×844). Levanta server y client solos contra `hub_test`. Parar `pnpm dev` antes: si hay algo en `:3000`/`:5173`, Playwright lo reusa y fallan. |
+| `pnpm e2e` | Tests en navegador real con Playwright: `desktop` (1440×900), `mobile` (Chromium 390×844), `iphone` (WebKit con perfil de iPhone) y `push` (avisos de punta a punta contra el build en `:4173`). Levanta server y client solos contra `hub_test`. Parar `pnpm dev` antes: si hay algo en `:3000`/`:5173`, Playwright lo reusa y fallan. |
+| `pnpm e2e --project=iphone` | Solo el iPhone emulado (la primera vez: `pnpm exec playwright install webkit`). No emula la app instalada ni las notificaciones: para eso hace falta un iPhone. |
+| `pnpm e2e:visual` | Pasada visual aparte: captura las pantallas principales con datos en iPhone (390), Android (412) y Desktop (1440), en claro y oscuro, en `visual-output/<proyecto>/<tema>/`, con un `audit.txt` (desborde, objetivos de menos de 44 px, textos recortados y contraste). No falla por lo que encuentra: se mira. |
 | `pnpm typecheck` | TypeScript estricto en todos los paquetes. |
 | `pnpm lint` | ESLint. |
 | `pnpm gate` | Todo lo anterior junto. Es el "gate" obligatorio antes de dar un módulo por terminado. |
+
+#### Emulador de Android
+
+Para ver la app en un Android de verdad (Chrome, instalación y notificaciones) hay un emulador en esta PC (`%LOCALAPPDATA%\Android`, dispositivo virtual `hub-pixel`):
+
+```powershell
+& "$env:LOCALAPPDATA\Android\Sdk\emulator\emulator.exe" -avd hub-pixel -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 4096
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" emu kill   # apagarlo
+```
+
+Sin `-no-window` se ve la pantalla. En Git Bash, poner `MSYS_NO_PATHCONV=1` antes de usar `adb`. Chrome muestra su pantalla de bienvenida hasta agregar `--disable-fre` a su archivo de línea de comandos.
 
 La primera vez que se corre `pnpm e2e` puede pedir instalar el navegador: `pnpm exec playwright install chromium`.
 

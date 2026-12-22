@@ -33,8 +33,29 @@ test('cuenta demo: entra con un toque, ve datos de muestra y "Crear cuenta" empi
       .getByRole('region', { name: 'Recordatorios de hoy', exact: true })
       .getByText('Llamar al médico', { exact: true }),
   ).toBeVisible();
+  const habits = page.getByRole('region', { name: 'Hábitos de hoy' }).getByRole('listitem');
+  await expect(habits.filter({ hasText: 'Tomar agua' })).toContainText('Racha: 5 días');
+  await expect(habits.filter({ hasText: 'Leer 20 minutos' })).toContainText('Racha: 3 días');
+  await page.goto('/reminders');
+  await expect(
+    page.getByRole('region', { name: 'Próximos' }).getByText('Reunión con el equipo'),
+  ).toBeVisible();
+
   await page.goto('/expenses');
   await expect(page.getByText('Comida', { exact: true }).first()).toBeVisible();
+  // El gasto en dólares es de ayer: el día 1 queda en el mes anterior.
+  if (await page.evaluate(() => new Date().getDate() === 1)) {
+    await page.getByRole('button', { name: 'Mes anterior' }).click();
+  }
+  await expect(
+    page.getByRole('list', { name: 'Movimientos' }).getByText(/US\$\s?20,00/),
+  ).toBeVisible();
+
+  // Grupos no está disponible en la demo.
+  await page.goto('/groups');
+  await expect(
+    page.getByRole('heading', { name: 'No disponible en la cuenta demo' }),
+  ).toBeVisible();
 
   // Perfil: no se puede subir foto ni se muestra el email.
   await page.goto('/profile');

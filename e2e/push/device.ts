@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { expect, test as base, type BrowserContext, type Page } from '@playwright/test';
-import { PASSWORD, registerViaUi, uniqueEmail } from '../helpers';
+import { apiFor, registerViaUi, uniqueEmail, type Api } from '../helpers';
 
 /**
  * Un dispositivo suscripto a Web Push sobre el build de producción. Lo único simulado es el
@@ -14,7 +14,7 @@ export interface Payload {
   url: string;
 }
 
-const ORIGIN = 'http://localhost:4173';
+export const ORIGIN = 'http://localhost:4173';
 
 /**
  * Fecha local (Buenos Aires, UTC-3 sin horario de verano) `offset` días después de hace tres días.
@@ -28,7 +28,10 @@ export function day(offset = 0): string {
   );
 }
 
-async function stubPushService(context: BrowserContext, endpoint: string): Promise<void> {
+export const newEndpoint = () =>
+  `https://fcm.googleapis.com/fcm/send/e2e-${randomBytes(12).toString('hex')}`;
+
+export async function stubPushService(context: BrowserContext, endpoint: string): Promise<void> {
   const subscription = {
     endpoint,
     expirationTime: null,
@@ -70,13 +73,14 @@ export class Device {
   private constructor(
     readonly page: Page,
     readonly endpoint: string,
-    private readonly token: string,
+    /** Pedido a la API como el usuario del dispositivo; falla si no responde 2xx. */
+    readonly api: Api,
     private readonly deliver: (data: string) => Promise<void>,
   ) {}
 
   /** Registra un usuario, activa las notificaciones desde Perfil y deja la página controlada. */
   static async activate(page: Page, context: BrowserContext): Promise<Device> {
-    const endpoint = `https://fcm.googleapis.com/fcm/send/e2e-${randomBytes(12).toString('hex')}`;
+    const endpoint = newEndpoint();
     await context.grantPermissions(['notifications'], { origin: ORIGIN });
     await stubPushService(context, endpoint);
     const email = uniqueEmail('push');
@@ -96,11 +100,7 @@ export class Device {
     await page.reload();
     await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
 
-    const login = await page.request.post('/api/v1/auth/login', {
-      data: { email, password: PASSWORD },
-    });
-    expect(login.status()).toBe(200);
-    const { data } = (await login.json()) as { data: { accessToken: string } };
+    const api = await apiFor(page, email);
 
     const cdp = await context.newCDPSession(page);
     let registrationId: string | undefined;
@@ -112,24 +112,13 @@ export class Device {
     await cdp.send('ServiceWorker.enable');
     await expect.poll(() => registrationId).toBeDefined();
 
-    return new Device(page, endpoint, data.accessToken, async (payload) => {
+    return new Device(page, endpoint, api, async (payload) => {
       await cdp.send('ServiceWorker.deliverPushMessage', {
         origin: ORIGIN,
         registrationId: registrationId!,
         data: payload,
       });
     });
-  }
-
-  /** Pedido a la API como el usuario del dispositivo; falla si no responde 2xx. */
-  async api<T = unknown>(method: string, path: string, data?: object): Promise<T> {
-    const res = await this.page.request.fetch(`/api/v1${path}`, {
-      method,
-      headers: { Authorization: `Bearer ${this.token}` },
-      ...(data ? { data } : {}),
-    });
-    expect(res.ok(), `${method} ${path} → ${res.status()}`).toBe(true);
-    return res.status() === 204 ? (undefined as T) : ((await res.json()) as { data: T }).data;
   }
 
   /** Corre el tick real en esa fecha y hora locales; devuelve lo que se ve de lo enviado acá. */

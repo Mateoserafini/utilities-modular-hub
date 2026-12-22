@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import {
   PASSWORD,
+  apiFor,
+  demoFromIp,
   openMenuIfMobile,
   registerUnverifiedViaUi,
   registerViaUi,
@@ -129,6 +131,92 @@ test('aislamiento total entre cuentas al cerrar sesión en el mismo navegador (T
   await page.goto('/habits');
   await expect(page.getByText('Todavía no tenés hábitos. Creá el primero.')).toBeVisible();
   await expect(page.getByText('Hábito secreto A')).toHaveCount(0);
+});
+
+test('el ojo muestra y oculta la contraseña en login, registro y reseteo', async ({ page }) => {
+  for (const path of ['/login', '/register', '/reset-password?token=cualquiera']) {
+    await page.goto(path);
+    const fields = page.getByLabel(/^(Contraseña|Contraseña nueva|Repetir contraseña)$/);
+    await expect(fields.first()).toBeVisible();
+    for (let index = 0; index < (await fields.count()); index++) {
+      const field = fields.nth(index);
+      const eye = field.locator('..').getByRole('button');
+      await field.fill('secreta123');
+      await expect(field).toHaveAttribute('type', 'password');
+      await eye.click();
+      await expect(eye).toHaveAccessibleName('Ocultar contraseña');
+      await expect(field).toHaveAttribute('type', 'text');
+      await expect(field).toHaveValue('secreta123');
+      await eye.click();
+      await expect(eye).toHaveAccessibleName('Mostrar contraseña');
+      await expect(field).toHaveAttribute('type', 'password');
+    }
+  }
+});
+
+test('cambiar de cuenta o entrar a la demo sin recargar no muestra datos de la anterior', async ({
+  page,
+  isMobile,
+}, testInfo) => {
+  test.slow(); // dos registros por la UI y dos cambios de cuenta
+  const nextEmail = uniqueEmail('switch-b');
+  await registerViaUi(page, 'Cuenta B', nextEmail);
+  await openMenuIfMobile(page, isMobile);
+  await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+  await expect(page.getByRole('heading', { name: 'Iniciar sesión' })).toBeVisible();
+
+  const email = uniqueEmail('switch-a');
+  await registerViaUi(page, 'Cuenta A', email);
+  const api = await apiFor(page, email);
+  await api('POST', '/habits', { name: 'Hábito secreto A' });
+  await api('POST', '/reminders', { title: 'Recordatorio secreto A' });
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Resumen' })).toBeVisible();
+
+  // Desde acá no se recarga más: lo de A queda en la memoria de la app si no se limpia.
+  await page.evaluate(() => ((window as unknown as { sameDocument: boolean }).sameDocument = true));
+  const go = async (section: string) => {
+    await openMenuIfMobile(page, isMobile);
+    await page
+      .getByRole('navigation', { name: 'Principal' })
+      .last()
+      .getByRole('link', { name: section, exact: true })
+      .click();
+    await expect(page.getByRole('heading', { name: section, level: 1 })).toBeVisible();
+  };
+  const signOut = async () => {
+    await openMenuIfMobile(page, isMobile);
+    await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+    await expect(page.getByRole('heading', { name: 'Iniciar sesión' })).toBeVisible();
+  };
+  const expectNothingOfA = async () => {
+    await go('Hábitos');
+    await expect(page.getByRole('status')).toHaveCount(0);
+    await expect(page.getByText('Hábito secreto A')).toHaveCount(0);
+    await go('Recordatorios');
+    await expect(page.getByRole('status')).toHaveCount(0);
+    await expect(page.getByText('Recordatorio secreto A')).toHaveCount(0);
+  };
+  await go('Hábitos');
+  await expect(page.getByText('Hábito secreto A')).toBeVisible();
+  await go('Recordatorios');
+  await expect(page.getByText('Recordatorio secreto A')).toBeVisible();
+
+  await signOut();
+  await page.getByLabel('Email').fill(nextEmail);
+  await page.getByLabel('Contraseña', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await expect(page.getByRole('button', { name: 'Entrar' })).toHaveCount(0);
+  await expectNothingOfA();
+
+  await signOut();
+  await demoFromIp(page, `203.0.113.${20 + testInfo.parallelIndex}`);
+  await page.getByRole('button', { name: 'Probar sin registrarte' }).click();
+  await expect(page.getByRole('region', { name: 'Cuenta demo' })).toBeVisible();
+  await expectNothingOfA();
+  expect(
+    await page.evaluate(() => (window as unknown as { sameDocument?: boolean }).sameDocument),
+  ).toBe(true);
 });
 
 test('"Ya verifiqué" informa si falta verificar y entra al Hub al verificarse sin recargar (TST-071)', async ({

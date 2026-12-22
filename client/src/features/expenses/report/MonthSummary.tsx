@@ -56,7 +56,7 @@ function CategoryBars({ items, currency }: { items: CategoryTotal[]; currency: s
               <span className="shrink-0 text-ink-muted tabular-nums">{`${pct.toLocaleString('es-AR')} %`}</span>
               <span
                 title={formatMoney(c.total, currency)}
-                className="max-w-[55%] min-w-28 text-right font-semibold tabular-nums wrap-anywhere"
+                className="max-w-[55%] min-w-24 sm:min-w-28 text-right font-semibold tabular-nums wrap-anywhere"
               >
                 {formatMoney(c.total, currency)}
               </span>

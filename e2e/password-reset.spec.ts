@@ -55,6 +55,9 @@ test('recuperar la contraseña: pedir el link, elegir una nueva y entrar con ell
   await expect(page.getByRole('alert')).toHaveText(
     'El link para restablecer la contraseña no es válido o venció. Pedí uno nuevo.',
   );
+  await page.getByRole('link', { name: 'Pedir un link nuevo' }).click();
+  await expect(page.getByRole('heading', { name: 'Recuperar contraseña' })).toBeVisible();
+  await expect(page.getByText(/Vence en 30 minutos\./)).toBeVisible();
 });
 
 test('restablecer la contraseña revoca sesiones activas en otro contexto (TST-071)', async ({

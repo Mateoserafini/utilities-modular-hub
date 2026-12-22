@@ -13,7 +13,7 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   );
 
   return (
-    <div className="flex h-full flex-col gap-6 p-4">
+    <div className="flex h-full flex-col gap-6 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
       <p className="flex items-center gap-2.5 px-3 pt-2 text-lg font-semibold tracking-tight">
         <img src="/icon.svg" alt="" className="size-7" />
         Utilities Hub

@@ -126,7 +126,7 @@ export function HabitForm({ title, initial, pending, error, onSubmit, onCancel }
           className="self-start"
         />
         {frequencyType === 'weekdays' && (
-          <div role="group" aria-label="Días de la semana" className="flex flex-wrap gap-1.5 pt-1">
+          <div role="group" aria-label="Días de la semana" className="flex flex-wrap gap-0.5 pt-1 sm:gap-1.5">
             {WEEKDAYS.map((d) => {
               const on = targetDays.includes(d.value);
               return (

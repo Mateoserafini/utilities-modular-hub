@@ -37,7 +37,7 @@ export function ReminderCheck({ reminder, date, done, size = 'md', disabled = fa
           })
         }
         className={`grid ${dimension} shrink-0 cursor-pointer place-items-center rounded-full disabled:cursor-not-allowed disabled:opacity-60 ${
-          done ? 'stock-primary' : 'stock text-ink-muted'
+          done ? 'stock-primary' : 'stock border border-ink-muted/70 text-ink-muted'
         }`}
       >
         {done && <Check aria-hidden size={20} strokeWidth={3} />}

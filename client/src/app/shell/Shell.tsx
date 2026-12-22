@@ -15,11 +15,13 @@ function MobileDrawer({ onClose }: { onClose: () => void }) {
 
   // Foco inicial solo al montar (independiente de onClose) y bloqueo de scroll del fondo.
   useEffect(() => {
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    // En `html`: con su `overflow-x: clip`, el `overflow` de `body` no llega a la ventana.
+    const root = document.documentElement;
+    const prevOverflow = root.style.overflow;
+    root.style.overflow = 'hidden';
     panelRef.current?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR)?.focus();
     return () => {
-      document.body.style.overflow = prevOverflow;
+      root.style.overflow = prevOverflow;
     };
   }, []);
 

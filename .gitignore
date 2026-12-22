@@ -24,6 +24,7 @@ out/
 coverage/
 playwright-report/
 test-results/
+visual-output/
 playwright/.cache/
 
 # Agent / AI local configuration & skills

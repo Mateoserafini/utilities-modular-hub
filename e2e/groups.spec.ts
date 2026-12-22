@@ -1,5 +1,8 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { GROUP_INVITE_INVALID_MESSAGE } from '../shared/src/groups';
+import { lowContrast } from './contrast';
 import {
+  expectNoHorizontalScroll,
   openMenuIfMobile,
   registerUnverifiedViaUi,
   registerViaUi,
@@ -12,12 +15,6 @@ import {
 async function newPerson(browser: Browser): Promise<Page> {
   const context = await browser.newContext();
   return context.newPage();
-}
-
-/** En mobile el viewport es de 390 px. */
-async function expectNoHorizontalScroll(page: Page): Promise<void> {
-  const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
-  expect(scrollWidth).toBeLessThanOrEqual(page.viewportSize()!.width);
 }
 
 /** Crea el grupo desde la pantalla "Grupos" y devuelve su URL y un link de invitación. */
@@ -79,9 +76,16 @@ test('Grupos: invitar con un link a alguien sin cuenta, que verifica en otra pes
   page,
   browser,
   isMobile,
+  browserName,
+  context,
 }) => {
   test.slow();
+  if (browserName === 'chromium') {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  }
   await registerViaUi(page, 'Ana', uniqueEmail('grupo-admin'));
+  await page.goto('/modules');
+  await expect(page.getByRole('switch', { name: 'Grupos' })).toBeChecked();
   await openMenuIfMobile(page, isMobile);
   await page
     .getByRole('navigation', { name: 'Principal' })
@@ -91,6 +95,25 @@ test('Grupos: invitar con un link a alguien sin cuenta, que verifica en otra pes
   await expect(page).toHaveURL(/\/groups$/);
   const group = await createGroupWithLink(page, 'Viaje a Bariloche con los de siempre');
   await expectNoHorizontalScroll(page);
+
+  // "Copiar link" y "Compartir": el menú del sistema no se puede abrir acá, se comprueba el pedido.
+  await page.getByRole('button', { name: 'Copiar link' }).click();
+  await expect(page.getByText('Link copiado.')).toBeVisible();
+  if (browserName === 'chromium') {
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(group.link);
+  }
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: async (data: ShareData) => {
+        document.body.dataset.shared = data.url;
+      },
+    });
+  });
+  // Escribir otra vez vuelve a dibujar el link, ahora con "Compartir" disponible.
+  await page.getByRole('button', { name: 'Copiar link' }).click();
+  await page.getByRole('button', { name: 'Compartir' }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-shared', group.link);
 
   const guest = await newPerson(browser);
   await guest.goto(group.link);
@@ -123,6 +146,21 @@ test('Grupos: invitar con un link a alguien sin cuenta, que verifica en otra pes
     'Viaje a Bariloche con los de siempre',
   );
   await expectNoHorizontalScroll(mailTab);
+
+  // El admin saca a un miembro, que deja de ver el grupo; y un link cancelado no sirve.
+  await page.reload();
+  await page.getByRole('button', { name: 'Sacar a Beto' }).click();
+  await page.getByRole('button', { name: 'Confirmar' }).click();
+  await expect(page.getByRole('button', { name: 'Sacar a Beto' })).toHaveCount(0);
+  await mailTab.goto(group.url);
+  await expect(mailTab.getByRole('heading', { name: 'No encontramos este grupo' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Generar un link nuevo' }).click();
+  const cancelled = await page.getByLabel('Link de invitación').inputValue();
+  await page.getByRole('button', { name: 'Cancelar link' }).click();
+  await expect(page.getByRole('button', { name: 'Generar link', exact: true })).toBeVisible();
+  await mailTab.goto(cancelled);
+  await expect(mailTab.getByRole('alert')).toHaveText(GROUP_INVITE_INVALID_MESSAGE);
   await guest.context().close();
 });
 
@@ -175,6 +213,15 @@ test('Grupos: tres personas anotan gastos, saldan, salen y el admin elimina el g
     'Carla le paga $ 10,00 a Beto',
   ]);
   await expectNoHorizontalScroll(ana);
+  await beto.reload();
+  await expect(nets(beto, 'dólares')).toHaveText(
+    ['Ana Le deben US$ 20,00', 'Vos Debés US$ 10,00', 'Carla Debe US$ 10,00'],
+    { useInnerText: true },
+  );
+  // Se lee en los dos temas.
+  for (const theme of ['dark', 'light'] as const) {
+    expect(await lowContrast(ana, theme)).toEqual([]);
+  }
 
   // El admin edita y elimina lo que anotó otra persona.
   await addExpense(beto, { description: 'Peaje', amount: '30' });

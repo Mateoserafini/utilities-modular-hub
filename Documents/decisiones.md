@@ -37,6 +37,34 @@ Además, un aviso cuyo momento ya había pasado al guardar no se informaba en ni
 
 **c) Perfil y el formulario de recordatorios consultan los dispositivos y las preferencias.** El mock compartido (`client/src/test/api-mock.ts`) responde esos dos `GET` sin mock propio con "ningún dispositivo" y las preferencias por defecto, como ya hacía con las categorías.
 
+**d) E2E con un tercer navegador, WebKit con perfil de iPhone** (pedido: probar iPhone y Android en la PC). Tres specs cambian porque el requerimiento pasa a incluir un navegador que se comporta distinto:
+
+- `e2e/profile.spec.ts`: en `iphone`, "notificaciones: Perfil muestra la sección…" espera la explicación de cómo instalar la app y ningún botón (CU-17 en un iPhone sin instalar); en los demás sigue esperando el botón.
+- `e2e/splits.spec.ts`: Playwright no puede leer el portapapeles en WebKit; ahí solo se comprueba "Copiado". En Chromium se sigue comparando el texto copiado.
+- `e2e/demo.spec.ts`: cada proyecto crea dos demos y el límite es de 5 por hora e IP, así que `iphone` pide las suyas desde otra IP (`x-forwarded-for`).
+
+**e) Espera acotada en Perfil.** En `e2e/profile.spec.ts`, "guarda preferencias…" buscaba `role="status"` en toda la página y a veces encontraba dos; ahora lo busca dentro de la sección "Cuenta". El texto esperado no cambia.
+
+### Qué quedó automatizado
+
+Los bloques B a J de la revisión en dispositivos, salvo lo que necesita un teléfono real, un mail real o la cuenta de producción (lista corta en [`pendientes.md`](./pendientes.md)).
+
+- **E2E nuevos:** contraste claro y oscuro con la paleta completa (`dark-mode.spec.ts`, `contrast.ts`), "Reintentar" (`load-errors.spec.ts`), cerrar sesión con avisos, avisos en la demo y aviso de versión nueva contra el build (`push/session.spec.ts`; resuelve el tapón "Aviso de versión nueva sin test en navegador real").
+- **E2E ampliados:** ojo de contraseña y cambio de cuenta sin recargar, menú móvil, "Más opciones", zona horaria y vista previa del tema, calendario, categorías, datos de la demo, link vencido de contraseña, y en Grupos copiar, compartir, sacar a un miembro y link cancelado. En ellos solo se suman comprobaciones; los pasos para registrar y pedir a la API pasan a `e2e/helpers.ts`.
+- **Pasada visual:** `pnpm e2e:visual`, fuera de `pnpm e2e` y del gate.
+- **Sigue a mano:** login con Google (no hay un atajo de E2E y no se agregó uno), entrega real de las notificaciones, app instalada en iPhone, menú de compartir del sistema, foto en Cloudinary y mails reales.
+
+### Defectos encontrados por la automatización y corregidos
+
+| Defecto | Corrección |
+| :--- | :--- |
+| Con el menú del celular abierto, el fondo se podía scrollear: `html` tiene `overflow-x: clip`, así que el `overflow: hidden` de `body` no llegaba a la ventana. | El bloqueo va en `html`. |
+| Un check de recordatorio sin marcar casi no se veía, sobre todo en oscuro. | Borde `ink-muted` al 70 %, como los campos. |
+| En 390 px, "Do" quedaba solo en otra línea al elegir días. | Menos separación en el celular. |
+| En 390 px, "Suscripciones" se cortaba en "Gastos por categoría". | El monto reserva menos ancho en el celular. |
+| "Se repite todos los meses" medía 20 px de alto y cada día de la matriz de hábitos 43 px de ancho. | Los dos llegan a 44 px. |
+| En un iPhone instalado, "Cerrar sesión" podía quedar bajo la barra de inicio (visto en el código; no se puede emular). | El pie del menú respeta `safe-area-inset-bottom`. |
+
 ---
 
 ## Sesión 15 — grupos de gastos compartidos

@@ -246,7 +246,7 @@ export function ReminderForm({
             />
           )}
           {recurrence === 'weekly' && (
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Días de la semana">
+            <div className="flex flex-wrap gap-0.5 sm:gap-1.5" role="group" aria-label="Días de la semana">
               {WEEKDAYS.map((d) => {
                 const on = weekdays.includes(d.value);
                 return (

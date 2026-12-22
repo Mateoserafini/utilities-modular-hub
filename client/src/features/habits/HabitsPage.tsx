@@ -118,7 +118,7 @@ function HabitCard({
         </div>
       </div>
 
-      <div className="grid grid-cols-7 gap-1 pb-1 sm:gap-1.5">
+      <div className="grid grid-cols-7 gap-0.5 pb-1 sm:gap-1.5">
         {habit.week.map((day, index) => {
           const isToday = index === habit.week.length - 1;
           return (

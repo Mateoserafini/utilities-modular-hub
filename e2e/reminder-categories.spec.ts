@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { registerViaUi, uniqueEmail } from './helpers';
+import { apiFor, registerViaUi, uniqueEmail } from './helpers';
 
 /** Fecha de hoy del navegador, con el mismo criterio que reminders.spec.ts. */
 async function localToday(page: Page): Promise<string> {
@@ -11,6 +11,86 @@ async function expandQuickAdd(form: Locator): Promise<void> {
   const more = form.getByRole('button', { name: 'Más opciones' });
   if (await more.isVisible()) await more.click();
 }
+
+const rgb = (hex: string) =>
+  `rgb(${[1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16)).join(', ')})`;
+
+test('categorías: elegirla al editar, verla en el Resumen y en los puntos, y cambiarle el color', async ({
+  page,
+  isMobile,
+}) => {
+  const email = uniqueEmail('category-colors');
+  await registerViaUi(page, 'Lucía', email);
+  const api = await apiFor(page, email);
+  const categories = await api<{ id: string; name: string; color: string }[]>(
+    'GET',
+    '/reminders/categories',
+  );
+  const salud = categories.find((c) => c.name === 'Salud')!;
+  const trabajo = categories.find((c) => c.name === 'Trabajo')!;
+  const today = await localToday(page);
+  await api('POST', '/reminders', { title: 'Control', date: today });
+  await api('POST', '/reminders', { title: 'Informe', date: today, categoryId: trabajo.id });
+
+  await page.goto('/reminders');
+  await page.getByRole('button', { name: 'Editar Control' }).click();
+  const edit = page.getByRole('form', { name: 'Editar Control' });
+  await edit.getByLabel('Categoría', { exact: true }).selectOption({ label: 'Salud' });
+  await edit.getByRole('button', { name: 'Guardar' }).click();
+  const control = page
+    .getByRole('region', { name: 'Hoy' })
+    .getByRole('listitem')
+    .filter({ hasText: 'Control' });
+  await expect(control.getByText('Salud', { exact: true })).toBeVisible();
+  await expect(control.locator('[data-category-dot]')).toHaveCSS(
+    'background-color',
+    rgb(salud.color),
+  );
+
+  await page.goto('/');
+  const hub = page.getByRole('region', { name: 'Recordatorios de hoy' });
+  await expect(hub.getByText('Salud', { exact: true })).toBeVisible();
+  await expect(hub.getByText('Trabajo', { exact: true })).toBeVisible();
+
+  // Puntos del calendario: cada uno con su color, con el día elegido o no, y en modo oscuro.
+  const todayButton = page.locator('button[aria-current="date"]');
+  const dots = todayButton.locator(isMobile ? '[data-dot]' : '[data-label-dot]');
+  const colors = () =>
+    dots.evaluateAll((all) =>
+      all.map((dot) => {
+        const { backgroundColor, borderTopColor, borderTopWidth } = getComputedStyle(dot);
+        return borderTopWidth === '0px' ? backgroundColor : `aro ${borderTopColor}`;
+      }),
+    );
+  const both = [rgb(salud.color), rgb(trabajo.color)].sort();
+  const otherDay = `${today.slice(0, 8)}${today.endsWith('01') ? '02' : '01'}`;
+  for (const fecha of [today, otherDay]) {
+    await page.goto(`/reminders?vista=mes&fecha=${fecha}`);
+    await expect(todayButton).toHaveAttribute('aria-pressed', String(fecha === today));
+    await expect.poll(async () => (await colors()).sort()).toEqual(both);
+    await page.evaluate(() => (document.documentElement.dataset.theme = 'dark'));
+    await expect.poll(async () => (await colors()).sort()).toEqual(both);
+  }
+
+  // Hecho: el punto queda como un aro del mismo color.
+  await page.goto('/reminders?vista=mes');
+  await page.getByRole('button', { name: 'Marcar Control como hecho' }).click();
+  await expect
+    .poll(async () => (await colors()).sort())
+    .toEqual([`aro ${rgb(salud.color)}`, rgb(trabajo.color)].sort());
+
+  await page.goto('/reminders/categories');
+  await page.getByRole('button', { name: 'Editar Salud' }).click();
+  const form = page.getByRole('form', { name: 'Editar Salud' });
+  await form.getByRole('radio', { name: 'Color Pino', exact: true }).click();
+  await form.getByRole('button', { name: 'Guardar' }).click();
+  await expect(form).toHaveCount(0);
+  await page.goto('/reminders');
+  await expect(control.locator('[data-category-dot]')).toHaveCSS(
+    'background-color',
+    'rgb(29, 120, 110)',
+  );
+});
 
 test('Categorías de recordatorios: crear con color, asignar, verla en Lista y calendario, eliminarla (CU-21)', async ({
   page,
