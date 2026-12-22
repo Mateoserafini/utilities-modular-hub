@@ -1,8 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { openMenuIfMobile, registerViaUi, uniqueEmail } from './helpers';
 
-test.use({ permissions: ['clipboard-read', 'clipboard-write'] });
-
 test('Dividir gastos: aparece en el sidebar y lleva a la calculadora', async ({
   page,
   isMobile,
@@ -18,7 +16,14 @@ test('Dividir gastos: aparece en el sidebar y lleva a la calculadora', async ({
   await expect(page.getByRole('heading', { name: 'Dividir gastos' })).toBeVisible();
 });
 
-test('Dividir gastos: cargar personas, ver los pagos y copiar el mensaje', async ({ page }) => {
+test('Dividir gastos: cargar personas, ver los pagos y copiar el mensaje', async ({
+  page,
+  context,
+  browserName,
+}) => {
+  // Playwright no puede conceder ni leer el portapapeles en WebKit: ahí solo se comprueba "Copiado".
+  const readsClipboard = browserName === 'chromium';
+  if (readsClipboard) await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await registerViaUi(page, 'Mateo', uniqueEmail('splits'));
   await page.goto('/splits');
 
@@ -33,14 +38,16 @@ test('Dividir gastos: cargar personas, ver los pagos y copiar el mensaje', async
 
   await page.getByRole('button', { name: 'Copiar mensaje' }).click();
   await expect(page.getByRole('button', { name: 'Copiado' })).toBeVisible();
-  const copied = await page.evaluate(() => navigator.clipboard.readText());
-  expect(copied.replaceAll('\u00a0', ' ').replaceAll('\r\n', '\n')).toBe(
-    [
-      'Total: $ 30.000,00 · cada uno: $ 10.000,00',
-      '• Tomás le paga $ 10.000,00 a Mateo',
-      '• Juan le paga $ 10.000,00 a Mateo',
-    ].join('\n'),
-  );
+  if (readsClipboard) {
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    expect(copied.replaceAll('\u00a0', ' ').replaceAll('\r\n', '\n')).toBe(
+      [
+        'Total: $ 30.000,00 · cada uno: $ 10.000,00',
+        '• Tomás le paga $ 10.000,00 a Mateo',
+        '• Juan le paga $ 10.000,00 a Mateo',
+      ].join('\n'),
+    );
+  }
 
   // Nada se guarda: al recargar vuelve vacía.
   await page.reload();

@@ -7,7 +7,10 @@ import { pingDb as realPingDb } from './config/db';
 import { createHealthRouter } from './modules/health/health.routes';
 import { createAuthRouter } from './modules/auth/auth.routes';
 import { createGoogleVerifier, type GoogleVerifier } from './modules/auth/google-verifier';
-import { createE2eHooksRouter } from './modules/auth/e2e-hooks.routes';
+import {
+  createCapturingPushSender,
+  createE2eHooksRouter,
+} from './modules/auth/e2e-hooks.routes';
 import { createConsoleMailer, createResendMailer, type Mailer } from './modules/auth/mailer';
 import { createCloudinaryUploader, type AvatarUploader } from './modules/users/avatar-uploader';
 import { createUsersRouter } from './modules/users/users.routes';
@@ -58,8 +61,14 @@ export function createApp(deps: AppDeps = {}): Express {
   app.use(rejectForeignOrigins(env.CORS_ALLOWED_ORIGINS));
   app.use(cors({ origin: env.CORS_ALLOWED_ORIGINS, credentials: true }));
   const now = deps.now ?? (() => new Date());
+  // Solo E2E: rutas `/__e2e` y, con ellas, un envío push que captura en vez de salir a internet.
+  const e2ePush =
+    env.E2E_HOOKS === '1' && env.NODE_ENV !== 'production' && !process.env.VERCEL
+      ? createCapturingPushSender()
+      : undefined;
   const pushSender =
     deps.pushSender ??
+    e2ePush ??
     (env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY
       ? createWebPushSender({
           publicKey: env.VAPID_PUBLIC_KEY,
@@ -137,9 +146,7 @@ export function createApp(deps: AppDeps = {}): Express {
       pushSender,
     }),
   );
-  if (env.E2E_HOOKS === '1' && env.NODE_ENV !== 'production' && !process.env.VERCEL) {
-    api.use('/__e2e', createE2eHooksRouter());
-  }
+  if (e2ePush) api.use('/__e2e', createE2eHooksRouter(e2ePush));
   if (env.NODE_ENV === 'test' && !process.env.VERCEL) {
     api.post('/__echo', (req, res) => {
       res.json({ data: req.body });

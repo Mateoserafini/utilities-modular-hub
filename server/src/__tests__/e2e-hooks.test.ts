@@ -115,3 +115,96 @@ describe('hook de E2E para el link de recuperación de contraseña', () => {
     expect(res.body.error.code).toBe('NOT_FOUND');
   });
 });
+
+const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/e2e-hooks-test';
+const tickHook = (app: Parameters<typeof request>[0], body: object) =>
+  request(app).post('/api/v1/__e2e/tick').send(body);
+const vapidKey = (app: Parameters<typeof request>[0]) =>
+  request(app).get('/api/v1/notifications/vapid-public-key');
+
+/** Un usuario verificado con un dispositivo y un recordatorio el 2026-03-10 a las 10:00 (UTC-3). */
+async function userWithDueReminder(app: Parameters<typeof request>[0]) {
+  const reg = await request(app).post('/api/v1/auth/register').send({
+    name: 'Ana',
+    email: 'ana@example.com',
+    password: 'secreta123',
+    timezone: 'America/Argentina/Buenos_Aires',
+  });
+  const auth = { Authorization: `Bearer ${authResponseSchema.parse(reg.body).data.accessToken}` };
+  await hook(app, 'ana@example.com').expect(204);
+  await request(app)
+    .post('/api/v1/notifications/subscriptions')
+    .set(auth)
+    .send({
+      endpoint: ENDPOINT,
+      keys: {
+        p256dh: Buffer.alloc(65, 4).toString('base64url'),
+        auth: Buffer.alloc(16, 1).toString('base64url'),
+      },
+    })
+    .expect(201);
+  await request(app)
+    .post('/api/v1/reminders')
+    .set(auth)
+    .send({ title: 'Regar', date: '2026-03-10', time: '10:00' })
+    .expect(201);
+}
+
+describe('hook de E2E para correr el despertador', () => {
+  // Vacías y no borradas: la carga del archivo de entorno local no pisa lo ya definido.
+  const noVapid = () => {
+    vi.stubEnv('VAPID_PUBLIC_KEY', '');
+    vi.stubEnv('VAPID_PRIVATE_KEY', '');
+  };
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('con E2E_HOOKS=1 corre el tick real en el instante elegido y devuelve lo enviado a cada suscripción', async () => {
+    noVapid();
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const app = await appWith({ NODE_ENV: 'test', E2E_HOOKS: '1' });
+    await userWithDueReminder(app);
+    // Sin claves VAPID, el envío es el de captura.
+    expect((await vapidKey(app)).status).toBe(200);
+
+    const early = await tickHook(app, { now: '2026-03-10T12:59:00Z' });
+    expect(early.status).toBe(200);
+    expect(early.body).toEqual({ data: { sent: [] } });
+
+    const due = await tickHook(app, { now: '2026-03-10T13:00:00Z' });
+    expect(due.body.data.sent).toMatchObject([
+      {
+        endpoint: ENDPOINT,
+        payload: { title: 'Recordatorio', body: 'Regar · 10:00', url: '/reminders' },
+      },
+    ]);
+    expect(due.body.data.sent).toHaveLength(1);
+    // La captura se vacía en cada tick.
+    expect((await tickHook(app, { now: '2026-03-10T13:00:00Z' })).body).toEqual({
+      data: { sent: [] },
+    });
+  });
+
+  it('un instante inválido o ausente → 400', async () => {
+    const app = await appWith({ NODE_ENV: 'test', E2E_HOOKS: '1' });
+    expect((await tickHook(app, { now: 'mañana' })).status).toBe(400);
+    expect((await tickHook(app, {})).status).toBe(400);
+  });
+
+  it.each([
+    ['sin E2E_HOOKS', { NODE_ENV: 'test' }],
+    ['en producción aunque E2E_HOOKS=1', { NODE_ENV: 'production', E2E_HOOKS: '1' }],
+  ])('%s no existe el tick ni el envío de captura', async (_label, env) => {
+    noVapid();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const app = await appWith(env);
+    const res = await tickHook(app, { now: '2026-03-10T13:00:00Z' });
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('NOT_FOUND');
+    expect((await vapidKey(app)).status).toBe(503);
+  });
+
+  it('con VERCEL definida la app no arranca con E2E_HOOKS=1', async () => {
+    vi.stubEnv('VERCEL', '1');
+    await expect(appWith({ NODE_ENV: 'test', E2E_HOOKS: '1' })).rejects.toThrow(/E2E_HOOKS/);
+  });
+});

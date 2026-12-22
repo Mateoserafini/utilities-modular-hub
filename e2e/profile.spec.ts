@@ -82,7 +82,7 @@ test('módulos: desactivar Hábitos lo saca del sidebar y persiste', async ({ pa
 
 test('notificaciones: Perfil muestra la sección con el botón para activarlas (CU-17)', async ({
   page,
-}) => {
+}, testInfo) => {
   // Chromium sin cabeza informa siempre el permiso como rechazado (aunque se conceda): se simula el
   // estado inicial de un navegador normal. No hace falta un servicio push real.
   await page.addInitScript(() => {
@@ -91,5 +91,12 @@ test('notificaciones: Perfil muestra la sección con el botón para activarlas (
   await page.goto('/profile');
   const section = page.getByRole('region', { name: 'Notificaciones' });
   await expect(section.getByRole('heading', { name: 'Notificaciones' })).toBeVisible();
-  await expect(section.getByRole('button', { name: 'Activar en este dispositivo' })).toBeVisible();
+  const activate = section.getByRole('button', { name: 'Activar en este dispositivo' });
+  if (testInfo.project.name === 'iphone') {
+    // CU-17: en un iPhone sin la app instalada no hay botón, se explica cómo instalarla.
+    await expect(section.getByText(/^En iPhone, primero instalá la app/)).toBeVisible();
+    await expect(activate).toHaveCount(0);
+  } else {
+    await expect(activate).toBeVisible();
+  }
 });

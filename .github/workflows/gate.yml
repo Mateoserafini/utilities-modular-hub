@@ -44,7 +44,7 @@ jobs:
       # Mismo SQL que docker/init-test-db.sql (el contenedor local lo corre al inicializar).
       - name: Crear la base hub_test
         run: psql "postgres://hub:hub@localhost:5433/hub_dev" -f docker/init-test-db.sql
-      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm exec playwright install --with-deps chromium webkit
       - run: pnpm gate
       - name: Subir el reporte de Playwright
         if: failure()

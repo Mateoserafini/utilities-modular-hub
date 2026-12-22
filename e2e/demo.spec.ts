@@ -1,6 +1,17 @@
 import { expect, test } from '@playwright/test';
 
-// El servidor limita a 5 cuentas demo por hora e IP (CU-19): un solo flujo por proyecto (Desktop y Mobile).
+// El servidor limita a 5 cuentas demo por hora e IP (CU-19) y cada proyecto crea 2: con tres
+// proyectos no alcanza, así que iphone pide las suyas como si viniera de otra IP.
+test.beforeEach(async ({ page }, testInfo) => {
+  if (testInfo.project.name !== 'iphone') return;
+  await page.route('**/api/v1/auth/demo', (route) =>
+    route.continue({
+      headers: { ...route.request().headers(), 'x-forwarded-for': '203.0.113.7' },
+    }),
+  );
+});
+
+// Un solo flujo por proyecto y entrada.
 test('cuenta demo: entra con un toque, ve datos de muestra y "Crear cuenta" empieza de cero', async ({
   page,
 }) => {
