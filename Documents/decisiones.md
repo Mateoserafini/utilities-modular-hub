@@ -4,7 +4,7 @@
 
 ---
 
-## Sesión 14 — categorías de recordatorios (en curso)
+## Sesión 14 — categorías de recordatorios
 
 ### Resumen
 
@@ -18,6 +18,17 @@ Cada recordatorio puede tener una categoría con nombre y color, y el calendario
   - Eliminar una categoría la borra de verdad y deja sus recordatorios sin categoría. En Gastos se archiva porque el historial de dinero la necesita; acá no hace falta.
   - La migración también carga las 5 iniciales a los usuarios existentes: si no, solo las tendrían las cuentas nuevas.
 - **Cambio de requerimiento en el mock del client:** Recordatorios y el Resumen ahora piden `GET /reminders/categories`. `mockApi` (`client/src/test/api-mock.ts`) responde esa ruta con una lista vacía si el test no la define; los tests existentes no cambian.
+
+### Qué se hizo
+
+| Commit | Qué cambió |
+| :--- | :--- |
+| `bb3928e` fix(auth) | Dos primeros ingresos simultáneos con la misma cuenta de Google entran los dos; antes uno podía recibir `401`. Apareció al correr la suite con las categorías nuevas; la carrera ya existía. Otra cuenta de Google sigue rechazada. |
+| `de3ebb3` feat(reminders) | Migración `0012`, CRUD de categorías, `categoryId` en los recordatorios y las 5 iniciales en registro, Google y demo. |
+| `7a03131` feat(client) | Campo "Categoría", color y nombre en Lista, detalle y Resumen, puntos de color en el calendario y la pantalla `/reminders/categories`. |
+| `eb957f6` fix(client) | En 390 px el título del alta rápida medía 63 px (desde la Sesión 12, ya publicado). Ahora el título y "Agregar" van en la primera línea y "Más opciones" abajo. |
+
+Review nativa `review-c3e28619ddc02c91` (riesgo y confiabilidad, sobre la migración, la API y el arreglo de Google): aprobada, con 2 hallazgos que no bloquean, en [`pendientes.md`](./pendientes.md). El client dio riesgo medio y no pidió review. Revisión visual en 1440 y 390 px, en claro y oscuro. Gate: shared 284, client 374, server 642, E2E 101. Sin publicar (migración `0012`).
 
 ---
 
