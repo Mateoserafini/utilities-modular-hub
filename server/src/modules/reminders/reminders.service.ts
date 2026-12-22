@@ -10,7 +10,7 @@ import {
   UPCOMING_DAYS,
 } from '@hub/shared';
 import type { z } from 'zod';
-import { getDb, type Executor } from '../../config/db';
+import { getDb, isForeignKeyViolation, type Executor } from '../../config/db';
 import { NotFoundError, UnauthorizedError, ValidationError } from '../../core/errors/app-error';
 import { findUser } from '../users/users.repository';
 import * as categories from './categories.repository';
@@ -63,6 +63,18 @@ async function withCompletions(
   return toReminder(row, dates);
 }
 
+/** La categoría pudo eliminarse entre el control y el guardado: mismo 400 que una inexistente. */
+async function guardCategory<T>(action: () => Promise<T>): Promise<T> {
+  try {
+    return await action();
+  } catch (err) {
+    if (isForeignKeyViolation(err, 'reminders_category_id_reminder_categories_id_fk')) {
+      throw new ValidationError([], BAD_CATEGORY);
+    }
+    throw err;
+  }
+}
+
 /** La categoría tiene que ser del usuario; una ajena o inexistente no revela que existe. */
 async function assertOwnCategory(
   db: Executor,
@@ -111,7 +123,8 @@ export async function createReminder(
   const db = getDb();
   const today = await userToday(db, userId, now);
   await assertOwnCategory(db, userId, input.categoryId);
-  return withCompletions(db, await repo.insert(db, userId, input), today);
+  const row = await guardCategory(() => repo.insert(db, userId, input));
+  return withCompletions(db, row, today);
 }
 
 export async function updateReminder(
@@ -141,13 +154,14 @@ export async function updateReminder(
       input.notifyBeforeMinutes !== undefined
         ? input.notifyBeforeMinutes
         : current.notifyBeforeMinutes,
-    categoryId: input.categoryId !== undefined ? input.categoryId : current.categoryId,
+    // Sin enviar no se reescribe: la guardada pudo eliminarse mientras tanto.
+    ...(input.categoryId !== undefined ? { categoryId: input.categoryId } : {}),
   };
   const [issue] = scheduleIssues(merged);
   if (issue) throw new ValidationError([], issue.message);
   await assertOwnCategory(db, userId, input.categoryId);
 
-  const row = await repo.update(db, userId, id, merged);
+  const row = await guardCategory(() => repo.update(db, userId, id, merged));
   if (!row) throw new NotFoundError(NOT_FOUND);
   return withCompletions(db, row, await userToday(db, userId, now));
 }

@@ -47,11 +47,19 @@ export async function closeDb(): Promise<void> {
 export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 export type Executor = Db | Tx;
 
-export function isUniqueViolation(err: unknown): boolean {
+function hasPgError(err: unknown, matches: (pg: Record<string, unknown>) => boolean): boolean {
   let current: unknown = err;
   while (typeof current === 'object' && current !== null) {
-    if ('code' in current && (current as { code: unknown }).code === '23505') return true;
+    if (matches(current as Record<string, unknown>)) return true;
     current = 'cause' in current ? (current as { cause: unknown }).cause : undefined;
   }
   return false;
+}
+
+export function isUniqueViolation(err: unknown): boolean {
+  return hasPgError(err, (pg) => pg.code === '23505');
+}
+
+export function isForeignKeyViolation(err: unknown, constraint: string): boolean {
+  return hasPgError(err, (pg) => pg.code === '23503' && pg.constraint === constraint);
 }
