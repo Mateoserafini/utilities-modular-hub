@@ -1,17 +1,14 @@
-import { Check } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import {
-  CATEGORY_COLOR_LABELS,
   CATEGORY_COLORS,
   CATEGORY_ICONS,
   type Category,
-  type CategoryColor,
   type CategoryIcon as IconKey,
 } from '@hub/shared';
 import { Button } from '../../../core/components/Button';
+import { ColorPicker } from '../../../core/components/ColorPicker';
 import { CATEGORY_ICON_LABELS, CategoryIcon } from '../../../core/components/CategoryIcon';
 import { TextField } from '../../../core/components/TextField';
-import { inkClass } from '../../../core/utils/color';
 import { FormError } from '../../auth/FormError';
 
 export interface CategoryFormValues {
@@ -30,19 +27,11 @@ interface Props {
   onCancel: () => void;
 }
 
-function colorLabel(hex: string): string {
-  const name = CATEGORY_COLOR_LABELS[hex as CategoryColor];
-  return name ? `Color ${name}` : `Color ${hex}`;
-}
-
 export function CategoryForm({ title, initial, pending, error, onSubmit, onCancel }: Props) {
   const [name, setName] = useState(initial?.name ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
   const [icon, setIcon] = useState<IconKey>(initial?.icon ?? 'tag');
   const [color, setColor] = useState(initial?.color ?? CATEGORY_COLORS[0]);
-  const palette = CATEGORY_COLORS.includes(color as CategoryColor)
-    ? CATEGORY_COLORS
-    : [color, ...CATEGORY_COLORS];
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -103,40 +92,7 @@ export function CategoryForm({ title, initial, pending, error, onSubmit, onCance
         </div>
       </fieldset>
 
-      <fieldset>
-        <legend className="mb-2 text-sm font-medium">Color</legend>
-        <div role="radiogroup" aria-label="Color" className="flex flex-wrap items-center gap-2">
-          {palette.map((hex) => {
-            const selected = color === hex;
-            return (
-              <button
-                key={hex}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                aria-label={colorLabel(hex)}
-                title={colorLabel(hex)}
-                onClick={() => setColor(hex)}
-                className={`grid size-11 cursor-pointer place-items-center rounded-full ring-offset-2 ring-offset-surface ${
-                  selected ? 'ring-2 ring-ink' : ''
-                }`}
-                style={{ backgroundColor: hex }}
-              >
-                {selected && <Check aria-hidden size={18} strokeWidth={3} className={inkClass(hex)} />}
-              </button>
-            );
-          })}
-          <label className="flex min-h-11 items-center gap-2 text-sm text-ink-muted">
-            Otro
-            <input
-              type="color"
-              value={color}
-              onChange={(e) => setColor(e.target.value.toLowerCase())}
-              className="h-11 w-12 cursor-pointer rounded border border-line bg-surface"
-            />
-          </label>
-        </div>
-      </fieldset>
+      <ColorPicker value={color} onChange={setColor} />
 
       <FormError message={error} />
       <div className="flex gap-2">

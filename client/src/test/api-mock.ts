@@ -47,6 +47,13 @@ export function mockApi(routes: Record<string, Route>) {
     const parsed = new URL(url, 'http://localhost');
     const route = Object.entries(routes).find(([path]) => parsed.pathname.endsWith(path));
     const body = typeof init.body === 'string' ? JSON.parse(init.body) : undefined;
+    if (!route && (init.method ?? 'GET') === 'GET' && parsed.pathname.endsWith('/reminders/categories')) {
+      // Decisión documentada: Recordatorios pide sus categorías en casi todas sus pantallas; sin mock propio, vacías.
+      return new Response(JSON.stringify({ data: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
     if (!route) {
       const unmatched = `Unmocked: ${init.method ?? 'GET'} ${parsed.pathname}`;
       unmatchedRequests.push(unmatched);

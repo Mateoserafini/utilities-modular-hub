@@ -2,6 +2,7 @@ import { Pencil, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import type { Reminder, ReminderOccurrence } from '@hub/shared';
 import { Button } from '../../core/components/Button';
+import { ReminderCategoryTag } from './ReminderCategoryTag';
 import { ReminderCheck, errorMessage } from './ReminderCheck';
 import { ReminderForm } from './ReminderForm';
 import { useDeleteReminder, useUpdateReminder } from './useReminders';
@@ -88,6 +89,7 @@ export function ReminderRow({
             {meta}
           </p>
         )}
+        <ReminderCategoryTag categoryId={reminder.categoryId} />
         {reminder.notes && <p className="text-sm break-words text-ink-muted">{reminder.notes}</p>}
       </div>
       {mode.kind === 'confirm' && isTarget ? (

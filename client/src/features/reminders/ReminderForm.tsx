@@ -9,6 +9,7 @@ import {
 import { Button } from '../../core/components/Button';
 import { TextField } from '../../core/components/TextField';
 import { FormError } from '../auth/FormError';
+import { useReminderCategories } from './categories/useReminderCategories';
 import { NOTIFY_BEFORE_OPTIONS, RECURRENCE_OPTIONS, WEEKDAYS } from './labels';
 
 /** `null` (Sin aviso) viaja como 'none' en el select. */
@@ -45,6 +46,8 @@ export function ReminderForm({
   const titleId = useId();
   const repeatId = useId();
   const notifyId = useId();
+  const categoryFieldId = useId();
+  const categories = useReminderCategories();
   const [expanded, setExpanded] = useState(!compact || defaultExpanded);
   const [text, setText] = useState(initial?.title ?? '');
   const [date, setDate] = useState(initial?.date ?? defaultDate ?? '');
@@ -56,6 +59,9 @@ export function ReminderForm({
     initial?.notifyBeforeMinutes === undefined ? 0 : initial.notifyBeforeMinutes;
   const [notify, setNotify] = useState(toOption(initialNotify));
   const [notes, setNotes] = useState(initial?.notes ?? '');
+  // '' = sin categoría. Solo se envía si cambia y las categorías cargaron.
+  const initialCategory = initial?.categoryId ?? '';
+  const [category, setCategory] = useState(initialCategory);
   const [localError, setLocalError] = useState<string | null>(null);
 
   function toggleDay(day: number) {
@@ -75,6 +81,9 @@ export function ReminderForm({
       // Solo si cambia: sin enviarlo el server conserva o aplica "A su hora".
       ...(time && notify !== toOption(initialNotify)
         ? { notifyBeforeMinutes: notify === 'none' ? null : Number(notify) }
+        : {}),
+      ...(categories.data && category !== initialCategory
+        ? { categoryId: category || null }
         : {}),
     });
     if (!parsed.success)
@@ -216,6 +225,33 @@ export function ReminderForm({
               })}
             </div>
           )}
+          <div className="flex flex-col gap-1.5 sm:max-w-xs">
+            <label htmlFor={categoryFieldId} className="text-sm font-medium">
+              Categoría
+            </label>
+            {categories.data ? (
+              <select
+                id={categoryFieldId}
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                className="field"
+              >
+                <option value="">Sin categoría</option>
+                {categories.data.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              // Sin las categorías no se puede elegir ni afirmar cuál tiene: no se toca la guardada.
+              <select id={categoryFieldId} value="" disabled className="field">
+                <option value="">
+                  {categories.isError ? 'No se pudieron cargar' : 'Cargando…'}
+                </option>
+              </select>
+            )}
+          </div>
           <TextField
             label="Notas (opcional)"
             value={notes}

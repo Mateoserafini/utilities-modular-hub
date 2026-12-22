@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { Tags } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router';
 import { classifyReminders, type Reminder, type ReminderOccurrence } from '@hub/shared';
 import { PageHeader } from '../../core/components/PageHeader';
 import { SegmentedControl } from '../../core/components/SegmentedControl';
@@ -124,13 +125,22 @@ export function RemindersPage() {
         Anotá lo que no querés olvidar, con fecha o sin ella.
       </PageHeader>
       <div className="flex max-w-4xl flex-col gap-4">
-        <SegmentedControl
-          label="Vista"
-          options={VIEW_OPTIONS}
-          value={calendarMode ? 'calendario' : 'lista'}
-          onChange={changeView}
-          className="self-start"
-        />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <SegmentedControl
+            label="Vista"
+            options={VIEW_OPTIONS}
+            value={calendarMode ? 'calendario' : 'lista'}
+            onChange={changeView}
+            className="self-start"
+          />
+          <Link
+            to="/reminders/categories"
+            className="stock inline-flex h-12 shrink-0 items-center gap-2 px-3.5 text-sm font-semibold sm:px-4"
+          >
+            <Tags aria-hidden size={18} className="hidden sm:block" />
+            Categorías
+          </Link>
+        </div>
         {calendarMode ? (
           <ReminderCalendar mode={calendarMode} />
         ) : (

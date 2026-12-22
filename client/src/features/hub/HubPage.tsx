@@ -9,6 +9,7 @@ import { LoadingRegion, QueryError, Skeleton } from '../../core/components/Skele
 import { inkClass } from '../../core/utils/color';
 import { formatMoney, formatMonth } from '../../core/utils/money';
 import { useHabits, useToggleHabit } from '../habits/useHabits';
+import { ReminderCategoryTag } from '../reminders/ReminderCategoryTag';
 import { ReminderCheck } from '../reminders/ReminderCheck';
 import { useReminders } from '../reminders/useReminders';
 import { useMe, useModuleEnabled } from '../profile/useMe';
@@ -240,6 +241,7 @@ function RemindersToday() {
                 {reminder.time && (
                   <span className="text-sm text-ink-muted tabular-nums">{reminder.time}</span>
                 )}
+                <ReminderCategoryTag categoryId={reminder.categoryId} />
               </span>
             </li>
           ))}

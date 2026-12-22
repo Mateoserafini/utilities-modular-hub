@@ -10,6 +10,7 @@ import { HabitsPage } from '../features/habits/HabitsPage';
 import { HubPage } from '../features/hub/HubPage';
 import { ModulesPage } from '../features/modules/ModulesPage';
 import { PaymentsPage } from '../features/payments/PaymentsPage';
+import { ReminderCategoriesPage } from '../features/reminders/categories/ReminderCategoriesPage';
 import { RemindersPage } from '../features/reminders/RemindersPage';
 import { SplitsPage } from '../features/splits/SplitsPage';
 import { ProfilePage } from '../features/profile/ProfilePage';
@@ -39,6 +40,7 @@ export function AppRoutes() {
           </Route>
           <Route element={<RequireModule module="reminders" />}>
             <Route path="/reminders" element={<RemindersPage />} />
+            <Route path="/reminders/categories" element={<ReminderCategoriesPage />} />
           </Route>
           <Route element={<RequireModule module="splits" />}>
             <Route path="/splits" element={<SplitsPage />} />
