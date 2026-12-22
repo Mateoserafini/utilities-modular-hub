@@ -14,6 +14,7 @@ import { createUsersRouter } from './modules/users/users.routes';
 import { createExpensesRouter } from './modules/expenses/expenses.routes';
 import { createHabitsRouter } from './modules/habits/habits.routes';
 import { createRemindersRouter } from './modules/reminders/reminders.routes';
+import { createGroupsRouter } from './modules/groups/groups.routes';
 import {
   createInternalNotificationsRouter,
   createNotificationsRouter,
@@ -129,6 +130,7 @@ export function createApp(deps: AppDeps = {}): Express {
   api.use('/exchange-rates', createExchangeRatesRouter({ now, fetcher: rateFetcher }));
   api.use('/habits', createHabitsRouter({ now }));
   api.use('/reminders', createRemindersRouter({ now }));
+  api.use('/groups', createGroupsRouter({ now }));
   api.use(
     '/notifications',
     createNotificationsRouter({
