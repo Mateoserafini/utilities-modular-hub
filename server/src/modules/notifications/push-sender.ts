@@ -3,7 +3,20 @@ export interface PushPayload {
   body: string;
   /** Ruta de la app que abre el toque en la notificación. */
   url: string;
+  /** Un aviso con el mismo `tag` reemplaza al anterior en vez de sumarse (reenvíos). */
+  tag?: string;
 }
+
+/** Cuánto lo guarda el servicio push si el teléfono no está disponible, y con qué urgencia. */
+export interface PushDelivery {
+  /** Segundos. */
+  ttl: number;
+  /** `high` despierta a un teléfono en reposo (Doze). */
+  urgency: 'normal' | 'high';
+}
+
+/** Para lo que solo sirve en el momento (la prueba). */
+export const IMMEDIATE_DELIVERY: PushDelivery = { ttl: 60, urgency: 'high' };
 
 /** Credenciales de envío de un dispositivo (nunca se loguean). */
 export interface PushTarget {
@@ -18,11 +31,10 @@ export interface PushTarget {
  */
 export interface PushSender {
   publicKey: string;
-  send(target: PushTarget, payload: PushPayload): Promise<void>;
+  send(target: PushTarget, payload: PushPayload, delivery?: PushDelivery): Promise<void>;
 }
 
 const SEND_TIMEOUT_MS = 5_000;
-const TTL_SECONDS = 60;
 
 /** La librería se importa recién en el primer envío: una falla de carga solo afecta a las notificaciones. */
 export function createWebPushSender(options: {
@@ -33,7 +45,7 @@ export function createWebPushSender(options: {
   const { publicKey, privateKey, subject } = options;
   return {
     publicKey,
-    async send(target, payload) {
+    async send(target, payload, delivery = IMMEDIATE_DELIVERY) {
       // web-push 4 es ESM con exports nombrados: no tiene `default`.
       const { sendNotification } = await import('web-push');
       await sendNotification(
@@ -41,7 +53,8 @@ export function createWebPushSender(options: {
         JSON.stringify(payload),
         {
           vapidDetails: { subject, publicKey, privateKey },
-          TTL: TTL_SECONDS,
+          TTL: delivery.ttl,
+          urgency: delivery.urgency,
           timeout: SEND_TIMEOUT_MS,
         },
       );

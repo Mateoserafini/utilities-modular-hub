@@ -62,6 +62,20 @@ export type PushSubscriptionInput = z.infer<typeof pushSubscriptionInputSchema>;
 
 export const deleteSubscriptionInputSchema = z.object({ endpoint: httpsEndpoint });
 
+/** Un dispositivo de la cuenta (CU-17): nunca lleva el endpoint, las claves ni el user agent. */
+export const pushDeviceSchema = z.object({
+  id: z.uuid(),
+  /** Navegador y sistema, ej. "Chrome en Android". */
+  label: z.string(),
+  createdAt: z.string(),
+  lastSuccessAt: z.string().nullable(),
+  /** SHA-256 (hex) del endpoint: el navegador reconoce el suyo sin que la API lo devuelva. */
+  endpointHash: z.string(),
+});
+export type PushDevice = z.infer<typeof pushDeviceSchema>;
+
+export const pushDeviceListResponseSchema = z.object({ data: z.array(pushDeviceSchema) });
+
 export const vapidPublicKeyResponseSchema = z.object({
   data: z.object({ publicKey: z.string().min(1) }),
 });

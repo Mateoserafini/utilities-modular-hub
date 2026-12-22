@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { setAccessToken } from '../../../../core/api/http';
 import { mockApi } from '../../../../test/api-mock';
 import { NotificationsSection } from '../NotificationsSection';
-import { AUTH, ENDPOINT, P256DH, restorePushEnv, stubPushEnv } from './push-env';
+import { AUTH, device, ENDPOINT, P256DH, restorePushEnv, stubPushEnv } from './push-env';
 
 const PUBLIC_KEY = Buffer.alloc(65, 3).toString('base64url');
 const KEY_PATH = '/notifications/vapid-public-key';
@@ -119,7 +119,8 @@ describe('NotificationsSection: activar', () => {
     const posts: unknown[] = [];
     const api = mockApi({
       [KEY_PATH]: keyOk,
-      [SUBS_PATH]: (body) => {
+      [SUBS_PATH]: (body, method) => {
+        if (method === 'GET') return [200, { data: [device()] }];
         posts.push(body);
         return [201, { data: { id: 'sub-1' } }];
       },
@@ -157,7 +158,7 @@ describe('NotificationsSection: activar', () => {
 
   it('si ya hay una suscripción en el navegador, la muestra activa sin volver a guardarla', async () => {
     const push = stubPushEnv({ permission: 'granted', subscribed: true });
-    mockApi({ [KEY_PATH]: keyOk });
+    mockApi({ [KEY_PATH]: keyOk, [SUBS_PATH]: () => [200, { data: [device()] }] });
     renderSection();
     expect(await screen.findByRole('button', { name: 'Probar notificación' })).toBeInTheDocument();
     expect(push.subscribe).not.toHaveBeenCalled();
@@ -224,6 +225,7 @@ describe('NotificationsSection: dispositivo activo', () => {
       [KEY_PATH]: keyOk,
       [TEST_PATH]: testRoute ?? (() => [200, { data: { sent: 2, failed: 0 } }]),
       [SUBS_PATH]: (body, method) => {
+        if (method === 'GET') return [200, { data: [device()] }];
         if (method === 'DELETE') deletes.push(body);
         return [204];
       },
@@ -275,7 +277,10 @@ describe('NotificationsSection: dispositivo activo', () => {
     const push = stubPushEnv({ permission: 'granted', subscribed: true });
     mockApi({
       [KEY_PATH]: keyOk,
-      [SUBS_PATH]: () => apiError(500, 'INTERNAL_ERROR', 'Error interno.'),
+      [SUBS_PATH]: (_body, method) =>
+        method === 'GET'
+          ? [200, { data: [device()] }]
+          : apiError(500, 'INTERNAL_ERROR', 'Error interno.'),
     });
     renderSection();
     await screen.findByRole('button', { name: 'Probar notificación' });

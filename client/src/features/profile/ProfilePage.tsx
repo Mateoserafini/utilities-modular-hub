@@ -9,6 +9,7 @@ import { TextField } from '../../core/components/TextField';
 import { FormError } from '../auth/FormError';
 import { AvatarField } from './AvatarField';
 import { CardPreferences } from './CardPreferences';
+import { DevicesCard } from './notifications/DevicesCard';
 import { NotificationPreferencesForm } from './notifications/NotificationPreferencesForm';
 import { NotificationsSection } from './notifications/NotificationsSection';
 import { useMe, useUpdateMe } from './useMe';
@@ -181,6 +182,7 @@ export function ProfilePage() {
           </section>
           {data.user.baseCurrency === 'ARS' && <CardPreferences me={data} />}
           <NotificationsSection />
+          <DevicesCard timeZone={data.user.timezone} />
           <NotificationPreferencesForm />
         </div>
       ) : isError ? (

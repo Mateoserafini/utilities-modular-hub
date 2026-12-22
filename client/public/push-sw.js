@@ -21,12 +21,15 @@ self.addEventListener('push', (event) => {
   const title = typeof data.title === 'string' && data.title ? data.title : 'Utilities Hub';
   const body = typeof data.body === 'string' ? data.body : '';
   const url = typeof data.url === 'string' && data.url ? data.url : '/';
+  // Mismo tag: un reenvío reemplaza en vez de duplicar. `renotify` solo es válido con tag.
+  const tag = typeof data.tag === 'string' ? data.tag : '';
   event.waitUntil(
     self.registration.showNotification(title, {
       body,
       icon: ICON,
       badge: BADGE,
       data: { url },
+      ...(tag ? { tag, renotify: true } : {}),
     }),
   );
 });

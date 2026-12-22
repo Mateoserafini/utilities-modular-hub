@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import type { PushDevice } from '@hub/shared';
 import { vi } from 'vitest';
 
 export interface PushEnvOptions {
@@ -10,6 +12,8 @@ export interface PushEnvOptions {
   /** Lo que responde `Notification.requestPermission()`. */
   requestResult?: NotificationPermission;
   subscribed?: boolean;
+  /** Clave VAPID con la que se hizo la suscripción que ya existe en el navegador. */
+  applicationServerKey?: Uint8Array;
   /** Sin service worker registrado (`getRegistration()` resuelve `undefined`). */
   noRegistration?: boolean;
   noServiceWorker?: boolean;
@@ -36,6 +40,7 @@ function setNavigator(name: string, value: unknown) {
 export function stubPushEnv(options: PushEnvOptions = {}) {
   const subscription = {
     endpoint: ENDPOINT,
+    options: { applicationServerKey: options.applicationServerKey ?? null },
     toJSON: () => ({
       endpoint: ENDPOINT,
       expirationTime: null,
@@ -45,7 +50,8 @@ export function stubPushEnv(options: PushEnvOptions = {}) {
   };
   let current: typeof subscription | null = options.subscribed ? subscription : null;
   const getSubscription = vi.fn(async () => current);
-  const subscribe = vi.fn(async (_options: PushSubscriptionOptionsInit) => {
+  const subscribe = vi.fn(async (init: PushSubscriptionOptionsInit) => {
+    subscription.options.applicationServerKey = init.applicationServerKey as Uint8Array;
     current = subscription;
     return subscription;
   });
@@ -89,6 +95,18 @@ export function stubPushEnv(options: PushEnvOptions = {}) {
     setNavigator('standalone', undefined);
   }
   return { subscription, getSubscription, subscribe, getRegistration, requestPermission };
+}
+
+/** Cómo lista la API un dispositivo de la cuenta; por defecto, el de este navegador. */
+export function device(overrides: Partial<PushDevice> = {}): PushDevice {
+  return {
+    id: '00000000-0000-4000-8000-0000000000d1',
+    label: 'Chrome en Windows',
+    createdAt: '2026-12-01T12:00:00.000Z',
+    lastSuccessAt: null,
+    endpointHash: createHash('sha256').update(ENDPOINT).digest('hex'),
+    ...overrides,
+  };
 }
 
 /** Deja `navigator` como estaba (los globales los restaura `vi.unstubAllGlobals`). */

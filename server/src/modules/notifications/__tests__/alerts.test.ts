@@ -122,6 +122,7 @@ describe('avisos de recordatorios', () => {
         title: 'Recordatorio',
         body: 'Pagar patente · 09:00',
         url: '/reminders',
+        tag: expect.any(String),
       });
     }
   });
@@ -210,6 +211,7 @@ describe('avisos de recordatorios', () => {
       title: '2 recordatorios',
       body: 'Primero · Segundo',
       url: '/reminders',
+      tag: expect.any(String),
     });
     expect(await deliveries()).toBe(2);
     // Uno nuevo en un tick posterior llega solo, sin repetir los anteriores.
@@ -221,6 +223,7 @@ describe('avisos de recordatorios', () => {
       title: 'Recordatorio',
       body: 'Tercero · 09:12',
       url: '/reminders',
+      tag: expect.any(String),
     });
   });
 
@@ -520,6 +523,7 @@ describe('empujoncito de gastos', () => {
       title: 'Gastos',
       body: EXPENSES_BODY,
       url: '/expenses',
+      tag: 'expenses-nudge',
     });
     at('2026-12-10T00:10:00Z');
     await tick();
@@ -679,6 +683,7 @@ describe('empujoncito de hábitos', () => {
       title: 'Hábitos',
       body: 'Te faltan 2 hábitos de hoy.',
       url: '/habits',
+      tag: 'habits-nudge',
     });
   });
 
@@ -1096,5 +1101,56 @@ describe('una tarea del despertador que falla', () => {
       ],
     ]);
     warn.mockRestore();
+  });
+});
+
+describe('entrega a un teléfono dormido (TTL, urgencia y tag)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+  const deliveryOf = (call: number) => (send.mock.calls[call] as unknown[])[2];
+  const tagOf = (call: number) => send.mock.calls[call]![1].tag;
+
+  it('un recordatorio sale urgente y vive 6 horas, con el mismo tag al reintentar', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const s = await user();
+    await reminder(s, { title: 'Uno', date: '2026-12-09', time: '09:00' });
+    send.mockRejectedValueOnce(Object.assign(new Error('timeout'), { statusCode: 500 }));
+    await tick();
+    at('2026-12-09T12:05:00Z');
+    await tick();
+    expect(deliveryOf(0)).toEqual({ ttl: 21_600, urgency: 'high' });
+    expect(deliveryOf(1)).toEqual({ ttl: 21_600, urgency: 'high' });
+    expect(tagOf(0)).toEqual(expect.stringMatching(/^reminder-[0-9a-f]{16}$/));
+    expect(tagOf(1)).toBe(tagOf(0));
+  });
+
+  it('avisos distintos llevan tags distintos, aunque el título sea igual', async () => {
+    const s = await user();
+    await reminder(s, { title: 'Uno', date: '2026-12-09', time: '09:00' });
+    await tick();
+    await reminder(s, { title: 'Uno', date: '2026-12-09', time: '09:12' });
+    at('2026-12-09T12:15:00Z');
+    await tick();
+    expect(tagOf(1)).not.toBe(tagOf(0));
+  });
+
+  it('el empujoncito de gastos no vive más allá del día local del usuario', async () => {
+    const s = await user({ timezone: 'Asia/Tokyo' });
+    await prefs(s, { expensesNudgeEnabled: true });
+    at('2026-12-09T12:10:00Z'); // 21:10 en Tokio: quedan 2 h 50 min del día.
+    await tick();
+    expect(deliveryOf(0)).toEqual({ ttl: 10_200, urgency: 'high' });
+    expect(tagOf(0)).toBe('expenses-nudge');
+  });
+
+  it('el empujoncito de hábitos, igual', async () => {
+    const s = await user();
+    await prefs(s, { habitsNudgeEnabled: true });
+    await habit(s);
+    at('2026-12-09T23:00:00Z'); // 20:00 en Buenos Aires: quedan 4 h.
+    await tick();
+    expect(deliveryOf(0)).toEqual({ ttl: 14_400, urgency: 'high' });
+    expect(tagOf(0)).toBe('habits-nudge');
   });
 });

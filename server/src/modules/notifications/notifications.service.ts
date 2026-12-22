@@ -1,10 +1,12 @@
+import { createHash } from 'node:crypto';
 import { sql } from 'drizzle-orm';
-import type { PushSubscriptionInput, TestPushResult } from '@hub/shared';
+import type { PushDevice, PushSubscriptionInput, TestPushResult } from '@hub/shared';
 import { getDb } from '../../config/db';
-import { ConflictError, UnauthorizedError } from '../../core/errors/app-error';
+import { ConflictError, NotFoundError, UnauthorizedError } from '../../core/errors/app-error';
 import { purgeRateLimitsJob } from '../../core/middleware/rate-limit';
 import { findUserById } from '../auth/auth.repository';
 import { purgeDemoAccountsJob } from '../auth/demo.jobs';
+import { deviceLabel } from './device-label';
 import {
   expensesNudgeJob,
   habitsNudgeJob,
@@ -12,7 +14,12 @@ import {
   reminderAlertsJob,
 } from './alerts.jobs';
 import * as repo from './notifications.repository';
-import type { PushPayload, PushSender } from './push-sender';
+import {
+  IMMEDIATE_DELIVERY,
+  type PushDelivery,
+  type PushPayload,
+  type PushSender,
+} from './push-sender';
 
 const USER_AGENT_MAX = 255;
 const SEND_CONCURRENCY = 4;
@@ -75,6 +82,26 @@ export async function unsubscribe(userId: string, endpoint: string): Promise<voi
   await repo.removeOwned(getDb(), userId, endpoint);
 }
 
+/** Los dispositivos que hoy reciben los avisos de la cuenta, los más viejos primero. */
+export async function listDevices(userId: string): Promise<PushDevice[]> {
+  const rows = await repo.listByUser(getDb(), userId);
+  return rows
+    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+    .map((row) => ({
+      id: row.id,
+      label: deviceLabel(row.userAgent),
+      createdAt: row.createdAt.toISOString(),
+      lastSuccessAt: row.lastSuccessAt?.toISOString() ?? null,
+      endpointHash: createHash('sha256').update(row.endpoint).digest('hex'),
+    }));
+}
+
+export async function removeDevice(userId: string, id: string): Promise<void> {
+  if (!(await repo.removeOwnedById(getDb(), userId, id))) {
+    throw new NotFoundError('Dispositivo no encontrado.');
+  }
+}
+
 function statusCodeOf(error: unknown): number | undefined {
   if (typeof error === 'object' && error !== null && 'statusCode' in error) {
     const { statusCode } = error as { statusCode: unknown };
@@ -98,6 +125,7 @@ const isRetryable = (statusCode: number | undefined) =>
 export async function sendToUser(
   userId: string,
   payload: PushPayload,
+  delivery: PushDelivery,
   sender: PushSender,
   countFailures = true,
 ): Promise<TestPushResult & { retryable: boolean }> {
@@ -106,7 +134,7 @@ export async function sendToUser(
   const outcomes = await mapWithConcurrency(subscriptions, SEND_CONCURRENCY, async (subscription) => {
     let accepted = false;
     try {
-      await sender.send(subscription, payload);
+      await sender.send(subscription, payload, delivery);
       accepted = true;
       await repo.markSuccess(db, subscription.id);
       return 'sent';
@@ -129,7 +157,12 @@ export async function sendToUser(
 
 /** Envía la notificación de prueba a todos los dispositivos del usuario. */
 export async function sendTest(userId: string, sender: PushSender): Promise<TestPushResult> {
-  const { sent, failed } = await sendToUser(userId, TEST_NOTIFICATION, sender);
+  const { sent, failed } = await sendToUser(
+    userId,
+    TEST_NOTIFICATION,
+    IMMEDIATE_DELIVERY,
+    sender,
+  );
   return { sent, failed };
 }
 

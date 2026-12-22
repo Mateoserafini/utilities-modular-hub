@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -94,6 +95,8 @@ describe('autenticación', () => {
       ['post', '/api/v1/notifications/subscriptions'],
       ['delete', '/api/v1/notifications/subscriptions'],
       ['post', '/api/v1/notifications/test'],
+      ['get', '/api/v1/notifications/subscriptions'],
+      ['delete', '/api/v1/notifications/subscriptions/7d1c8c2e-1f3a-4b1e-9a55-2b8f0c1d2e3f'],
     ] as const) {
       const res = await request(app)[method](path).send({});
       expect(res.status, `${method} ${path}`).toBe(401);
@@ -351,6 +354,7 @@ describe('POST /api/v1/notifications/test', () => {
       body: '¡Listo! Las notificaciones funcionan en este dispositivo.',
       url: '/profile',
     });
+    expect(send.mock.calls[0]![2]).toEqual({ ttl: 60, urgency: 'high' });
     const all = await rows();
     expect(all.filter((r) => r.lastSuccessAt !== null)).toHaveLength(2);
   });
@@ -596,5 +600,99 @@ describe('POST /api/v1/internal/notifications/tick', () => {
       .send('{no es json');
     expect(invalid.status).toBe(400);
     expect(errorCode(invalid)).toBe('INVALID_JSON');
+  });
+});
+
+const hashOf = (endpoint: string) => createHash('sha256').update(endpoint).digest('hex');
+const SUBS = '/api/v1/notifications/subscriptions';
+const listDevices = (t: string) => request(app).get(SUBS).set(auth(t));
+
+describe('GET /api/v1/notifications/subscriptions', () => {
+  it('lista solo los dispositivos propios, sin endpoint, claves ni user agent', async () => {
+    const ana = await login();
+    const beto = await login('beto@example.com');
+    const ua =
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36';
+    await request(app).post(SUBS).set(auth(ana)).set('User-Agent', ua).send(subscription());
+    await subscribe(beto, subscription(endpointB));
+    const res = await listDevices(ana);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      data: [
+        {
+          id: expect.any(String),
+          label: 'Chrome en Windows',
+          createdAt: expect.any(String),
+          lastSuccessAt: null,
+          endpointHash: hashOf(endpointA),
+        },
+      ],
+    });
+    const text = JSON.stringify(res.body);
+    for (const secret of ['secret', VALID_P256DH, VALID_AUTH, 'Mozilla', hashOf(endpointB)]) {
+      expect(text).not.toContain(secret);
+    }
+  });
+
+  it.each([
+    [
+      'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Mobile Safari/537.36',
+      'Chrome en Android',
+    ],
+    [
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148',
+      'iPhone',
+    ],
+    [
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36 Edg/149.0.0.0',
+      'Edge en Windows',
+    ],
+    ['Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0', 'Firefox en Linux'],
+    [
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15',
+      'Safari en Mac',
+    ],
+    ['algo-raro/1.0', 'Dispositivo desconocido'],
+  ])('nombra el dispositivo según el user agent (%#)', async (ua, label) => {
+    const t = await login();
+    await request(app).post(SUBS).set(auth(t)).set('User-Agent', ua).send(subscription());
+    expect((await listDevices(t)).body.data[0].label).toBe(label);
+  });
+
+  it('muestra la última entrega y funciona aunque el server no tenga VAPID', async () => {
+    const t = await login();
+    await subscribe(t);
+    await request(app).post('/api/v1/notifications/test').set(auth(t));
+    const res = await request(unconfigured).get(SUBS).set(auth(t));
+    expect(res.status).toBe(200);
+    expect(res.body.data[0].lastSuccessAt).toEqual(expect.any(String));
+  });
+});
+
+describe('DELETE /api/v1/notifications/subscriptions/:id', () => {
+  it('quita un dispositivo propio (204) y después responde 404', async () => {
+    const t = await login();
+    const id = (await subscribe(t)).body.data.id as string;
+    await subscribe(t, subscription(endpointB));
+    expect((await request(app).delete(`${SUBS}/${id}`).set(auth(t))).status).toBe(204);
+    expect((await rows()).map((row) => row.endpoint)).toEqual([endpointB]);
+    expect((await request(app).delete(`${SUBS}/${id}`).set(auth(t))).status).toBe(404);
+  });
+
+  it('el id de otro usuario da 404 igual que uno inexistente, sin borrar nada', async () => {
+    const ana = await login();
+    const beto = await login('beto@example.com');
+    const id = (await subscribe(beto, subscription(endpointB))).body.data.id as string;
+    const foreign = await request(app).delete(`${SUBS}/${id}`).set(auth(ana));
+    const missing = await request(app).delete(`${SUBS}/${randomUUID()}`).set(auth(ana));
+    expect(foreign.status).toBe(404);
+    expect(foreign.body).toEqual(missing.body);
+    expect(await rows()).toHaveLength(1);
+  });
+
+  it('un id que no es UUID → 400', async () => {
+    const t = await login();
+    const res = await request(app).delete(`${SUBS}/no-es-un-id`).set(auth(t));
+    expect(res.status).toBe(400);
   });
 });

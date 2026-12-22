@@ -64,6 +64,33 @@ describe('push-sw.js: push', () => {
     });
   });
 
+  it('con tag, el aviso reemplaza al anterior del mismo tag y vuelve a sonar', async () => {
+    const { handlers, showNotification } = load();
+    const { event, done } = pushEvent({
+      json: () => ({ title: 'Recordatorio', body: 'Uno · 09:00', url: '/reminders', tag: 'r-1' }),
+    });
+    handlers.get('push')!(event);
+    await done();
+    expect(showNotification).toHaveBeenCalledWith('Recordatorio', {
+      body: 'Uno · 09:00',
+      icon: '/icons/icon-192.png',
+      badge: '/icons/badge-96.png',
+      data: { url: '/reminders' },
+      tag: 'r-1',
+      renotify: true,
+    });
+  });
+
+  it.each([undefined, '', 7])('con tag %o no manda tag ni renotify (sería inválido)', async (tag) => {
+    const { handlers, showNotification } = load();
+    const { event, done } = pushEvent({ json: () => ({ title: 'T', body: 'B', tag }) });
+    handlers.get('push')!(event);
+    await done();
+    const [, options] = showNotification.mock.calls[0] as unknown as [string, object];
+    expect(options).not.toHaveProperty('tag');
+    expect(options).not.toHaveProperty('renotify');
+  });
+
   it('sin datos, con texto plano o con primitivos JSON igual muestra una notificación válida', async () => {
     const empty = load();
     const a = pushEvent(null);

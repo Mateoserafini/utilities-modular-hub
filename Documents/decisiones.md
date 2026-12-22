@@ -4,6 +4,41 @@
 
 ---
 
+## Sesión 16 — avisos de recordatorios visibles y suscripción por cuenta
+
+### Resumen
+
+"No me llegaba la notificación cuando le digo que lo recuerdo un ratito antes." Eran dos cosas: un teléfono dormido perdía el aviso, y no se veía a qué dispositivos iba a llegar. El aviso ahora sale urgente y espera al teléfono; además el estado de "este dispositivo" lo confirma el server para la cuenta actual, Perfil lista y quita los dispositivos de la cuenta, y el formulario del recordatorio dice cuándo y en cuántos dispositivos va a avisar (CU-16, CU-17 y CU-18). Sin migración.
+
+### Causas encontradas
+
+1. **El envío no esperaba al teléfono** (reproducido en producción con un Android real). Todo salía con `TTL` de 60 s y sin urgencia: si el teléfono estaba en reposo (Doze) o sin conexión un momento, el servicio push lo aceptaba y después lo descartaba. Un aviso de "5 min antes" fue aceptado por FCM (`201`) a las 17:40:01 y nunca apareció; la prueba, con la pantalla prendida, sí llegaba.
+2. **Cuenta y dispositivo no coincidían** (producción, solo lectura). El tick corría cada 5 minutos y los avisos salían a tiempo. La cuenta con los recordatorios tenía **una** sola suscripción (Chrome en la PC); el teléfono estaba suscripto en **otra** cuenta. La app mostraba "activas en este dispositivo" mirando solo la suscripción del navegador, sin preguntar de qué cuenta era.
+
+Además, un aviso cuyo momento ya había pasado al guardar no se informaba en ningún lado.
+
+### Decisiones
+
+- **Entrega elegida por cada envío,** todos con `Urgency: high`: los recordatorios viven **6 horas** (tarde todavía sirve: el cuerpo lleva la hora); los empujoncitos, hasta que termina el día local del usuario; la prueba sigue en 60 s.
+- **`tag` estable por aviso** (hash de las claves de entrega en los recordatorios; `expenses-nudge` y `habits-nudge`): un reenvío reemplaza al anterior en vez de duplicarlo, con `renotify` para que un aviso nuevo suene. Un mensaje sin `tag` se muestra como antes. Los títulos y textos no cambian.
+- Un aviso que ya venció sin mostrarse no se recupera.
+- **"Activo" lo confirma el server.** Hace falta permiso, suscripción del navegador hecha con la clave VAPID actual y que esa suscripción figure en la cuenta. Si no, se explica y se ofrece activarla: nunca se mueve de cuenta sola. Sin red el estado es "desconocido" con "Reintentar". Se vuelve a comprobar al volver a la app.
+- **El navegador reconoce la suya por un hash** (SHA-256 del `endpoint`) que viene en la lista de la cuenta. La API sigue sin devolver `endpoint`, claves ni user agent, y nunca dice que una suscripción es de otro.
+- **Si falla activar, solo se deshace una suscripción creada en ese intento**: una que ya existía puede ser la que está usando otra cuenta.
+- **Regla compartida:** la ventana de 15 minutos y el momento de cada aviso viven en `shared` (`upcomingReminderAlert`), y las usan el server y el formulario. El server no cambia de comportamiento: un aviso de hace menos de 15 minutos todavía sale.
+- **Sesión vencida:** no se cancela nada. El server ya no puede autenticar el borrado, y cancelar en el navegador dejaría sin avisos en silencio a quien vuelve a entrar; lo cubre el estado al abrir Perfil.
+- **`pushsubscriptionchange` no se maneja en el service worker:** para registrar el `endpoint` nuevo haría falta el access token, que vive en la memoria de la app, o rotar la cookie de refresh desde el worker (arriesga cerrar la sesión). Lo cubre el estado al abrir Perfil.
+
+### Cambios de requerimiento que obligan a cambiar tests
+
+**a) Una suscripción en el navegador ya no alcanza para mostrar "activas".** En `client/src/features/profile/notifications/__tests__/NotificationsSection.test.tsx` cambian solo los mocks de `/notifications/subscriptions`: el `GET` responde la lista de dispositivos de la cuenta (antes no existía, y el mock del `POST` o del `DELETE` respondía cualquier método). Las comprobaciones no cambian.
+
+**b) El mensaje de cada aviso programado lleva `tag`.** En `server/src/modules/notifications/__tests__/alerts.test.ts`, las comparaciones del mensaje completo (recordatorio, agrupado, gastos y hábitos) suman `tag`; título, cuerpo y url no cambian.
+
+**c) Perfil y el formulario de recordatorios consultan los dispositivos y las preferencias.** El mock compartido (`client/src/test/api-mock.ts`) responde esos dos `GET` sin mock propio con "ningún dispositivo" y las preferencias por defecto, como ya hacía con las categorías.
+
+---
+
 ## Sesión 15 — grupos de gastos compartidos
 
 ### Resumen

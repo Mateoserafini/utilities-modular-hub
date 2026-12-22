@@ -54,6 +54,21 @@ export function mockApi(routes: Record<string, Route>) {
         headers: { 'Content-Type': 'application/json' },
       });
     }
+    if (!route && (init.method ?? 'GET') === 'GET') {
+      // Decisión documentada: Perfil y el formulario de recordatorios consultan los dispositivos y los
+      // avisos de la cuenta; sin mock propio, ningún dispositivo y las preferencias por defecto.
+      const fallback = parsed.pathname.endsWith('/notifications/subscriptions')
+        ? { data: [] }
+        : parsed.pathname.endsWith('/notifications/preferences')
+          ? defaultNotificationPreferences
+          : null;
+      if (fallback) {
+        return new Response(JSON.stringify(fallback), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+    }
     if (!route) {
       const unmatched = `Unmocked: ${init.method ?? 'GET'} ${parsed.pathname}`;
       unmatchedRequests.push(unmatched);

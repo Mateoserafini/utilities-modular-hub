@@ -1,10 +1,13 @@
+import { createHash } from 'node:crypto';
 import {
+  ALERT_WINDOW_MINUTES,
   addDays,
   localDateTimeInTimeZone,
   occurrencesBetween,
-  zonedDateTimeToUtc,
+  reminderAlertAt,
   type FrequencyType,
   type Recurrence,
+  zonedDateTimeToUtc,
 } from '@hub/shared';
 import { getDb } from '../../config/db';
 import { isTargetDay } from '../habits/streaks';
@@ -19,7 +22,9 @@ import {
 import type { PushPayload } from './push-sender';
 
 /** Ventana de cada aviso: el tick corre cada 5 minutos, así que se tolera hasta este retraso. */
-const WINDOW_MINUTES = 15;
+const WINDOW_MINUTES = ALERT_WINDOW_MINUTES;
+/** Un recordatorio tarde todavía sirve (el cuerpo lleva la hora): el teléfono puede tardar en despertar. */
+const REMINDER_TTL_SECONDS = 6 * 60 * 60;
 const MINUTE_MS = 60_000;
 const DELIVERY_RETENTION_DAYS = 30;
 const USER_CONCURRENCY = 5;
@@ -111,13 +116,20 @@ async function sendClaimed(
   kind: repo.DeliveryKind,
   refKeys: string[],
   payload: PushPayload,
+  ttl: number,
 ): Promise<void> {
   const db = getDb();
   const marks = refKeys.map((refKey) => `retry:${refKey}`);
   const retried = await repo.deliveryTimes(db, userId, kind, marks);
   // Un envío agrupado suma si lleva al menos un aviso que todavía no se había intentado.
   const countFailures = retried.size < refKeys.length;
-  const { retryable } = await sendToUser(userId, payload, ctx.sender!, countFailures);
+  const { retryable } = await sendToUser(
+    userId,
+    payload,
+    { ttl, urgency: 'high' },
+    ctx.sender!,
+    countFailures,
+  );
   if (!retryable) return;
   await repo.claimDeliveries(db, userId, kind, marks, ctx.now);
   await repo.releaseDeliveries(db, userId, kind, refKeys);
@@ -161,9 +173,7 @@ async function dueReminders(user: repo.AlertUser, now: Date): Promise<DueReminde
     for (const date of occurrencesBetween(schedule, from, to)) {
       const occurrence = `${row.id}:${date}`;
       if (completed.has(occurrence)) continue;
-      const alertAt =
-        zonedDateTimeToUtc(date, time, user.timezone).getTime() -
-        row.notifyBeforeMinutes! * MINUTE_MS;
+      const alertAt = reminderAlertAt(date, time, row.notifyBeforeMinutes!, user.timezone);
       if (alertAt > windowStart && alertAt <= now.getTime()) {
         const ref = `${occurrence}:${time}:${row.notifyBeforeMinutes}`;
         due.push({ ref, legacyRef: occurrence, title: row.title, time, alertAt });
@@ -205,6 +215,12 @@ function formatGroupedBody(items: DueReminder[]): string {
   return remaining > 0 ? `${head} y ${remaining} más` : head;
 }
 
+/** El mismo grupo de avisos da siempre el mismo `tag`. */
+function reminderTag(refKeys: string[]): string {
+  const hash = createHash('sha256').update([...refKeys].sort().join('|')).digest('hex');
+  return `reminder-${hash.slice(0, 16)}`;
+}
+
 /** Recordatorios con hora cuyo aviso cae en los últimos 15 minutos; una sola notificación por usuario. */
 export async function reminderAlertsJob(ctx: TickContext): Promise<void> {
   const users = await alertUsers(ctx, 'reminders', 'remindersEnabled');
@@ -230,7 +246,14 @@ export async function reminderAlertsJob(ctx: TickContext): Promise<void> {
             body: formatGroupedBody(toSend),
             url: '/reminders',
           };
-    await sendClaimed(ctx, user.id, 'reminder', claimed, payload);
+    await sendClaimed(
+      ctx,
+      user.id,
+      'reminder',
+      claimed,
+      { ...payload, tag: reminderTag(claimed) },
+      REMINDER_TTL_SECONDS,
+    );
   });
 }
 
@@ -249,7 +272,11 @@ async function nudge(
   if (!payload) return;
   const fresh = await repo.claimDeliveries(getDb(), user.id, kind, [local.date], ctx.now);
   if (fresh.length === 0) return;
-  await sendClaimed(ctx, user.id, kind, fresh, payload);
+  // Guardado más allá de su día, el empujoncito ya no tiene sentido.
+  const endOfDay = zonedDateTimeToUtc(addDays(local.date, 1), '00:00', user.timezone);
+  const ttl = Math.floor((endOfDay.getTime() - ctx.now.getTime()) / 1000);
+  const tag = kind.replace('_', '-');
+  await sendClaimed(ctx, user.id, kind, fresh, { ...payload, tag }, ttl);
 }
 
 /** "¿Gastaste algo hoy?" si no hay ningún gasto con fecha de hoy. */

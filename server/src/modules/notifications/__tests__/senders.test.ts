@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import https from 'node:https';
 import { createServer, type AddressInfo } from 'node:net';
 import { SignJWT } from 'jose';
 import request from 'supertest';
@@ -153,6 +154,46 @@ describe('createWebPushSender con la librería real', () => {
       expect((error as NodeJS.ErrnoException).code).toMatch(
         /ECONNREFUSED|ECONNRESET|EACCES|ERR_SSL|EPROTO/,
       );
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+});
+
+describe('createWebPushSender: cabeceras que emite la librería real', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    [{ ttl: 21_600, urgency: 'high' as const }, 21_600],
+    [undefined, 60],
+  ])('TTL y Urgency del pedido (%o)', async (delivery, ttl) => {
+    const { createECDH, randomBytes } = await import('node:crypto');
+    const webpush = await import('web-push');
+    const vapid = webpush.generateVAPIDKeys();
+    const device = createECDH('prime256v1');
+    device.generateKeys();
+    const server = createServer((socket) => socket.destroy());
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    // Sin reemplazarla: se observa el pedido real que arma web-push.
+    const outgoing = vi.spyOn(https, 'request');
+    try {
+      const sender = createWebPushSender({
+        publicKey: vapid.publicKey,
+        privateKey: vapid.privateKey,
+        subject: 'mailto:no-reply@matuserafini.com',
+      });
+      const target = {
+        endpoint: `https://127.0.0.1:${port}/push`,
+        p256dh: device.getPublicKey().toString('base64url'),
+        auth: randomBytes(16).toString('base64url'),
+      };
+      await sender.send(target, { title: 't', body: 'b', url: '/' }, delivery).catch(() => {});
+      expect(outgoing).toHaveBeenCalledTimes(1);
+      const [options] = outgoing.mock.calls[0]! as unknown as [{ headers: object }];
+      expect(options.headers).toMatchObject({ TTL: ttl, Urgency: 'high' });
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }

@@ -1,8 +1,10 @@
 import {
   notificationPreferencesResponseSchema,
+  pushDeviceListResponseSchema,
   testPushResponseSchema,
   vapidPublicKeyResponseSchema,
   type NotificationPreferences,
+  type PushDevice,
   type TestPushResult,
   type UpdateNotificationPreferencesInput,
 } from '@hub/shared';
@@ -26,6 +28,18 @@ export async function saveSubscription(subscription: PushSubscriptionJSON): Prom
 export async function deleteSubscription(endpoint: string): Promise<void> {
   await apiRequest('/api/v1/notifications/subscriptions', { method: 'DELETE', body: { endpoint } });
 }
+
+export async function fetchDevices(): Promise<PushDevice[]> {
+  return (
+    await apiRequest('/api/v1/notifications/subscriptions', { schema: pushDeviceListResponseSchema })
+  ).data;
+}
+
+export async function removeDevice(id: string): Promise<void> {
+  await apiRequest(`/api/v1/notifications/subscriptions/${id}`, { method: 'DELETE' });
+}
+
+export const PREFERENCES_KEY = ['notifications', 'preferences'];
 
 export async function sendTestNotification(): Promise<TestPushResult> {
   return (

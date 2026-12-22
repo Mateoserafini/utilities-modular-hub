@@ -1,4 +1,5 @@
 import express, { Router, type RequestHandler } from 'express';
+import { z } from 'zod';
 import {
   deleteSubscriptionInputSchema,
   pushSubscriptionInputSchema,
@@ -8,7 +9,7 @@ import { ServiceUnavailableError, UnauthorizedError } from '../../core/errors/ap
 import { getUserId, requireAuth } from '../../core/middleware/auth-jwt';
 import { userRateLimit } from '../../core/middleware/rate-limit';
 import { requireVerified } from '../../core/middleware/require-verified';
-import { validateBody } from '../../core/middleware/validate';
+import { validateBody, validateParams } from '../../core/middleware/validate';
 import * as service from './notifications.service';
 import * as preferences from './preferences.service';
 import type { PushSender } from './push-sender';
@@ -19,6 +20,8 @@ const TEST_WINDOW_MS = 10 * 60 * 1000;
 const TEST_MAX = 5;
 const SUBSCRIBE_WINDOW_MS = 10 * 60 * 1000;
 const SUBSCRIBE_MAX = 20;
+
+const deviceParams = validateParams(z.object({ id: z.uuid({ message: 'Id inválido.' }) }));
 
 export function createNotificationsRouter(options: { pushSender?: PushSender }): Router {
   const { pushSender } = options;
@@ -49,6 +52,14 @@ export function createNotificationsRouter(options: { pushSender?: PushSender }):
     },
   );
 
+  // Listar y quitar dispositivos no necesita VAPID: sin `requirePush`.
+  router.get('/subscriptions', async (req, res) => {
+    res.json({ data: await service.listDevices(getUserId(req)) });
+  });
+  router.delete('/subscriptions/:id', deviceParams, async (req, res) => {
+    await service.removeDevice(getUserId(req), String(req.params.id));
+    res.status(204).end();
+  });
   router.post(
     '/subscriptions',
     requirePush,

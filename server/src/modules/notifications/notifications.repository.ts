@@ -60,6 +60,15 @@ export function removeOwned(db: Executor, userId: string, endpoint: string) {
     .where(and(eq(pushSubscriptions.userId, userId), eq(pushSubscriptions.endpoint, endpoint)));
 }
 
+/** `false` si ese id no es un dispositivo de este usuario. */
+export async function removeOwnedById(db: Executor, userId: string, id: string): Promise<boolean> {
+  const rows = await db
+    .delete(pushSubscriptions)
+    .where(and(eq(pushSubscriptions.userId, userId), eq(pushSubscriptions.id, id)))
+    .returning({ id: pushSubscriptions.id });
+  return rows.length > 0;
+}
+
 export function listByUser(db: Executor, userId: string) {
   return db
     .select()

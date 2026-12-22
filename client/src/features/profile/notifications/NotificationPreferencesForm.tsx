@@ -6,10 +6,12 @@ import { Button } from '../../../core/components/Button';
 import { LoadingRegion, QueryError, Skeleton } from '../../../core/components/Skeleton';
 import { Switch } from '../../../core/components/Switch';
 import { FormError } from '../../auth/FormError';
-import { fetchNotificationPreferences, updateNotificationPreferences } from './api';
+import {
+  fetchNotificationPreferences,
+  PREFERENCES_KEY,
+  updateNotificationPreferences,
+} from './api';
 import { StatusNotice } from '../../../core/components/StatusNotice';
-
-const QUERY_KEY = ['notifications', 'preferences'];
 
 function TimeField({
   label,
@@ -71,7 +73,7 @@ function Form({ initial }: { initial: NotificationPreferences }) {
   const save = useMutation({
     mutationFn: updateNotificationPreferences,
     onSuccess: (saved) => {
-      queryClient.setQueryData(QUERY_KEY, saved);
+      queryClient.setQueryData(PREFERENCES_KEY, saved);
       setPrefs(saved);
       setQuietOn(saved.quietStart !== null);
       setQuietStart(saved.quietStart ?? '');
@@ -217,7 +219,7 @@ function Form({ initial }: { initial: NotificationPreferences }) {
 /** Qué avisos recibe la cuenta (CU-18). No depende de si este dispositivo tiene push activo. */
 export function NotificationPreferencesForm() {
   const query = useQuery({
-    queryKey: QUERY_KEY,
+    queryKey: PREFERENCES_KEY,
     queryFn: fetchNotificationPreferences,
     retry: false,
   });

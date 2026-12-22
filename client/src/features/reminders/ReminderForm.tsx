@@ -9,6 +9,7 @@ import {
 import { Button } from '../../core/components/Button';
 import { TextField } from '../../core/components/TextField';
 import { FormError } from '../auth/FormError';
+import { AlertPreview } from './AlertPreview';
 import { useReminderCategories } from './categories/useReminderCategories';
 import { NOTIFY_BEFORE_OPTIONS, RECURRENCE_OPTIONS, WEEKDAYS } from './labels';
 
@@ -232,6 +233,17 @@ export function ReminderForm({
                 ))}
               </select>
             </div>
+          )}
+          {time && notify !== 'none' && (
+            <AlertPreview
+              date={date}
+              time={time}
+              recurrence={recurrence}
+              weekdays={weekdays}
+              notifyBeforeMinutes={Number(notify)}
+              doneAt={initial?.doneAt}
+              completions={initial?.completions}
+            />
           )}
           {recurrence === 'weekly' && (
             <div className="flex flex-wrap gap-1.5" role="group" aria-label="Días de la semana">

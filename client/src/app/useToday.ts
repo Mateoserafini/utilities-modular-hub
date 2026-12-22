@@ -49,3 +49,19 @@ export function useRefreshOnNewDay(): void {
     }
   }, [today, client]);
 }
+
+const MINUTE_MS = 60_000;
+
+function subscribeClock(onChange: () => void) {
+  const timer = setInterval(onChange, 5_000);
+  document.addEventListener('visibilitychange', onChange);
+  return () => {
+    clearInterval(timer);
+    document.removeEventListener('visibilitychange', onChange);
+  };
+}
+
+/** El instante actual truncado al minuto: cambia solo, y al volver a ver la pestaña. */
+export function useNowMinute(): number {
+  return useSyncExternalStore(subscribeClock, () => Math.floor(Date.now() / MINUTE_MS) * MINUTE_MS);
+}

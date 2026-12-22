@@ -1,5 +1,13 @@
 import { z } from 'zod';
-import { addDays, daysInMonth, isoDateSchema, shiftMonth, weekdayOf } from './dates';
+import {
+  addDays,
+  daysInMonth,
+  isoDateSchema,
+  localDateTimeInTimeZone,
+  shiftMonth,
+  weekdayOf,
+  zonedDateTimeToUtc,
+} from './dates';
 
 export const RECURRENCES = ['none', 'daily', 'weekly', 'monthly'] as const;
 export type Recurrence = (typeof RECURRENCES)[number];
@@ -282,4 +290,53 @@ export function classifyReminders<T extends ReminderLike>(
   sections.today.sort(byDateThenTime);
   sections.upcoming.sort(byDateThenTime);
   return sections;
+}
+
+/** Un aviso se manda hasta este retraso: el tick corre cada 5 minutos (CU-18). */
+export const ALERT_WINDOW_MINUTES = 15;
+
+/** Instante (ms) en que toca avisar una ocurrencia: su hora local menos la anticipación. */
+export function reminderAlertAt(
+  date: string,
+  time: string,
+  notifyBeforeMinutes: number,
+  timeZone: string,
+): number {
+  return zonedDateTimeToUtc(date, time, timeZone).getTime() - notifyBeforeMinutes * 60_000;
+}
+
+export interface UpcomingReminderAlert {
+  /** Próximo aviso que todavía puede salir (puede ser de hace menos de 15 minutos), o `null`. */
+  at: Date | null;
+  /** El aviso de hoy, o el único, ya no puede salir. */
+  passed: boolean;
+}
+
+/** Qué aviso le queda a un recordatorio con fecha, hora y aviso, con la misma regla que el server. */
+export function upcomingReminderAlert(
+  schedule: ReminderSchedule & {
+    date: string;
+    time: string;
+    notifyBeforeMinutes: number;
+    completions?: string[];
+  },
+  timeZone: string,
+  now: Date,
+): UpcomingReminderAlert {
+  const today = localDateTimeInTimeZone(timeZone, now).date;
+  const limit = now.getTime() - ALERT_WINDOW_MINUTES * 60_000;
+  // Con hasta un día de anticipación, el aviso de una ocurrencia de ayer todavía puede salir.
+  const from = schedule.recurrence === 'none' ? schedule.date : addDays(today, -1);
+  const completed = new Set(schedule.completions);
+  let passed = false;
+  for (const day of occurrencesFrom(schedule, from)) {
+    if (completed.has(day)) continue;
+    const at = reminderAlertAt(day, schedule.time, schedule.notifyBeforeMinutes, timeZone);
+    if (at > limit) return { at: new Date(at), passed };
+    passed ||=
+      schedule.recurrence === 'none' ||
+      day === today ||
+      localDateTimeInTimeZone(timeZone, new Date(at)).date === today;
+  }
+  return { at: null, passed };
 }
