@@ -45,7 +45,8 @@ A diferencia de apps fragmentadas (una para gastos, otra para hábitos, otra par
 5. **Recordatorios (`/reminders`):** Anotador con o sin fecha/hora, notas, recurrencia (único, diario, semanal por días, mensual) y anticipación de aviso push; secciones automáticas *Vencidos*, *Hoy*, *Próximos* y *Sin fecha*; check por ocurrencia.
 6. **Dividir gastos (`/splits`):** Calculadora instantánea 100 % client-side (sin API ni persistencia) que minimiza la cantidad de transferencias y genera texto listo para copiar y mandar al grupo (CU-14).
 7. **Cómo pagar (`/payments`):** Comparador instantáneo 100 % client-side (sin API ni persistencia) entre contado (efectivo, transferencia, débito) y múltiples planes de cuotas descontados a valor presente según tasa anual esperada, con tasa implícita y punto de indiferencia (CU-15).
-8. **Módulos (`/modules`) y Perfil (`/profile`):** Activación/desactivación por módulo (oculta en UI conservando datos), nombre, foto de perfil en Cloudinary (máx. 2 MB, PNG/JPEG/WebP; bloqueada en demo), moneda base (`ARS`/`USD`/`EUR`), zona horaria IANA, tema (`light`/`dark`), preferencias de tarjeta (pago en pesos vs dólares, % IIBB), suscripción Web Push por dispositivo y preferencias de avisos por cuenta.
+8. **Grupos (`/groups`):** Gastos compartidos entre usuarios de la app: invitación por link, reparto en partes iguales, saldos en ARS y USD por separado, quién le paga a quién y pagos para saldar; quien crea el grupo lo administra. No disponible en la cuenta demo (CU-22).
+9. **Módulos (`/modules`) y Perfil (`/profile`):** Activación/desactivación por módulo (oculta en UI conservando datos), nombre, foto de perfil en Cloudinary (máx. 2 MB, PNG/JPEG/WebP; bloqueada en demo), moneda base (`ARS`/`USD`/`EUR`), zona horaria IANA, tema (`light`/`dark`), preferencias de tarjeta (pago en pesos vs dólares, % IIBB), suscripción Web Push por dispositivo y preferencias de avisos por cuenta.
 
 ### Restricciones técnicas y de producto
 
@@ -53,7 +54,7 @@ A diferencia de apps fragmentadas (una para gastos, otra para hábitos, otra par
 - **Backend stateless:** Desplegado en Vercel Serverless (sin estado en memoria ni cron jobs internos; planificación externa solo vía QStash firmado).
 - **Dinero exacto:** Siempre `NUMERIC(14,2)` en DB y aritmética exacta en centavos/`BigInt` en `shared/`; nunca `float` para cálculos de dinero.
 - **Calculadoras sin persistencia:** `splits` y `payments` nunca envían datos a la API ni escriben en `localStorage`.
-- **Aislamiento multi-usuario:** Todos los recursos de usuario están estrictamente filtrados por `user_id` del JWT verificado.
+- **Aislamiento multi-usuario:** Todos los recursos de usuario están estrictamente filtrados por `user_id` del JWT verificado; los de Grupos, por la membresía de ese usuario.
 - **Pendiente / fuera de alcance actual:** app mobile nativa, captura rápida con IA por texto/audio y monetización SaaS.
 
 ## Brand Commitments

@@ -2,36 +2,45 @@
 
 > Lista viva de lo que está abierto. Se actualiza en cada sesión: cuando un ítem se resuelve **se borra de acá** y su resolución (fecha + commit) se anota en la sesión correspondiente de [`decisiones.md`](./decisiones.md).
 >
-> Prioridad: **Alta** = antes de publicar lo último o riesgo de seguridad · **Media** = conviene antes de sumar módulos · **Baja** = cuando haya tiempo · **Futuro** = ideas y preparación, sin fecha.
+> Primero va lo que solo podés hacer vos; después, lo que puede hacer el asistente. Prioridad: **Alta** = antes de publicar lo último o riesgo de seguridad · **Media** = conviene antes de sumar módulos · **Baja** = cuando haya tiempo · **Futuro** = ideas y preparación, sin fecha.
 >
-> Última actualización: Sesión 12.
+> Última actualización: Sesión 15.
 
-## Cómo retomar la próxima sesión
+## Solo para vos
 
-1. `git checkout develop` y `git pull`.
-2. `pnpm install`.
-3. Abrir **Docker Desktop** y correr `pnpm db:up`.
-4. `pnpm --filter server db:migrate`: la base local `hub_dev` necesita las migraciones hasta la `0012` (`reminder_categories`).
-5. Parar `pnpm dev` antes de correr `pnpm e2e` (Playwright reusa lo que escuche en `:3000`/`:5173`).
-6. Leer `CLAUDE.md`, la sesión de arriba de [`decisiones.md`](./decisiones.md) y este archivo. Para saber dónde está cada documento, ver ["Dónde está cada cosa"](./README.md#dónde-está-cada-cosa).
-7. Para publicar, en este orden: (1) migraciones nuevas a Neon con `pnpm db:migrate:prod` (crea el respaldo y usa la URL **directa** sin mostrarla); (2) variables nuevas en Vercel; (3) `develop` → `production` por fast-forward y push; (4) igualar `main`.
-8. Neon y Vercel: las CLIs por `npx` (`npx neonctl`, `npx vercel`) ya tienen la sesión iniciada en esta máquina. En Vercel Hobby los logs de ejecución duran cerca de 1 hora: `npx vercel logs --deployment <url> -s 55m --json`.
-9. El CI de GitHub Actions corre `pnpm gate` en cada push a `develop`.
-10. Estado al cierre de la Sesión 14: `develop`, `production` y `main` iguales, con todo publicado hasta las categorías de recordatorios (CU-21, migración `0012`). Gate: shared 284, client 374, server 646, E2E 101. Para sumar otro módulo, seguir el checklist "Agregar un módulo" de `CLAUDE.md`.
+En este orden:
 
-## Próximos pasos recomendados
+1. **Publicar** lo de la Sesión 15 ("Publicar", abajo), cuando quieras.
+2. **Revisión en dispositivos** (bloques A a J). No hay ningún casillero confirmado todavía. Lo primero cuando la retomes: el bloque G, login con Google y subir foto en producción, que los tests locales no cubren.
+3. **Consola del navegador en producción:** recorrer la app buscando errores de `Content-Security-Policy`. La CSP se publicó sin fase de prueba (sin `Report-Only`): un dominio faltante se vería como algo roto.
+4. Cuando la revisión esté bien: borrar las ramas de respaldo de Neon (`backup-pre-migrate-20261215-2334`, `backup-pre-migrate-20261216-1037`, `backup-pre-migrate-20261216-1123`, `backup-pre-migrate-20261221-2145` y la que cree la próxima publicación) y la copia local de la Sesión 12 (`git stash list`, "session 12 safety snapshot").
+5. Si querés, limpiar tu base local: las cuentas `…@example.com` de `hub_dev` y la base extra `hub_e2e` (`drop database hub_e2e`).
 
-1. **Vos: revisión de todo lo publicado en las Sesiones 10 a 14.** No hay ningún casillero confirmado todavía. La guía completa está abajo, en "Revisión en dispositivos" (bloques A a I). Lo primero cuando la retomes: el bloque G, login con Google y subir foto en producción, que los tests locales no cubren.
-2. Cuando la revisión esté bien: borrar las ramas de respaldo de Neon (`backup-pre-migrate-20261215-2334`, `backup-pre-migrate-20261216-1037`, `backup-pre-migrate-20261216-1123` y `backup-pre-migrate-20261221-2145`) y la copia local de la Sesión 12 (`git stash list`, "session 12 safety snapshot").
-3. Los hallazgos de Media que quedan y después Baja.
+### Publicar
 
-## Revisión en dispositivos
+Lo de la Sesión 15 está solo en tu máquina (`develop`, sin push). No hay variables de entorno nuevas.
+
+- [ ] `git push` de `develop` y mirar en GitHub → Actions la **primera corrida** del CI con las versiones nuevas de las actions (`checkout@v7`, `pnpm/action-setup@v6`, `setup-node@v7`, `upload-artifact@v7`).
+- [ ] `pnpm db:migrate:prod`: aplica la `0013` (tablas de Grupos) y la `0014` (`CHECK` en las columnas tipo enum), con respaldo previo. Si algún dato viejo no cumpliera un `CHECK`, la migración falla: no publiques y avisá.
+- [ ] Llevar `develop` a `production` (fast-forward) y pushear; después igualar `main`. Tus ramas locales `production` y `main` están atrasadas respecto de `origin`: actualizalas antes.
+- [ ] Después del deploy, en una app que ya tenías abierta, comprobar que aparece "Hay una versión nueva".
+
+### Opcional: automatizar las migraciones de producción
+
+Hoy se aplican a mano antes de publicar. Automatizarlas necesita cosas que solo vos podés configurar:
+
+- **Diseño:** un workflow de GitHub Actions al pushear a `production`: job `gate` → job de respaldo y migración (`scripts/migrate-prod.mjs`) → llamada a un **Deploy Hook** de Vercel. Si el gate o la migración fallan, no se despliega.
+- **Secretos en GitHub:** `NEON_API_KEY`, `NEON_PROJECT_ID` y la URL del Deploy Hook.
+- **En Vercel:** desactivar el deploy automático de `production` (si no, despliega antes de migrar) y comprobar que el *Ignored Build Step* no cancele el deploy del hook.
+- Con eso listo, el asistente puede escribir el workflow.
+
+### Revisión en dispositivos
 
 Plataformas: **PC** = navegador de escritorio (Chrome o Edge) en https://modular-hub.matuserafini.com, y la app de escritorio si la tenés instalada; **iPhone** = la app instalada desde Safari (Compartir → Agregar a pantalla de inicio), las notificaciones no andan en Safari sin instalar; **Android** = Chrome, instalada con "Instalar app" o "Agregar a pantalla principal" (primera prueba en Android).
 
 Antes de empezar: si ves "Hay una versión nueva", tocá **Recargar**. Las notificaciones llegan con el despertador de QStash, que pasa cada 5 minutos: esperá hasta 5 minutos después de la hora elegida.
 
-### A. Notificaciones: activar (PC, iPhone, Android)
+#### A. Notificaciones: activar (PC, iPhone, Android)
 
 - [ ] Perfil → Notificaciones → "Activar en este dispositivo" pide el permiso al tocarlo (no antes).
 - [ ] "Probar notificación" llega y muestra "Enviada a N dispositivo(s)."; N cuenta todos tus dispositivos activos.
@@ -39,7 +48,7 @@ Antes de empezar: si ves "Hay una versión nueva", tocá **Recargar**. Las notif
 - [ ] "Desactivar en este dispositivo" y volver a activar funciona.
 - [ ] Android: es la primera vez; probar todo este bloque con la app instalada.
 
-### B. Avisos de recordatorios (activar en PC, recibir en los tres)
+#### B. Avisos de recordatorios (activar en PC, recibir en los tres)
 
 Creá los recordatorios en un dispositivo; el aviso llega a todos los que tengan las notificaciones activas.
 
@@ -51,7 +60,7 @@ Creá los recordatorios en un dispositivo; el aviso llega a todos los que tengan
 - [ ] Tocar el aviso abre Recordatorios.
 - [ ] El campo "Aviso" solo aparece cuando elegís una hora (PC y celular).
 
-### C. Empujoncitos y preferencias (configurar en PC o celular, recibir en los tres)
+#### C. Empujoncitos y preferencias (configurar en PC o celular, recibir en los tres)
 
 Perfil → "Qué avisos recibir". Las preferencias son de la cuenta: valen para todos tus dispositivos.
 
@@ -64,7 +73,7 @@ Perfil → "Qué avisos recibir". Las preferencias son de la cuenta: valen para 
 - [ ] Desactivar el módulo Gastos o Hábitos en Módulos → no llega su empujoncito.
 - [ ] Cada empujoncito llega una sola vez por día.
 
-### D. Cuenta demo (PC y un celular, sin sesión: ventana privada o cerrar sesión)
+#### D. Cuenta demo (PC y un celular, sin sesión: ventana privada o cerrar sesión)
 
 - [ ] "Probar sin registrarte" aparece en la landing (`/`) y en el login.
 - [ ] Al tocarlo entra al Resumen con datos: gastos del mes (ARS y uno en USD), hábitos "Tomar agua" y "Leer 20 minutos" con racha, recordatorios para hoy y los próximos días.
@@ -75,13 +84,13 @@ Perfil → "Qué avisos recibir". Las preferencias son de la cuenta: valen para 
 - [ ] Al día siguiente, esa demo ya no existe: la sesión manda a `/login`.
 - [ ] En un celular, la franja de la demo no tapa el menú ni desborda.
 
-### E. Arreglos de cuenta (PC)
+#### E. Arreglos de cuenta (PC)
 
 - [ ] "¿Olvidaste tu contraseña?" con tu email → el mail dice "30 minutos" y su link cambia la contraseña.
 - [ ] Pedirlo dos veces seguidas → el segundo no manda otro mail (espera de 60 s) y el link del primero sigue sirviendo.
 - [ ] Un link ya usado muestra el error de link inválido con la opción de pedir otro.
 
-### I. Categorías de recordatorios (PC y un celular)
+#### I. Categorías de recordatorios (PC y un celular)
 
 - [ ] Tu cuenta ya tiene Salud, Trabajo, Casa, Pagos y Personal, y tus recordatorios anteriores siguen igual, sin categoría.
 - [ ] Elegir la categoría al crear y al editar un recordatorio; en la Lista y el Resumen se ve el color con el nombre.
@@ -89,7 +98,7 @@ Perfil → "Qué avisos recibir". Las preferencias son de la cuenta: valen para 
 - [ ] Recordatorios → "Categorías": crear una, cambiarle el color y eliminarla; sus recordatorios quedan sin categoría.
 - [ ] En el celular, el alta rápida deja escribir el título cómodo.
 
-### H. Calendario de recordatorios (PC, iPhone y Android)
+#### H. Calendario de recordatorios (PC, iPhone y Android)
 
 - [ ] Recordatorios → "Calendario": el mes empieza en lunes, y hoy y el día elegido se distinguen.
 - [ ] Tocar un día muestra sus recordatorios abajo; tachar, editar y eliminar funcionan desde ahí.
@@ -99,7 +108,7 @@ Perfil → "Qué avisos recibir". Las preferencias son de la cuenta: valen para 
 - [ ] Recargar conserva la vista y el día.
 - [ ] En el celular no hay scroll horizontal, y los días se tocan bien con el dedo.
 
-### G. Cambios de la Sesión 12 (PC, iPhone y Android)
+#### G. Cambios de la Sesión 12 (PC, iPhone y Android)
 
 - [ ] Login con Google funciona en producción (con los headers de seguridad nuevos) y la foto de perfil se ve.
 - [ ] Subir una foto de perfil (cuenta real) funciona.
@@ -112,40 +121,41 @@ Perfil → "Qué avisos recibir". Las preferencias son de la cuenta: valen para 
 - [ ] Cambiar de cuenta (o entrar a la demo) en la misma pestaña no muestra datos de la cuenta anterior.
 - [ ] Si aparece un error de carga, el botón "Reintentar" lo recupera.
 
-### F. Lo de siempre, rápido (iPhone y Android)
+#### F. Lo de siempre, rápido (iPhone y Android)
 
 - [ ] Login, Gastos (cargar un USD), Hábitos (marcar uno), Recordatorios (tachar uno), Dividir gastos y Cómo pagar abren y funcionan.
 - [ ] Sin scroll horizontal y el menú lateral abre y cierra.
 
-## Recomendaciones
+#### J. Grupos (dos cuentas reales; PC y un celular. Primero hay que publicar)
 
-- Mantener el orden `spec.md` primero y después TDD.
-- Publicar solo con el checklist de arriba.
-- Después de cada deploy, quien tenga la app abierta ve "Hay una versión nueva": avisarle que toque **Recargar**.
-- Mantener las reviews nativas para los cambios de auth y de datos.
-- Si se rota la contraseña de `hub_owner`: Neon → `DATABASE_URL` en Vercel → redeploy (sin redeploy producción responde "db down").
+Necesitás dos cuentas: la tuya y otra (de otra persona, o tuya en una ventana privada o en otro celular). La cuenta demo no sirve.
 
-## Alta
+- [ ] "Grupos" aparece en el menú y en Módulos; crear un grupo y "Generar link".
+- [ ] "Copiar link" y "Compartir" (en el celular abre el menú de compartir del sistema).
+- [ ] La otra persona abre el link sin sesión, se registra, verifica desde el mail real y llega a la invitación; "Unirme".
+- [ ] Lo mismo entrando con Google.
+- [ ] En el iPhone, abrir el link desde WhatsApp: se abre en el navegador y no en la app instalada. Ver si el recorrido se entiende.
+- [ ] Anotar un gasto en ARS y otro en USD; los dos ven los mismos saldos, cada moneda por separado.
+- [ ] Quien no administra edita solo lo que anotó y no puede eliminar; el admin edita y elimina todo.
+- [ ] "Registrar pago" desde una deuda la salda.
+- [ ] Salir con deuda no deja; en cero sí. Eliminar el grupo avisa si hay saldos, y la otra persona ve "No encontramos este grupo".
+- [ ] En la cuenta demo, Grupos dice que no está disponible.
+- [ ] En el celular no hay scroll horizontal; en modo oscuro se lee bien.
 
-Nada abierto con prioridad alta.
+## Lo que puede hacer el asistente
 
-## Media
+### Alta y Media
 
-### Review de la cuenta demo (`review-dc17238cc530c72c`, no bloquean)
+Nada abierto.
 
-- **El candado global de alta de cuentas demo es bloqueante y cubre todo el seeding:** las altas simultáneas se encolan ocupando conexiones del pool. _Propuesta:_ `pg_try_advisory_xact_lock` y `503` si está tomado, o sacar el seeding del candado (contar e insertar el usuario bajo candado, sembrar después).
-- **El límite por IP gasta un intento aunque el alta termine en `503` por el tope global.** _Propuesta:_ chequear el tope antes del limitador o devolver el intento en ese caso.
-- **El purge de cuentas demo es un solo `DELETE` sin lotes:** si QStash deja de llamar un tiempo, el siguiente tick borra todo junto. _Propuesta:_ borrar de a lotes (por ejemplo 100 por tick).
-- **`forgot-password` con un email demo responde `403`** y eso revela que es demo; los emails son sintéticos (`@demo.invalid`), así que no expone nada privado.
-- **`expirationSeconds` usa `Date.now()` y no el reloj inyectado:** solo afecta a tests con reloj adelantado.
+### Baja
 
-### Revisión de la Sesión 12 (no bloquean)
-
-- **Sin review nativa:** el cambio de la Sesión 12 (~5.700 líneas) superó el tope de contexto de los revisores (`lens_context_budget_exceeded`). Quedó cubierto por una revisión independiente de solo lectura y el gate completo. _Propuesta:_ si se quiere review nativa, revisar por partes los commits `dc49451` (server) y `0238913` (client) en un worktree.
-- **Tope de dispositivos push (`409`) sin mensaje propio en el client:** al pasar de 10 dispositivos (2 en la demo) se ve un error genérico. _Propuesta:_ mostrar "Llegaste al máximo de dispositivos; desactivá uno".
-- **`rate_limits` solo se purga en el tick de QStash:** si QStash deja de llamar, la tabla crece. _Propuesta:_ aceptarlo o volver a un purge ocasional en la request.
-- **CSP sin fase de prueba:** se publicó directo (sin `Content-Security-Policy-Report-Only`); un dominio faltante se vería como algo roto. Revisar la consola del navegador en producción.
-- **HSTS con `includeSubDomains`:** cualquier subdominio de `matuserafini.com` sin HTTPS quedaría inaccesible.
+- **La landing no muestra Grupos:** tiene una sección por módulo, menos la de Grupos. _Propuesta:_ sumarla cuando Grupos esté publicado.
+- **Sin review nativa del cambio de la Sesión 12** (~5.700 líneas, superó el tope de contexto de los revisores); quedó cubierto por una revisión independiente y el gate. _Propuesta:_ si se quiere, revisar por partes `dc49451` (server) y `0238913` (client) en un worktree.
+- **Revisión independiente de M1 a M10:** no se hizo en la Sesión 1; sigue sin hacerse, sobre todo en auth y dinero (parte de auth ya pasó por reviews nativas).
+- **Diseño (hallmark):** revisión final en contexto limpio y modo _render_ de sloplint (necesita `puppeteer-core`).
+- **Formato:** correr `pnpm exec prettier --check .` para confirmar el formato de todo el repo.
+- **Dependencias deprecadas transitivas:** `@esbuild-kit/*` (viene de drizzle-kit) y `glob@11` (devDeps del client). Sus paquetes padre ya están en la última versión; se resuelve cuando ellos actualicen.
 
 ## Deuda técnica asumida (tapones a revisar)
 
@@ -165,70 +175,23 @@ Cosas que se dejaron a propósito de una forma "suficiente por ahora". No son er
 | Aviso de versión nueva sin test en navegador real                                            | jsdom no tiene service worker                                        | Aviso que no aparece tras un deploy                           | Prueba manual en el próximo deploy o Playwright contra el build  |
 | Observabilidad solo con logs JSON en la consola de Vercel                                    | Sin servicio extra                                                   | Necesitar alertas                                             | Log drain o alertas en Vercel                                    |
 | CLIs de Neon/Vercel logueadas en esta máquina                                                | Permite al asistente operar producción                               | Cambio de máquina o de cuenta                                 | Documentado en "Cómo retomar"; volver a loguearse                |
-
-## Baja
-
-- **Hábitos:** `GET /habits?date=` acepta fechas futuras; en un hábito semanal se puede marcar un día que no le toca (se guarda y después se ignora en la racha). Dónde: módulo `habits` del server. _Propuesta:_ rechazar ambos con 400.
-- **Respuestas de borrado distintas:** categorías y hábitos devuelven 200 con cuerpo y movimientos devuelve 204; el spec no define cuál corresponde. _Propuesta:_ definir en `spec.md` y unificar.
-- **Repositorios sin filtro de dueño:** `hardDelete`, `archive` y `count…` de categorías y hábitos filtran solo por `id`; hoy son seguros porque quien los llama verifica antes. _Propuesta:_ exigir `userId` en el repositorio.
-- **Base de datos sin `CHECK`** en las columnas tipo enum (`type`, `theme`, `frequency_type`, `card_payment_mode`); solo las valida Zod. _Propuesta:_ migración con `CHECK`.
-- **Código:** imports duplicados en `server/src/modules/expenses/expenses.routes.ts`, y el handler del reporte mensual está escrito directo en el archivo de rutas en vez de un controller. _Propuesta:_ limpiar.
-- **Tasa manual ignorada:** un PATCH con `exchangeRate` sobre un movimiento en moneda base se ignora sin avisar. _Propuesta:_ responder 400 o documentarlo.
-- **Endpoint de cotización:** devuelve la tasa oficial sin impuestos, que se aplican en el client y en el server al guardar; el spec §3 es ambiguo. _Propuesta:_ aclarar el spec.
-- **Registro:** `registerUser` convierte cualquier violación de unicidad (incluido un choque del seed) en el 409 de "email ya existe". Hoy no se puede dar con las categorías reales. _Propuesta:_ distinguir por constraint.
-- **Test de conexión a la base:** `server/src/__tests__/db.test.ts` tiene un límite de tiempo real de 4 s que puede fallar en una máquina cargada. _Propuesta:_ subir el límite o inyectar el reloj.
-- **Detalles menores de la revisión de M0:**
-  - Otros errores del parser de JSON (encoding no soportado, request abortada) responden 500 en vez de 4xx.
-  - El manejador de errores no verifica `res.headersSent`.
-  - La ruta de prueba `/__echo` depende solo de `NODE_ENV === 'test'`.
-- **Diseño (hallmark):**
-  - Revisión final de hallmark en contexto limpio (no se corrió, para ahorrar consumo) y modo _render_ de sloplint (necesita `puppeteer-core`).
-- **El hook del aviso de versión nueva no tiene test en navegador real:** `client/src/app/pwa/useServiceWorkerUpdate.ts`. _Propuesta:_ verificarlo a mano en el próximo deploy o agregar un test de Playwright contra el build de producción.
-- **La cuenta regresiva arranca en 60 s en cada carga de la pantalla:** `CheckEmailPage`, aunque el servidor ya haya contado parte de la espera. _Propuesta:_ que el server devuelva los segundos que faltan (por ejemplo en la sesión o en un GET).
-- **Actualizar las actions del workflow a versiones con Node 24:** `.github/workflows/gate.yml`. GitHub avisa que `actions/checkout@v4`, `actions/setup-node@v4` y `pnpm/action-setup@v4` usan el runtime Node.js 20, deprecado. _Propuesta:_ subirlas a versiones con Node 24 cuando existan.
-- **Probar la PWA en Android** (en iPhone ya se probó en la Sesión 3).
-- **Revisión independiente de M1 a M10:** no se hizo en la Sesión 1; sigue sin hacerse, sobre todo en auth y dinero (parte de auth ya pasó por reviews nativas).
-- **Migraciones en producción:** hoy se aplican a mano a Neon antes de publicar. _Propuesta:_ automatizarlas como paso previo al deploy.
-- **Dependencias deprecadas transitivas:** `@esbuild-kit/*` (viene de drizzle-kit) y `glob@11` (devDeps del client). Sus paquetes padre ya están en la última versión; se resuelve cuando ellos actualicen.
-- **Entorno de desarrollo:**
-  - Parar `pnpm dev` antes de `pnpm e2e`: Playwright usa `reuseExistingServer` y, si encuentra algo en `:3000` y `:5173`, se conecta a tu servidor de desarrollo (base `hub_dev`, límite de 20 intentos).
-  - Limpiar las cuentas `…@example.com` que quedaron en `hub_dev` y decidir si se borra la base extra `hub_e2e` (`drop database hub_e2e`).
-  - Correr `pnpm exec prettier --check .` en tu máquina para confirmar el formato de todo el repo.
-
-### Revisión de módulos (sesión 7)
-
-- **Desglose de impuestos de tarjeta:** los componentes se redondean por separado y pueden diferir en 0,01 del total. Dónde: `shared/src/card-rate.ts:58-75`. _Propuesta:_ que el último componente sea el total menos la suma de los demás.
-- **Módulos desactivados:** el server no bloquea las APIs de un módulo desactivado (CU-04 pide solo ocultarlo en la UI) y `useModuleEnabled` asume `true` mientras carga (`useMe.ts:49`), con parpadeo o redirección. _Propuesta:_ documentar la decisión en el spec y mostrar un estado de carga.
-- **Cotización:** DolarApi `venta` se parsea como float y luego `toFixed(4)`. Dónde: `server/src/modules/exchange-rates/dolar-api.ts:27`. _Propuesta:_ aceptar un decimal en texto o validar que tenga como mucho 4 decimales.
-- **Recordatorios, aviso de la review:** deshacer una marca no valida la fecha (a diferencia de marcar). Despreciable: borrar una marca que no existe no cambia nada. _Propuesta:_ validar igual que en `complete` si se toca el módulo.
-
-### Auditoría integral (sesión 12)
-
-- **Backend (pospuestos Baja):** condiciones de carrera aisladas `23503`/borrado concurrente en rutas secundarias (`SRV-018`); guard defensivo de bucle infinito en `habits/streaks.ts` ante datos corruptos en DB (`SRV-019`); segundos en el nombre de backup y timeouts explícitos en `scripts/migrate-prod.mjs` (`SRV-022`).
-- **Client & PWA (pospuestos Baja):** limpiar `time`/`recurrence` al vaciar la fecha en `ReminderForm` (`CLI-020`); deriva de "hoy" al cruzar medianoche con la pestaña abierta (`CLI-021`); botón de reintento ante error VAPID no-503 (`CLI-022`); reset de `remove.error` y mostrar error de `HabitRow` en Hub (`CLI-024`); badge monocromo transparente para notificaciones en Android (`CLI-025`); `try/catch` en `Intl.supportedValuesOf` y `ErrorBoundary` global (`CLI-026`); `navigate('/register', { replace: true })` en `DemoBanner` (`CLI-031`).
-- **UI (pospuesto Baja):** unificar componente `StatusNotice` para avisos `role="status"` (`IMP-040`).
-
-## Notificaciones y calendario (fases 2–4)
-
-Análisis de la Sesión 7. Las fases 1 (Recordatorios) y 2 (infraestructura push) están publicadas; la 3 (avisos) está hecha en la Sesión 10 y falta publicarla; queda la 4. Decisión tuya: el despertador es **Upstash QStash** (plan gratis).
-
-### Fase 3 — Detalles abiertos
-
-- Un empujoncito con hora cerca de la medianoche (ej. 23:55) tiene la ventana cortada a las 00:00: si el tick se demora más allá, ese día no llega. _Propuesta:_ aceptarlo o limitar la hora elegible a 23:45.
-- Un aviso es "a lo sumo una vez": se registra antes de enviarse, así que si fallan todos los dispositivos (o el proceso muere entre el registro y el envío) no se reintenta (review `review-80e741e699b1ce13`, R3-001). _Propuesta:_ si aparece en los logs, borrar el registro cuando ningún dispositivo aceptó el envío.
-- Un recordatorio ya avisado al que se le cambia la hora el mismo día no vuelve a avisar (la clave es `id:fecha`; R3-003). _Propuesta:_ incluir la hora en la clave.
-- `notifications.job_failed` loguea solo el nombre de la tarea, sin el tipo de error (R4). _Propuesta:_ sumar el tipo como en `notifications.user_failed`.
-
-### Fase 4 — Calendario (hecha)
-
-Resuelta en la Sesión 13 (ver [`decisiones.md`](./decisiones.md)). Ideas abiertas:
-
-- Sumar hábitos y gastos por día (descartado para la primera versión).
-- Filtrar por categoría en la Lista y el calendario ("mostrame solo Salud"): se dejó para ver si hace falta.
-- En la semana, en el celular, el detalle del día queda debajo de los 7 días: al tocar uno hay que bajar para verlo. _Propuesta:_ llevar la pantalla al detalle, o abrirlo dentro del día.
+| `forgot-password` con un email demo responde `403` y revela que es demo | Los emails demo son sintéticos (`@demo.invalid`): no expone nada privado | Que una cuenta demo pueda tener un email real | Responder el mismo `202` |
+| `rate_limits` se purga solo en el tick de QStash | Sin estado ni contadores en memoria; la tabla es chica | Tabla que crece porque QStash dejó de llamar | Purga ocasional dentro de la request |
+| HSTS con `includeSubDomains` | Todos los subdominios de `matuserafini.com` se sirven con HTTPS | Necesitar un subdominio sin HTTPS | Quitar `includeSubDomains` |
+| Los `DELETE` responden `200` o `204` según el recurso | La regla está en `spec.md` §3; unificar cambiaría el contrato | Un cliente nuevo que se confunda | Unificar en una versión nueva de la API |
+| Destildar un recordatorio no valida la fecha (tildar sí) | Borrar una marca que no existe no cambia nada | Que destildar pase a tener efectos | Validar igual que en `complete` |
+| Un empujoncito cerca de la medianoche (ej. 23:55) tiene la ventana cortada a las 00:00 | Caso raro: el tick tendría que demorarse más allá | Un aviso de la noche que no llegó | Limitar la hora elegible a 23:45 |
 
 ## Futuro
 
+- **Grupos** (quedaron afuera de la Sesión 15, sin pedirse):
+  - Reparto desigual de un gasto (por partes, porcentajes o montos).
+  - Traspasar la administración a otro miembro.
+  - Avisos push de la actividad del grupo.
+  - Sumar mi parte de un gasto de grupo a Gastos.
+- **Calendario de recordatorios:**
+  - Sumar hábitos y gastos por día (descartado para la primera versión).
+  - Filtrar por categoría en la Lista y el calendario ("mostrame solo Salud"): se dejó para ver si hace falta.
 - **Preparación para la app nativa** (`intent.md` §5):
   1. **Sesión para mobile:** hoy el refresh token viaja en una cookie httpOnly, incómoda en una app nativa. Agregar una variante con el refresh token en el body, guardado en el almacenamiento seguro del teléfono (Keychain / Keystore). Toca auth: con tests, verificador y review.
   2. **Compatibilidad de la API:** una vez publicada la app, no renombrar ni quitar campos de `/api/v1`; los cambios incompatibles van a `/v2`.
@@ -241,3 +204,24 @@ Resuelta en la Sesión 13 (ver [`decisiones.md`](./decisiones.md)). Ideas abiert
 - **Nuevos módulos** (`intent.md` §5.2): contador de rachas ("días desde que dejé X") y otros de utilidad personal.
 - **Capacidades SaaS / Freemium** (`intent.md` §5.4): planes, límites de uso, módulos premium y facturación.
 - **App mobile nativa** (`intent.md` §5.5): cliente (por ejemplo React Native) conectado a la misma API REST + JWT.
+
+## Cómo retomar la próxima sesión
+
+1. `git checkout develop` y `git pull`.
+2. `pnpm install`.
+3. Abrir **Docker Desktop** y correr `pnpm db:up`.
+4. `pnpm --filter server db:migrate`: la base local `hub_dev` necesita las migraciones hasta la `0014`.
+5. Parar `pnpm dev` antes de correr `pnpm e2e` (Playwright reusa lo que escuche en `:3000`/`:5173`, y usaría `hub_dev` y el límite de 20 intentos).
+6. Leer `CLAUDE.md`, la sesión de arriba de [`decisiones.md`](./decisiones.md) y este archivo. Para saber dónde está cada documento, ver ["Dónde está cada cosa"](./README.md#dónde-está-cada-cosa).
+7. Para publicar, en este orden: (1) migraciones nuevas a Neon con `pnpm db:migrate:prod` (crea el respaldo y usa la URL **directa** sin mostrarla); (2) variables nuevas en Vercel; (3) `develop` → `production` por fast-forward y push; (4) igualar `main`.
+8. Neon y Vercel: las CLIs por `npx` (`npx neonctl`, `npx vercel`) ya tienen la sesión iniciada en esta máquina. En Vercel Hobby los logs de ejecución duran cerca de 1 hora: `npx vercel logs --deployment <url> -s 55m --json`.
+9. El CI de GitHub Actions corre `pnpm gate` en cada push a `develop`.
+10. Estado al cierre de la Sesión 15: publicado hasta las categorías de recordatorios (CU-21, migración `0012`); `develop` tiene además, sin push ni publicar, Grupos (CU-22) y la resolución de pendientes (migraciones `0013` y `0014`). Verificado al cerrar: E2E 105 y server `auth` + `users` + `groups` 274. Para sumar otro módulo, seguir el checklist "Agregar un módulo" de `CLAUDE.md`.
+
+## Recomendaciones
+
+- Mantener el orden `spec.md` primero y después TDD.
+- Publicar solo con el checklist de arriba.
+- Después de cada deploy, quien tenga la app abierta ve "Hay una versión nueva": avisarle que toque **Recargar**.
+- Mantener las reviews nativas para los cambios de auth y de datos.
+- Si se rota la contraseña de `hub_owner`: Neon → `DATABASE_URL` en Vercel → redeploy (sin redeploy producción responde "db down").

@@ -10,7 +10,7 @@
 Construir una aplicación web (con proyección a app mobile nativa) que funcione como un **hub modular de utilidades personales**. Cada usuario podrá activar y usar solo los módulos que le resulten útiles desde un mismo lugar, con una experiencia rápida, coherente y cómoda tanto en computadora como en celular.
 
 - **Etapa inicial:** Uso personal y de un círculo cercano (amigos) para validar la experiencia real día a día. La app ya está publicada y en uso diario.
-- **Proyección a futuro:** Diseñada desde la base con mentalidad **SaaS / Freemium** (multi-usuario, datos estrictamente aislados por usuario, módulos activables por cuenta y arquitectura preparada para planes o módulos premium).
+- **Proyección a futuro:** Diseñada desde la base con mentalidad **SaaS / Freemium** (multi-usuario, datos estrictamente aislados por usuario —con la única excepción de Grupos, donde se comparten por membresía—, módulos activables por cuenta y arquitectura preparada para planes o módulos premium).
 
 ---
 
@@ -31,7 +31,7 @@ Construir una aplicación web (con proyección a app mobile nativa) que funcione
 | :--- | :--- | :--- |
 | **Frontend** | React + TypeScript + Tailwind CSS | Responsive (mobile-first) con soporte **PWA** (instalable en iOS y Android). |
 | **Backend** | Node.js + TypeScript + Express | API REST modular, ejecutada en modo **stateless** en Vercel Serverless (sin estado en memoria ni cron jobs internos; las tareas programadas, como las notificaciones, las dispara Upstash QStash llamando a un endpoint firmado). |
-| **Base de Datos** | PostgreSQL en **Neon** | Relacional, aislamiento estricto por `user_id`, conexión con el driver `pg` y la URL **pooled** de Neon, y precisión exacta (`NUMERIC` / centavos) para montos de dinero. |
+| **Base de Datos** | PostgreSQL en **Neon** | Relacional, aislamiento estricto por `user_id` (en Grupos, por membresía), conexión con el driver `pg` y la URL **pooled** de Neon, y precisión exacta (`NUMERIC` / centavos) para montos de dinero. |
 | **Media / Archivos** | **Cloudinary** | Fotos de perfil y futuras imágenes. |
 | **Hosting (inicial)** | **Vercel** | Despliegue de frontend y backend (la API como una única función serverless), en https://modular-hub.matuserafini.com. Cada push a la rama `production` publica solo. |
 | **Autenticación** | Email/contraseña + Google OAuth (**JWT**) | Access + Refresh tokens. |
@@ -79,6 +79,11 @@ Además de Gastos y Hábitos, el hub tiene dos módulos que son **calculadoras s
 - **Dividir gastos:** reparte un total en partes iguales entre varias personas, dice quién le paga cuánto a quién y deja copiar el mensaje para mandarlo al grupo (CU-14).
 - **Cómo pagar:** compara contado, transferencia, débito y planes de cuotas llevándolos al valor de hoy con la tasa anual del usuario, y recomienda la opción más barata (CU-15).
 
+### 4.5. Módulo 5: Grupos, gastos compartidos (agregado tras la v1)
+Gastos compartidos entre usuarios de la app: un grupo de dos o más personas anota quién pagó qué y entre quiénes se divide, y ve en todo momento quién le debe a quién, en pesos y en dólares por separado. Se invita con un link; quien crea el grupo lo administra (CU-22). No crea movimientos en Gestor de Gastos.
+
+**Excepción al aislamiento por usuario:** es el único módulo con datos compartidos. Los miembros activos de un grupo ven sus gastos, pagos y saldos (y de los demás, solo nombre y foto); quien no es miembro no ve nada.
+
 ---
 
 ## 5. Visión a Futuro (Fuera de v1 / Post-MVP)
@@ -117,4 +122,4 @@ Estos elementos **no** forman parte de la v1, pero la arquitectura debe tenerlos
 | **Fase 4: Pulido v1 y Deploy** | Dejar la v1 estable para uso diario y compartir con amigos. | Testing de flujos críticos, optimización mobile/PWA en iOS y Android, despliegue estable en Vercel. |
 | **Fase 5+: Evolución** | Crecimiento del producto. | Nuevos módulos (ya se sumaron "Dividir gastos" y "Cómo pagar"), captura por texto/audio con IA, monetización SaaS, app mobile nativa. |
 
-**Estado:** las Fases 0 a 4 están completas y la v1 está publicada, con verificación de email (Resend) incluida. De la Fase 5+ ya están hechas la recuperación de contraseña y los módulos "Dividir gastos" y "Cómo pagar", Recordatorios y la infraestructura de notificaciones push y sus avisos (fase 3: recordatorios a su hora y empujoncitos de gastos y hábitos, con preferencias por usuario) y la vista de calendario de los recordatorios (fase 4). Lo que sigue abierto vive en [`pendientes.md`](./pendientes.md).
+**Estado:** las Fases 0 a 4 están completas y la v1 está publicada, con verificación de email (Resend) incluida. De la Fase 5+ ya están hechas la recuperación de contraseña y los módulos "Dividir gastos" y "Cómo pagar", Recordatorios y la infraestructura de notificaciones push y sus avisos (fase 3: recordatorios a su hora y empujoncitos de gastos y hábitos, con preferencias por usuario) y la vista de calendario de los recordatorios (fase 4). El módulo Grupos está hecho en `develop` y falta publicarlo. Lo que sigue abierto vive en [`pendientes.md`](./pendientes.md).

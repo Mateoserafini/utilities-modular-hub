@@ -1,6 +1,6 @@
 # Proyecto: Utilities Modular Hub
 
-Hub modular de utilidades personales (PERN + TypeScript, API REST + JWT, PWA). v1 publicada y en uso. Módulos: Gestor de Gastos (ARS + USD con impuestos de tarjeta), Habit Tracker, Recordatorios (`reminders`, CU-16), notificaciones push por dispositivo desde Perfil (CU-17) con avisos programados vía QStash y preferencias con horario silencioso (fase 3, CU-18), Dividir gastos (`splits`, CU-14) y Cómo pagar (`payments`, CU-15; estos dos son calculadoras solo del client). Landing pública en `/` para quien no tiene sesión, con cuenta demo efímera de 24 h ("Probar sin registrarte", CU-19). Login por email (verificado con Resend) o Google, y recuperación de contraseña por email. Multi-usuario con datos aislados por `user_id`.
+Hub modular de utilidades personales (PERN + TypeScript, API REST + JWT, PWA). v1 publicada y en uso. Módulos: Gestor de Gastos (ARS + USD con impuestos de tarjeta), Habit Tracker, Recordatorios (`reminders`, CU-16), notificaciones push por dispositivo desde Perfil (CU-17) con avisos programados vía QStash y preferencias con horario silencioso (fase 3, CU-18), Dividir gastos (`splits`, CU-14) y Cómo pagar (`payments`, CU-15; estos dos son calculadoras solo del client), y Grupos (`groups`, CU-22): gastos compartidos entre usuarios. Landing pública en `/` para quien no tiene sesión, con cuenta demo efímera de 24 h ("Probar sin registrarte", CU-19). Login por email (verificado con Resend) o Google, y recuperación de contraseña por email. Multi-usuario con datos aislados por `user_id`; la única excepción es Grupos, donde el acceso se decide por la membresía (el `userId` sigue saliendo solo del JWT).
 
 Fuentes de verdad: `Documents/intent.md` (visión y alcance), `Documents/spec.md` (modelo de datos, API, casos de uso, testing). Léelos antes de implementar; no los repitas aquí.
 
@@ -74,5 +74,5 @@ Fuentes de verdad: `Documents/intent.md` (visión y alcance), `Documents/spec.md
 - Nunca agregues `Co-Authored-By`, "Generated with Claude Code" ni ninguna atribución a Claude en commits ni PRs. El autor es solo el usuario.
 - Formato Conventional Commits: `tipo(alcance opcional): descripción`, en inglés, minúscula, imperativo, sin punto final. Una línea para cambios chicos; para grandes, línea en blanco y el porqué. Cambio incompatible: `tipo(alcance)!:`.
 - Tipos: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `build`, `perf`, `style`, `ci`.
-- Alcances: `auth`, `users`, `expenses`, `exchange-rates`, `habits`, `splits`, `payments`, `client`, `server`, `shared`, `db`, `e2e`.
+- Alcances: `auth`, `users`, `expenses`, `exchange-rates`, `habits`, `splits`, `payments`, `groups`, `client`, `server`, `shared`, `db`, `e2e`.
 - Ejemplos: `docs: trim UX guidelines in spec`, `feat(expenses): add inline transaction composer`, `fix(habits): compute streak using user timezone`.

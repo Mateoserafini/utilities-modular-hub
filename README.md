@@ -6,8 +6,9 @@ Hub de utilidades personales en una sola app web responsive (Desktop + Mobile). 
 - **Habit Tracker**.
 - **Recordatorios**: cosas con fecha y rutinas que se repiten.
 - **Dividir gastos** y **Cómo pagar**: calculadoras instantáneas que no guardan nada.
+- **Grupos**: gastos compartidos con otras personas que usan la app, con quién le debe a quién.
 
-Incluye notificaciones push por dispositivo: recordatorios a su hora, "¿Gastaste algo hoy?" y hábitos pendientes, con preferencias por cuenta y horario silencioso. Hay una cuenta demo con datos de ejemplo para recorrer la app sin registrarse. Es multiusuario y los datos de cada cuenta están aislados.
+Incluye notificaciones push por dispositivo: recordatorios a su hora, "¿Gastaste algo hoy?" y hábitos pendientes, con preferencias por cuenta y horario silencioso. Hay una cuenta demo con datos de ejemplo para recorrer la app sin registrarse. Es multiusuario y los datos de cada cuenta están aislados; lo único compartido son los grupos, entre sus miembros.
 
 - Visión y alcance: [`Documents/intent.md`](Documents/intent.md)
 - Especificación técnica (modelo de datos, API, casos de uso): [`Documents/spec.md`](Documents/spec.md)
@@ -99,7 +100,7 @@ Abre el server en `http://localhost:3000` y la app en **http://localhost:5173**.
 3. **Sidebar**: fijo en Desktop; en Mobile se abre con el botón de menú y se cierra con `Escape`, tocando afuera o al navegar.
 4. **Perfil** (el nombre al pie del sidebar): nombre, moneda base, zona horaria, tema claro/oscuro, foto y "Compras en dólares" (modo de pago del resumen + IIBB).
 5. **Notificaciones** (Perfil → Notificaciones): "Activar en este dispositivo", "Probar notificación" y "Desactivar en este dispositivo". En "Qué avisos recibir": interruptor general, recordatorios, "¿Gastaste algo hoy?" y "Hábitos pendientes" con su hora, y horario silencioso. El service worker solo existe en el build de producción, así que la recepción real de una notificación se comprueba en el sitio publicado y con las variables `VAPID_*` cargadas; en iPhone, solo con la app instalada.
-6. **Módulos**: desactivar cualquiera (Gastos, Hábitos, Recordatorios, Dividir gastos, Cómo pagar) lo saca del sidebar sin borrar datos.
+6. **Módulos**: desactivar cualquiera (Gastos, Hábitos, Recordatorios, Grupos, Dividir gastos, Cómo pagar) lo saca del sidebar sin borrar datos.
 7. **Gastos → Categorías**: las 11 prearmadas; crear, editar (nombre, ícono, color), eliminar/archivar.
 8. **Gastos**: cargar gastos e ingresos en ARS; cargar uno en **USD** y ver el desglose tipo impuestito (oficial + IVA + IIBB + Ganancias según el modo de pago); resumen del mes con balance y barras por categoría; navegar meses.
 9. **Hábitos**: crear (diario o días específicos), marcar hoy en un toque, tildar días anteriores en la matriz, ver rachas.
@@ -108,6 +109,7 @@ Abre el server en `http://localhost:3000` y la app en **http://localhost:5173**.
 12. **Recordatorios**: agregar uno con título (y opcionalmente fecha, hora, repetición diaria, semanal o mensual, y notas); aparece en Hoy, Próximos, Vencidos o Sin fecha; tildarlo en un toque, editarlo y eliminarlo (con confirmación). En el Resumen, el bloque "Recordatorios de hoy". Con hora, el campo "Aviso" elige cuándo llega la notificación (a su hora o antes); con las notificaciones activas, llega en el siguiente tick de QStash (hasta 5 minutos después). El selector Lista / Calendario muestra los mismos recordatorios por mes o por semana, con el detalle de cada día y "Agregar para este día". Cada recordatorio puede tener una categoría con color, que se administra desde el enlace "Categorías" y se ve en la Lista, el Resumen y como punto de color en el calendario.
 13. **Landing**: sin sesión (ventana privada), `http://localhost:5173/` muestra la página de producto con "Crear cuenta" e "Iniciar sesión"; con sesión, `/` es el Resumen.
 14. **Cuenta demo**: sin sesión, **Probar sin registrarte** (en la landing y en el login) abre el Hub con una cuenta nueva con gastos, hábitos y recordatorios de muestra y el banner "Cuenta demo: se borra en X horas"; en Perfil no se puede subir foto. **Crear cuenta** en el banner cierra la demo y lleva a `/register` con el formulario vacío. Al cumplirse las 24 horas la sesión termina y se redirige a `/login`; el tick de QStash borra la cuenta. Límite: 5 cuentas demo por hora e IP.
+15. **Grupos**: con dos cuentas (la segunda en una ventana privada). Crear un grupo, **Generar link**, abrirlo con la otra cuenta y **Unirme**; anotar gastos en ARS y USD divididos entre algunos o todos, ver los saldos en las dos, registrar el pago de una deuda y probar que quien no administra edita solo lo que anotó y no elimina. Se sale con saldo en cero; el admin elimina el grupo para todos. La cuenta demo no lo usa.
 
 > **Login con Google y foto de perfil** necesitan credenciales reales en `.env` (`GOOGLE_CLIENT_ID`, `VITE_GOOGLE_CLIENT_ID`, `CLOUDINARY_URL`). Sin ellas el botón de Google no aparece y subir foto responde "no está configurado"; el resto funciona igual.
 >
@@ -179,6 +181,7 @@ modules/       un módulo por dominio, cada uno con routes, service, repository 
   habits/          hábitos, check-ins y cálculo de rachas
   reminders/       recordatorios con fecha, hora, repetición y aviso
   notifications/   suscripciones push, preferencias, tick de QStash y avisos
+  groups/          grupos, invitaciones, gastos compartidos, pagos y saldos
   health/          chequeo de estado de la API
                    (Dividir gastos y Cómo pagar no tienen módulo en el server: son calculadoras solo del client)
 app.ts         arma la app (sin abrir puertos: sirve para tests y para Vercel)
@@ -190,7 +193,7 @@ vercel.ts      entrada de la función de Vercel (exporta la app)
 
 ```text
 app/        router, sesión (AuthProvider), shell con sidebar, tema
-features/   una carpeta por pantalla: landing, auth, hub, expenses, habits, reminders, splits, payments, modules, profile
+features/   una carpeta por pantalla: landing, auth, hub, expenses, habits, reminders, groups, splits, payments, modules, profile
 core/       cliente HTTP (con refresh automático), componentes, utilidades de formato
 test/       helpers de tests
 ```

@@ -53,6 +53,35 @@ Módulo nuevo "Grupos" (CU-22): gastos compartidos entre usuarios de la app, con
 
 **f) El registro responde "ya existe una cuenta con ese email" solo cuando choca el email** (pendiente resuelto; aprobado). `registerUser` convertía cualquier violación de unicidad, también un choque del seeding, en ese `409`. Ahora solo la de `users_email_unique`; el resto se propaga (`500`). En `server/src/modules/auth/__tests__/register.test.ts`, "si falla el seeding no queda ningún usuario creado" deja de esperar `ConflictError` y pasa a esperar la violación de unicidad sin traducir; las comprobaciones de que no queda nada no cambian.
 
+### Qué se hizo
+
+| Commit | Qué cambió y qué pendientes resuelve |
+| :--- | :--- |
+| `183b969` fix(shared) | El desglose de tarjeta suma exactamente el total. |
+| `5e1ed65` feat(shared) | CU-22 en el spec y la lógica de dinero de Grupos. |
+| `96b7e6e` ci | Actions del workflow en versiones con Node 24 (falta ver su primera corrida). |
+| `6948995` fix(db) | Segundos en el nombre del respaldo y timeouts en `migrate-prod.mjs` (`SRV-022`). |
+| `45e80c9` fix(client) | `CLI-020`, `021`, `022`, `024`, `025`, `026` e `IMP-040`; mensaje propio al llegar al tope de dispositivos; sin parpadeo mientras cargan los módulos; en la Semana del celular, el detalle del día tocado queda a la vista. |
+| `1684312` fix(server) | Un aviso que ningún dispositivo aceptó se reintenta; cambiar la hora vuelve a avisar; `job_failed` incluye el tipo de error. |
+| `fa6e563` fix(server) | Fechas de hábitos validadas, repositorios filtran por dueño, cotización manual en moneda base → `400`, venta de DolarApi sin redondeos, borrados concurrentes (`SRV-018`, `SRV-019`), imports duplicados y reporte en su controller. |
+| `ee8e054` fix(auth) | Candado corto en el alta demo, el `503` del tope no gasta intento, purga de demos de a 100, errores del parser como `4xx`, `headersSent`, `/__echo` y el test de conexión. |
+| `fa19067` fix(auth) | El registro dice "ya existe una cuenta" solo cuando choca el email. |
+| `2d23c7f` fix(habits) | Los días que no le tocan al hábito quedan deshabilitados. |
+| `3decb7f` feat(client) | Pantallas de Grupos e invitación. |
+| `436edb2` feat(db) | Migración `0013_expense_groups`. |
+| `bc150a0` feat(server) | API de Grupos. |
+| Cierre de la sesión | Migración `0014` (`CHECK` en las columnas tipo enum, pendiente resuelto), E2E de Grupos con dos y tres usuarios, tests del server con `groups` en la lista de módulos y documentación. |
+
+- **Select de moneda de Gastos:** en 390 y 1440 px se cortaban "ARS" y "USD" (se leía "USI"), comprobado en Chromium. La columna pasa de `6rem` a `7rem`, como en Grupos.
+- **Elecciones del server en Grupos** (quedaron en el spec): sacar a quien ya salió es un `204` sin cambios y sacar al admin un `409`; los saldos incluyen a quienes salieron en `0.00`; un pedido de invitación mal formado es `400 INVALID_TOKEN`; 30 intentos cada 15 minutos por usuario; "Mis grupos" va del más viejo al más nuevo.
+- **Pendientes que ya estaban resueltos:** `expirationSeconds` y `CLI-031`.
+- **Aceptados, con su motivo, en la tabla de deuda de [`pendientes.md`](./pendientes.md):** `403` de `forgot-password` en la demo, purga de `rate_limits` en el tick, HSTS, `DELETE` `200`/`204`, destildar sin validar la fecha, cuenta regresiva de 60 s y empujoncito cerca de la medianoche.
+- `pendientes.md` se reordenó: la primera sección es "Solo para vos".
+
+### Verificación
+
+`pnpm typecheck` y `pnpm lint` sin errores; server `auth` + `users` + `groups`: 274 tests; E2E: 105 (Desktop y Mobile). El E2E de Grupos no encontró errores del producto. Sin publicar: faltan las migraciones `0013` y `0014` en Neon.
+
 ---
 
 ## Sesión 14 — categorías de recordatorios
