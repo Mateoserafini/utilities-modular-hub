@@ -337,11 +337,74 @@ Un usuario sin fila tiene los valores por defecto (recordatorios prendidos, empu
 | :--- | :--- | :--- |
 | `user_id` | `UUID` | FK → `users.id` (`ON DELETE CASCADE`) |
 | `kind` | `VARCHAR(32)` | `NOT NULL`: `reminder`, `expenses_nudge` o `habits_nudge`. |
-| `ref_key` | `VARCHAR(80)` | `NOT NULL`. Qué se avisó: `<reminderId>:<YYYY-MM-DD>` (la ocurrencia) o `<YYYY-MM-DD>` (el día local del empujoncito). |
+| `ref_key` | `VARCHAR(80)` | `NOT NULL`. Qué se avisó: `<reminderId>:<YYYY-MM-DD>:<HH:MM>:<minutos de anticipación>` (la ocurrencia, con la hora y la anticipación de ese momento) o `<YYYY-MM-DD>` (el día local del empujoncito). |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()`, indexado |
-| *Constraint* | `PRIMARY KEY(user_id, kind, ref_key)` | Cada aviso se registra **antes** de enviarse (`INSERT … ON CONFLICT DO NOTHING`) y solo se envía si la fila es nueva: repetir el tick o dos ticks simultáneos nunca lo duplican. Si el envío falla, ese aviso no se reintenta (a lo sumo una vez). |
+| *Constraint* | `PRIMARY KEY(user_id, kind, ref_key)` | Cada aviso se registra **antes** de enviarse (`INSERT … ON CONFLICT DO NOTHING`) y solo se envía si la fila es nueva: repetir el tick o dos ticks simultáneos nunca lo duplican. Si ningún dispositivo lo aceptó por una falla pasajera, la fila se borra para que otro tick lo reintente (CU-18). |
 
 Cada tick borra las filas de más de 30 días. La migración `0009` crea las dos tablas y la columna `reminders.notify_before_minutes`; no toca datos existentes.
+
+---
+
+### 2.6. Tablas del Módulo Grupos (CU-22)
+
+Migración `0013_expense_groups`. Acá las filas no son de un usuario sino de un **grupo**: no llevan `user_id` propio y el acceso se decide por la membresía (ver CU-22).
+
+#### `expense_groups`
+| Columna | Tipo | Restricciones / Notas |
+| :--- | :--- | :--- |
+| `id` | `UUID` | PK |
+| `name` | `VARCHAR(60)` | `NOT NULL` |
+| `invite_token_hash` | `TEXT` | `UNIQUE`, nullable (SHA-256 del token de invitación; el token no se guarda) |
+| `invite_expires_at` | `TIMESTAMPTZ` | Nullable |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
+
+#### `group_members`
+| Columna | Tipo | Restricciones / Notas |
+| :--- | :--- | :--- |
+| `id` | `UUID` | PK (es el `memberId` de la API) |
+| `group_id` | `UUID` | FK → `expense_groups.id` (`ON DELETE CASCADE`) |
+| `user_id` | `UUID` | FK → `users.id` (`ON DELETE RESTRICT`), indexado |
+| `role` | `VARCHAR(16)` | `NOT NULL CHECK (role IN ('admin', 'member'))` |
+| `left_at` | `TIMESTAMPTZ` | Nullable. Con valor, salió del grupo; volver a unirse reactiva la misma fila. |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
+| *Constraints* | | `UNIQUE(group_id, user_id)`, `UNIQUE(group_id, id)` (para las FK compuestas) y un solo admin por grupo (índice único parcial sobre `group_id` `WHERE role = 'admin'`) |
+
+#### `group_expenses`
+| Columna | Tipo | Restricciones / Notas |
+| :--- | :--- | :--- |
+| `id` | `UUID` | PK |
+| `group_id` | `UUID` | FK → `expense_groups.id` (`ON DELETE CASCADE`) |
+| `description` | `VARCHAR(160)` | `NOT NULL` |
+| `amount` | `NUMERIC(14, 2)` | `NOT NULL CHECK (amount > 0)` |
+| `currency` | `CHAR(3)` | `NOT NULL CHECK (currency IN ('ARS', 'USD'))` |
+| `occurred_at` | `DATE` | `NOT NULL` (`date` en la API) |
+| `paid_by_member_id` | `UUID` | `NOT NULL`; FK compuesta `(group_id, paid_by_member_id)` → `group_members` |
+| `created_by_member_id` | `UUID` | `NOT NULL`; FK compuesta igual. Quién lo anotó (permisos) |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
+| *Constraint / índice* | | `UNIQUE(group_id, id)`; índice `(group_id, occurred_at DESC)` |
+
+#### `group_expense_shares`
+| Columna | Tipo | Restricciones / Notas |
+| :--- | :--- | :--- |
+| `group_id` | `UUID` | `NOT NULL` |
+| `expense_id` | `UUID` | FK compuesta `(group_id, expense_id)` → `group_expenses` (`ON DELETE CASCADE`) |
+| `member_id` | `UUID` | FK compuesta `(group_id, member_id)` → `group_members` |
+| `amount` | `NUMERIC(14, 2)` | `NOT NULL CHECK (amount >= 0)` (repartir 0,01 entre 3 deja partes en 0) |
+| *Constraint* | | `PRIMARY KEY(expense_id, member_id)` |
+
+#### `group_payments`
+| Columna | Tipo | Restricciones / Notas |
+| :--- | :--- | :--- |
+| `id` | `UUID` | PK |
+| `group_id` | `UUID` | FK → `expense_groups.id` (`ON DELETE CASCADE`), indexado |
+| `from_member_id` / `to_member_id` | `UUID` | `NOT NULL`; FK compuestas → `group_members`; `CHECK (from_member_id <> to_member_id)` |
+| `amount` | `NUMERIC(14, 2)` | `NOT NULL CHECK (amount > 0)` |
+| `currency` | `CHAR(3)` | `NOT NULL CHECK (currency IN ('ARS', 'USD'))` |
+| `occurred_at` | `DATE` | `NOT NULL` |
+| `created_by_member_id` | `UUID` | `NOT NULL`; FK compuesta → `group_members` |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` |
+
+Las FK compuestas garantizan que pagador, participantes y autor son del mismo grupo. Las que apuntan a `group_members` son `NO ACTION` (no `RESTRICT`), para que borrar un grupo se lleve todo en cascada.
 
 ---
 
@@ -360,9 +423,10 @@ Cada tick borra las filas de más de 30 días. La migración `0009` crea las dos
     }
   }
   ```
+- **Respuestas de `DELETE`:** `200` con cuerpo cuando la respuesta informa qué pasó (archivado o eliminado: categorías de Gastos y hábitos); `204` sin cuerpo en el resto.
 - Autenticación: Header `Authorization: Bearer <access_token>`. Todos los endpoints privados extraen `userId` únicamente del JWT verificado (nunca del body/query). El access token dura 15 min y el client lo guarda solo en memoria.
 - **Refresh token:** JWT con `jti` de 30 días que viaja en la cookie `refresh_token` (`httpOnly`, `SameSite=Lax`, `Secure` en producción, `path=/api/v1/auth`); el JS de la página nunca lo ve y no aparece en el body. Register, login, Google y refresh lo setean; logout y un refresh rechazado por sesión inválida (`401 UNAUTHORIZED`) lo borran (un fallo transitorio `500` de base de datos conserva la cookie). Client y API viven bajo el mismo dominio.
-- **Códigos de error** (`error.code`): `VALIDATION_ERROR` 400, `INVALID_JSON` 400, `INVALID_TOKEN` 400, `UNAUTHORIZED` 401, `EMAIL_NOT_VERIFIED` 403, `FORBIDDEN_ORIGIN` 403, `NOT_FOUND` 404 (también rutas inexistentes), `CONFLICT` 409, `PAYLOAD_TOO_LARGE` 413, `RATE_LIMITED` 429, `INTERNAL_ERROR` 500, `UPSTREAM_ERROR` 502, `SERVICE_UNAVAILABLE` 503 (integración no configurada), `RATE_UNAVAILABLE` 503 (sin cotización disponible), `DEMO_ACCOUNT` 403 (acción no disponible en una cuenta demo, CU-19).
+- **Códigos de error** (`error.code`): `VALIDATION_ERROR` 400, `INVALID_JSON` 400, `INVALID_TOKEN` 400, `UNAUTHORIZED` 401, `FORBIDDEN` 403 (sin permiso para la acción, CU-22), `EMAIL_NOT_VERIFIED` 403, `FORBIDDEN_ORIGIN` 403, `NOT_FOUND` 404 (también rutas inexistentes), `CONFLICT` 409, `PAYLOAD_TOO_LARGE` 413, `RATE_LIMITED` 429, `INTERNAL_ERROR` 500, `UPSTREAM_ERROR` 502, `SERVICE_UNAVAILABLE` 503 (integración no configurada), `RATE_UNAVAILABLE` 503 (sin cotización disponible), `DEMO_ACCOUNT` 403 (acción no disponible en una cuenta demo, CU-19).
 - **Email sin verificar:** los routers privados (`/users`, `/expenses`, `/habits`, `/reminders`, `/exchange-rates`, `/notifications`, salvo la clave pública) consultan `users.email_verified` en cada request (middleware `requireVerified`, después de `requireAuth`; no es un claim del JWT, así nunca queda desactualizado). Si es `false` responden `403` con `{ "error": { "code": "EMAIL_NOT_VERIFIED", "message": "Verificá tu email para continuar." } }`. Las rutas `/auth/*` no se ven afectadas: el usuario sin verificar inicia sesión y refresca normalmente.
 - **Hardening y seguridad HTTP (obligatorio en `server/`):**
   - **Contraseñas:** hasheadas con **`bcryptjs`** (implementación JS pura, sin binarios nativos, apta para Vercel Serverless) con cost >= 12; `password_hash` nunca se serializa en respuestas ni logs. La validación exige entre 8 caracteres y un máximo de **72 bytes UTF-8** (el límite real de `bcryptjs`, evitando truncado silencioso con tildes o emojis).
@@ -399,7 +463,7 @@ Cada tick borra las filas de más de 30 días. La migración `0009` crea las dos
 | **Gastos** | `PATCH /api/v1/expenses/transactions/:id` | Edita monto, moneda, cotización manual, categoría, descripción o fecha. |
 | **Gastos** | `DELETE /api/v1/expenses/transactions/:id` | Elimina un movimiento validando `user_id`. |
 | **Gastos** | `GET /api/v1/expenses/reports/monthly?month=YYYY-MM` | Balance neto, total ingresos, total gastos y desglose por categoría en moneda base, más `excludedCount` y `otherCurrencies` para los movimientos guardados con otra moneda base (CU-09). |
-| **Divisas** | `GET /api/v1/exchange-rates?from=USD&to=ARS&type=oficial` | Devuelve la cotización oficial desde cache DB (TTL 60 min; si venció la refresca desde DolarApi con un timeout de 3 s). Si la API falla y hay un valor previo, lo devuelve con `stale: true`; si no hay ninguno, `503 RATE_UNAVAILABLE`. Solo existe el par `USD`→`ARS` tipo `oficial`. Los impuestos se aplican según las preferencias del usuario. |
+| **Divisas** | `GET /api/v1/exchange-rates?from=USD&to=ARS&type=oficial` | Devuelve la cotización oficial desde cache DB (TTL 60 min; si venció la refresca desde DolarApi con un timeout de 3 s). Si la API falla y hay un valor previo, lo devuelve con `stale: true`; si no hay ninguno, `503 RATE_UNAVAILABLE`. Solo existe el par `USD`→`ARS` tipo `oficial`. Devuelve la cotización oficial **sin** impuestos de tarjeta: según las preferencias del usuario los aplica el client para la vista previa y el server al guardar el movimiento. |
 | **Hábitos** | `GET /api/v1/habits?date=YYYY-MM-DD` | Lista hábitos activos con estado del día (`doneToday`), matriz de últimos 7 días (`week`), racha actual y mejor racha. `meta.date` informa la fecha de referencia. |
 | **Hábitos** | `POST /api/v1/habits` | Crea hábito (`name`, `groupName`, `icon`, `color`, `frequencyType`, `targetDays`). |
 | **Hábitos** | `PATCH /api/v1/habits/:id` | Edita hábito del usuario. |
@@ -421,7 +485,25 @@ Cada tick borra las filas de más de 30 días. La migración `0009` crea las dos
 | **Notificaciones** | `POST /api/v1/notifications/test` | Envía "Utilities Hub" / "¡Listo! Las notificaciones funcionan en este dispositivo." a todos los dispositivos del usuario y responde `200 { data: { sent, failed } }`. Un `404`/`410` del servicio push borra esa suscripción (cuenta como fallido); otro error suma 1 a `failure_count` y cuenta como fallido; un envío aceptado pone `failure_count = 0` y `last_success_at`. Límite: 5 pedidos cada 10 minutos por usuario (`429 RATE_LIMITED`). Sin claves VAPID → `503` (sin gastar cupo). Los logs (JSON) nunca llevan el `endpoint` ni las claves. |
 | **Notificaciones** | `GET /api/v1/notifications/preferences` | `200 { data: preferencias }`: `{ enabled, remindersEnabled, expensesNudgeEnabled, expensesNudgeTime, habitsNudgeEnabled, habitsNudgeTime, quietStart, quietEnd }` (horas `HH:MM`; sin fila, los valores por defecto). Funciona aunque no haya claves VAPID. |
 | **Notificaciones** | `PATCH /api/v1/notifications/preferences` | Edición parcial (al menos un campo; los demás conservan su valor) y `200` con las preferencias completas. Hora que no es `HH:MM` → `400` ("La hora debe tener el formato HH:MM."); solo un extremo del horario silencioso, o inicio igual al fin → `400` ("Completá el inicio y el fin del horario silencioso." / "El horario silencioso no puede empezar y terminar a la misma hora."), sin guardar nada. |
-| **Notificaciones** | `POST /api/v1/internal/notifications/tick` | **Público, sin JWT**, solo para QStash. Exige la cabecera `Upstash-Signature` válida sobre el cuerpo crudo (`@upstash/qstash` `Receiver` con `QSTASH_CURRENT_SIGNING_KEY` y `QSTASH_NEXT_SIGNING_KEY`). Sin las dos claves → `503 SERVICE_UNAVAILABLE`; firma ausente o inválida → `401 UNAUTHORIZED` sin ejecutar nada. Firma válida → corre `purgeDemoAccountsJob` primero (borra las cuentas demo vencidas, CU-19), las tareas de avisos de CU-18 (recordatorios, empujoncito de gastos, empujoncito de hábitos), la limpieza de avisos viejos y `purgeRateLimitsJob` (borra filas vencidas de `rate_limits`) con la hora actual, loguea `{ "event": "notifications.tick", "jobs": N }` y responde `200 { data: { ok: true } }`. Una tarea que falla se loguea (`{ "event": "notifications.job_failed", "job": "<nombre>" }`) y no frena a las demás; el tick igual responde `200`. Repetir la llamada no duplica avisos (`notification_deliveries`). Sin claves VAPID las tareas no envían nada. El cuerpo se lee crudo solo en esta ruta; el resto de la API sigue con `express.json`. |
+| **Notificaciones** | `POST /api/v1/internal/notifications/tick` | **Público, sin JWT**, solo para QStash. Exige la cabecera `Upstash-Signature` válida sobre el cuerpo crudo (`@upstash/qstash` `Receiver` con `QSTASH_CURRENT_SIGNING_KEY` y `QSTASH_NEXT_SIGNING_KEY`). Sin las dos claves → `503 SERVICE_UNAVAILABLE`; firma ausente o inválida → `401 UNAUTHORIZED` sin ejecutar nada. Firma válida → corre `purgeDemoAccountsJob` primero (borra las cuentas demo vencidas, CU-19), las tareas de avisos de CU-18 (recordatorios, empujoncito de gastos, empujoncito de hábitos), la limpieza de avisos viejos y `purgeRateLimitsJob` (borra filas vencidas de `rate_limits`) con la hora actual, loguea `{ "event": "notifications.tick", "jobs": N }` y responde `200 { data: { ok: true } }`. Una tarea que falla se loguea (`{ "event": "notifications.job_failed", "job": "<nombre>", "error": "<tipo de error>" }`, nunca el mensaje) y no frena a las demás; el tick igual responde `200`. Repetir la llamada no duplica avisos (`notification_deliveries`). Sin claves VAPID las tareas no envían nada. El cuerpo se lee crudo solo en esta ruta; el resto de la API sigue con `express.json`. |
+| **Grupos** | `GET /api/v1/groups` | Mis grupos (solo donde soy miembro activo): `id`, `name`, `isAdmin`, `memberCount` (activos) y `net: { ARS, USD }` (mi saldo). Todas las rutas de Grupos usan `requireAuth`, `requireVerified` y `rejectDemo` (CU-22). |
+| **Grupos** | `POST /api/v1/groups` | Body `{ name }` (1 a 60). Crea el grupo con quien lo pide como único admin; `201` con el detalle. |
+| **Grupos** | `GET /api/v1/groups/:id` | Detalle: `id`, `name`, `isAdmin`, `myMemberId`, `inviteExpiresAt` (solo para el admin y con un link vigente; si no `null`), `members: [{ id, name, avatarUrl, role, active }]` (también los que salieron), `balances: { ARS, USD }` con `[{ memberId, net }]` y `transfers: { ARS, USD }` con `[{ fromMemberId, toMemberId, amount }]`. |
+| **Grupos** | `PATCH /api/v1/groups/:id` | Solo admin. Body `{ name }`; `200` con el detalle. |
+| **Grupos** | `DELETE /api/v1/groups/:id` | Solo admin. Borra el grupo con sus miembros, gastos y pagos, para todos; `204`. |
+| **Grupos** | `POST /api/v1/groups/:id/invitation` | Solo admin. Genera el link (vence a los 7 días) e invalida el anterior; `201 { data: { token, expiresAt } }`. Es la única vez que se ve el token. |
+| **Grupos** | `DELETE /api/v1/groups/:id/invitation` | Solo admin. Cancela el link; `204` haya o no uno. |
+| **Grupos** | `POST /api/v1/groups/invitations/preview` | Body `{ token }`. `200 { data: { groupId, name, adminName, memberCount, alreadyMember } }`. Rate limit por usuario. |
+| **Grupos** | `POST /api/v1/groups/invitations/accept` | Body `{ token }`. Se une (o reactiva su membresía) y responde `200 { data: { groupId } }`; si ya era miembro, lo mismo sin cambiar nada. Rate limit por usuario. |
+| **Grupos** | `POST /api/v1/groups/:id/leave` | Salir del grupo; `204`. |
+| **Grupos** | `DELETE /api/v1/groups/:id/members/:memberId` | Solo admin. Saca a un miembro; `204`. |
+| **Grupos** | `GET /api/v1/groups/:id/entries` | Query `cursor?` (opaco) y `limit` (1 a 100, por defecto 20). Gastos y pagos en una sola lista, los más nuevos primero (por fecha y, dentro del día, por alta): `{ data: [...], meta: { nextCursor } }` (`null` en la última página). Cada uno trae `kind` (`expense` \| `payment`), `id`, `amount`, `currency`, `date`, `createdByMemberId`, `canEdit` y `canDelete`; los gastos además `description`, `paidByMemberId` y `shares: [{ memberId, amount }]`; los pagos `fromMemberId` y `toMemberId`. |
+| **Grupos** | `POST /api/v1/groups/:id/expenses` | Body `{ description, amount, currency, date, paidByMemberId, participantIds }`; `201` con el gasto (misma forma que en `entries`). |
+| **Grupos** | `PATCH /api/v1/groups/:id/expenses/:expenseId` | Body completo, como el alta; `200` con el gasto y las partes recalculadas. |
+| **Grupos** | `DELETE /api/v1/groups/:id/expenses/:expenseId` | Solo admin; `204`. |
+| **Grupos** | `POST /api/v1/groups/:id/payments` | Body `{ amount, currency, date, fromMemberId, toMemberId }`; `201` con el pago. |
+| **Grupos** | `PATCH /api/v1/groups/:id/payments/:paymentId` | Body completo, como el alta; `200` con el pago. |
+| **Grupos** | `DELETE /api/v1/groups/:id/payments/:paymentId` | Solo admin; `204`. |
 
 Variables de entorno de notificaciones (todas opcionales; si faltan o son inválidas se ignoran con un aviso que no muestra el valor, y esa función responde `503`): `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY` (par VAPID, en base64url; se necesitan las dos), `VAPID_SUBJECT` (`mailto:` o `https:`; por defecto `mailto:` con la dirección de `MAIL_FROM`, o `mailto:no-reply@matuserafini.com`), `QSTASH_CURRENT_SIGNING_KEY` y `QSTASH_NEXT_SIGNING_KEY` (claves de firma de QStash; se necesitan las dos).
 
@@ -491,6 +573,7 @@ Variables de entorno de notificaciones (todas opcionales; si faltan o son invál
   2. Activa o desactiva el switch de `Gastos`, `Hábitos`, `Dividir gastos`, `Cómo pagar` o `Recordatorios`.
   3. El sistema llama a `PATCH /api/v1/users/me/modules/:moduleKey`.
   4. El sidebar y el Hub reflejan inmediatamente solo los módulos habilitados, sin borrar datos históricos de módulos desactivados.
+- **Alcance:** un módulo desactivado solo se oculta en la interfaz; la API no se bloquea. (Sus avisos de CU-18 sí dejan de mandarse.)
 
 #### CU-05 — Crear Categoría Personalizada (Gasto o Ingreso)
 - **Actor:** Usuario autenticado.
@@ -536,6 +619,7 @@ Variables de entorno de notificaciones (todas opcionales; si faltan o son invál
        - IIBB: `users.iibb_rate` (default 2 %).
        - Percepción de Ganancias: 30 % solo si el resumen se paga en pesos (`card_payment_mode = 'pesos'`); 0 % si se paga con dólares propios. El modo se elige por movimiento, con default en la preferencia del usuario.
        - Tasa efectiva = `ROUND(oficial × (1 + (IVA + IIBB + Ganancias) / 100), 4)`. Ej.: oficial 1.656,70 pagando con dólares (+23 %) → 2.037,7410; USD 10 → $ 20.377,41.
+       - Cada línea se redondea a 2 decimales y el último impuesto presente es el total menos lo demás, así el desglose suma exactamente el total.
      - Al guardar, el backend obtiene la cotización oficial (cache DB o API externa), calcula la tasa efectiva con precisión decimal exacta y persiste el **snapshot** (`exchange_rate` = tasa efectiva, `exchange_rate_source`, `exchange_rate_details` con el desglose, `base_amount = ROUND(amount × exchange_rate, 2)`).
      - El usuario puede sobrescribir con una **tasa manual** (ej. el valor real del resumen); en ese caso `exchange_rate_source = 'manual'` y `exchange_rate_details = NULL`.
   4. Si `currency === base_currency`, persiste `exchange_rate = 1.0000` y `base_amount = amount`.
@@ -725,14 +809,16 @@ Variables de entorno de notificaciones (todas opcionales; si faltan o son invál
   2. **¿Gastaste algo hoy?:** con el empujoncito y el módulo `expenses` activos, si la hora local está entre su hora y 15 minutos después, no está en horario silencioso y hoy no hay ningún movimiento de tipo gasto con fecha de hoy: título "Gastos", cuerpo "¿Gastaste algo hoy? Anotalo en un toque."; abre `/expenses`. A lo sumo uno por día.
   3. **Hábitos pendientes:** con el empujoncito y el módulo `habits` activos, en la misma ventana y fuera del horario silencioso, si quedan N > 0 hábitos activos que tocan hoy sin marcar: título "Hábitos", cuerpo "Te faltan N hábitos de hoy." ("Te falta 1 hábito de hoy." con uno); abre `/habits`. A lo sumo uno por día.
   Cada aviso se envía a todos los dispositivos del usuario con las mismas reglas que la prueba de CU-17 (`404`/`410` borra la suscripción, otro error suma a `failure_count`).
+- **Reintento:** si **ningún** dispositivo aceptó el aviso y al menos uno falló por una causa pasajera (sin respuesta, por red o timeout; `429`; o `5xx`), su registro se borra y el siguiente tick lo vuelve a intentar mientras siga dentro de su ventana de 15 minutos. No se reintenta si algún dispositivo lo aceptó (aunque después falle anotarlo) ni si todos fallaron por otra causa (como `400`, `403`, `404` o `410`). Un envío que dio timeout pero sí llegó puede repetirse: es preferible a perder un recordatorio.
+- **Cambio de hora o de anticipación:** la clave del aviso es `id:fecha:hora:anticipación`, así que un recordatorio al que le cambian la hora o la anticipación el mismo día avisa de nuevo cuando su nuevo momento cae en la ventana. Un registro con la clave anterior (`id:fecha`) frena el aviso solo si se hizo cuando este ya tocaba.
 - **Flujos alternativos / Excepciones:**
   - *Interruptor general apagado, tipo apagado o módulo desactivado:* no llega ese aviso.
-  - *Tick repetido, demorado (dentro de los 15 minutos) o dos ticks a la vez:* cada aviso llega una sola vez.
+  - *Tick repetido, demorado (dentro de los 15 minutos) o dos ticks a la vez:* cada aviso aceptado llega una sola vez.
   - *Tick perdido por más de 15 minutos:* ese aviso no se manda tarde.
   - *Recordatorio tachado o hecho antes de su hora, sin hora o con "Sin aviso":* no avisa.
-  - *Una tarea falla (por ejemplo, la base):* se loguea y las demás siguen. *Falla un usuario dentro de una tarea (por ejemplo, una zona horaria inválida):* se loguea `{ "event": "notifications.user_failed", "job": "<tarea>", "error": "<tipo de error>" }` y los demás usuarios reciben su aviso.
+  - *Una tarea falla (por ejemplo, la base):* se loguea `{ "event": "notifications.job_failed", "job": "<tarea>", "error": "<tipo de error>" }` y las demás siguen. *Falla un usuario dentro de una tarea (por ejemplo, una zona horaria inválida):* se loguea `{ "event": "notifications.user_failed", "job": "<tarea>", "error": "<tipo de error>" }` y los demás usuarios reciben su aviso.
   - *Sin claves VAPID:* no se envía nada y la API sigue igual.
-- **Postcondiciones:** `notification_deliveries` registra cada aviso enviado (o intentado) para no repetirlo; las filas de más de 30 días se borran solas.
+- **Postcondiciones:** `notification_deliveries` registra cada aviso enviado (o que no corresponde reintentar) para no repetirlo; las filas de más de 30 días se borran solas.
 
 #### CU-19 — Probar con una cuenta demo
 - **Actor:** Visitante sin cuenta (un reclutador, alguien que solo quiere mirar).
@@ -801,6 +887,60 @@ Variables de entorno de notificaciones (todas opcionales; si faltan o son invál
   - *Categoría de otro usuario:* `404` en `/categories/:id` y `400` como `categoryId`, sin revelar que existe.
   - *Falla la carga de categorías:* los recordatorios se ven igual, con el punto neutro y sin nombre; editar uno en ese estado no le cambia la categoría.
 - **Postcondiciones:** borrar una categoría nunca borra recordatorios ni sus marcas.
+
+#### CU-22 — Grupos: gastos compartidos entre usuarios
+- **Actor:** Usuario autenticado (email verificado), **no** en una cuenta demo.
+- **Precondiciones:** Módulo `groups` ("Grupos", ruta `/groups`, entrada en el sidebar y en Módulos). Es un módulo aparte de "Dividir gastos" (CU-14), que no cambia.
+- **Flujo principal:**
+  1. **Crear:** cualquier usuario crea un grupo con un nombre (1 a 60 caracteres) y queda como su único **administrador**. Un grupo de dos es el caso "individual": no hay un tipo aparte.
+  2. **Invitar:** el admin genera un link y lo comparte; quien lo abre confirma que se une (ver "Invitación").
+  3. **Anotar un gasto:** cualquier miembro carga descripción (1 a 160), monto, moneda (`ARS` o `USD`), fecha, quién pagó y entre quiénes se divide (el formulario arranca con todos marcados; la API exige la lista, con al menos 1).
+  4. **Ver:** el grupo muestra siempre, por moneda, el saldo de cada uno, la lista simplificada de quién le paga a quién y la lista completa de gastos y pagos.
+  5. **Saldar:** un miembro registra un pago de un miembro a otro (monto, moneda y fecha) y los saldos se mueven.
+  6. **Salir o borrar:** un miembro sale o el admin lo saca, con saldo cero en las dos monedas; el admin no puede salir, elimina el grupo. Eliminarlo borra todo para todos, con una confirmación que avisa si hay saldos distintos de cero.
+- **Quiénes pueden figurar en un gasto o un pago** (pagador, participantes, quien paga y quien recibe):
+  - Al **crear**, solo miembros activos.
+  - Al **editar**, miembros activos o que ya eran parte de ese mismo movimiento, aunque hayan salido.
+  - En los dos casos sigue decidiendo el saldo: si alguien que salió quedaría con saldo distinto de cero, `409`.
+- **Reglas de saldos:**
+  - Dinero en `NUMERIC(14, 2)`, cálculo exacto en centavos (BigInt, `shared/src/groups.ts`), nunca float. `ARS` y `USD` llevan saldos **separados** y nunca se convierten.
+  - El gasto se reparte en **partes iguales** entre los participantes; los centavos sobrantes van de a uno en orden ascendente de `memberId` (no depende del orden en que se mandan). Cada parte se guarda.
+  - Saldo neto de un miembro = lo que pagó − sus partes + pagos que hizo − pagos que recibió. Positivo: le deben. Negativo: debe. Los saldos de cada moneda suman **exactamente cero**.
+  - "Quién le paga a quién" sale de los saldos netos con el mismo algoritmo voraz de CU-14: el mayor deudor paga al mayor acreedor (empate: el menor `memberId`), con a lo sumo `n − 1` pagos.
+- **Permisos** (los aplica el servidor; la interfaz oculta lo que no se puede):
+
+| Acción | Administrador | Miembro |
+| :--- | :--- | :--- |
+| Ver el grupo, cargar gastos | Sí | Sí |
+| Registrar un pago | Entre cualesquiera | Solo si es quien paga o quien recibe |
+| Editar un gasto o pago | Cualquiera | Solo los que él anotó |
+| Eliminar un gasto o pago | Cualquiera | No (puede editar los suyos) |
+| Renombrar, eliminar el grupo, invitar, cancelar el link, sacar miembros | Sí | No |
+| Salir del grupo | No | Sí, con saldo cero |
+
+- **Invitación (link para compartir):**
+  - El link es `/groups/join#<token>`: el token va en el fragmento, así no llega a los logs del servidor, y la API lo recibe en el body de un `POST`.
+  - Vence a los **7 días**. Generar uno nuevo invalida el anterior y el admin puede cancelarlo. Solo se guarda su hash, así que el link se muestra una vez, al generarlo.
+  - Quien lo abre inicia sesión o se registra, ve el nombre del grupo, el del admin y la cantidad de miembros, y confirma. Si ya es miembro, va directo al grupo.
+  - La invitación **sobrevive todo el camino de ingreso**: login, cambiar entre login y registro, Google y la verificación de email abierta desde el mail en otra pestaña del mismo navegador.
+  - Volver a unirse después de haber salido reactiva la misma membresía.
+- **Excepción al aislamiento por usuario:** es el único módulo donde los datos no se filtran por `user_id` sino por **membresía**: todos los miembros activos de un grupo ven sus gastos, pagos y saldos. El `userId` sigue saliendo solo del JWT, y con él se busca la membresía. Quien no es miembro (o ya salió) recibe `404` para todo lo del grupo, igual que si no existiera. De los demás miembros se ven **nombre y foto**, nunca el email.
+- **Reglas generales:**
+  - Sin conexión con el módulo Gastos: un gasto de grupo no crea un movimiento personal.
+  - Hasta **50 miembros activos** por grupo. `preview` y `accept` de invitaciones tienen rate limit por usuario.
+  - La historia sigue mostrando a quienes salieron. Ninguna operación puede dejar a alguien que salió con saldo distinto de cero.
+  - **Concurrencia:** toda modificación corre en una transacción que primero bloquea la fila del grupo y recién ahí comprueba membresía, rol y saldos.
+- **Flujos alternativos / Excepciones:**
+  - *Sin token:* `401`. *Email sin verificar:* `403 EMAIL_NOT_VERIFIED`. *Cuenta demo:* `403 DEMO_ACCOUNT` en toda la API de Grupos, y la pantalla lo explica.
+  - *No es miembro, o el grupo, gasto, pago o miembro de la URL no existe en ese grupo:* `404 NOT_FOUND`.
+  - *Miembro sin permiso para la acción:* `403 FORBIDDEN`.
+  - *Datos inválidos* (nombre, monto, moneda, fecha, sin participantes o repetidos, pago a uno mismo) *o un `memberId` del body que no puede figurar (no es del grupo, o salió y no era parte del movimiento que se edita):* `400 VALIDATION_ERROR`.
+  - *Invitación inválida, vencida o cancelada:* un mismo error, `400 INVALID_TOKEN` ("La invitación no es válida o venció. Pedí un link nuevo.").
+  - *Salir o sacar a alguien con saldo distinto de cero, que el admin salga o se saque a sí mismo, una operación que dejaría con saldo a quien ya salió, o unirse a un grupo con 50 miembros activos:* `409 CONFLICT`.
+  - *Demasiados intentos de invitación:* `429 RATE_LIMITED`.
+  - Un pedido rechazado no cambia nada.
+- **Fuera de alcance:** reparto desigual, traspasar la administración y avisos push de la actividad del grupo.
+- **Postcondiciones:** los saldos de cada moneda suman cero; eliminar el grupo no deja filas suyas.
 
 ## 5. Lineamientos UX / UI Aprobados para v1
 

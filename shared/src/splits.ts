@@ -6,10 +6,12 @@ import { SUPPORTED_CURRENCIES } from './users';
 const AMOUNT = /^(\d{1,12})(?:[.,](\d{1,2}))?$/;
 const AMOUNT_MESSAGE = 'El monto debe ser un número mayor o igual a 0, con hasta 2 decimales.';
 
-const toCents = (integer: string, decimals: string) => BigInt(integer + decimals.padEnd(2, '0'));
+/** Parte entera (con "-" si es negativo) y hasta 2 decimales → centavos. */
+export const toCents = (integer: string, decimals: string) =>
+  BigInt(integer + decimals.padEnd(2, '0'));
 
 /** Centavos → "1234.50" (con "-" adelante si es negativo). */
-function formatCents(cents: bigint): string {
+export function formatCents(cents: bigint): string {
   const negative = cents < 0n;
   const text = (negative ? -cents : cents).toString().padStart(3, '0');
   return `${negative ? '-' : ''}${text.slice(0, -2)}.${text.slice(-2)}`;
@@ -97,24 +99,11 @@ export function splitExpenses({ participants }: SplitInput): SplitResult {
   const remainder = Number(total % n);
   const shares = participants.map((_, i) => base + (i < remainder ? 1n : 0n));
   const balances = paid.map((v, i) => v - shares[i]!);
-
-  const owed = [...balances];
-  const transfers: SplitTransfer[] = [];
-  for (;;) {
-    const debtor = largestIn(owed, -1n);
-    const creditor = largestIn(owed, 1n);
-    if (debtor === -1 || creditor === -1) break;
-    const debt = -owed[debtor]!;
-    const credit = owed[creditor]!;
-    const amount = debt < credit ? debt : credit;
-    owed[debtor] = owed[debtor]! + amount;
-    owed[creditor] = owed[creditor]! - amount;
-    transfers.push({
-      from: participants[debtor]!.name,
-      to: participants[creditor]!.name,
-      amount: formatCents(amount),
-    });
-  }
+  const transfers: SplitTransfer[] = greedySettlement(balances).map((t) => ({
+    from: participants[t.from]!.name,
+    to: participants[t.to]!.name,
+    amount: formatCents(t.amount),
+  }));
 
   return {
     total: formatCents(total),
@@ -128,6 +117,26 @@ export function splitExpenses({ participants }: SplitInput): SplitResult {
     })),
     transfers,
   };
+}
+
+/**
+ * Pagos voraces sobre saldos en centavos (positivo = le deben): el mayor deudor paga al mayor
+ * acreedor (empate: el primero). `from` y `to` son índices de `balances`, que no se modifica.
+ */
+export function greedySettlement(balances: readonly bigint[]) {
+  const owed = [...balances];
+  const transfers: { from: number; to: number; amount: bigint }[] = [];
+  for (;;) {
+    const debtor = largestIn(owed, -1n);
+    const creditor = largestIn(owed, 1n);
+    if (debtor === -1 || creditor === -1) return transfers;
+    const debt = -owed[debtor]!;
+    const credit = owed[creditor]!;
+    const amount = debt < credit ? debt : credit;
+    owed[debtor] = owed[debtor]! + amount;
+    owed[creditor] = owed[creditor]! - amount;
+    transfers.push({ from: debtor, to: creditor, amount });
+  }
 }
 
 /** Índice del mayor saldo con el signo pedido (1 = acreedor, −1 = deudor); el primero si empatan. */

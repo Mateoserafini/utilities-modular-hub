@@ -4,6 +4,53 @@
 
 ---
 
+## Sesión 15 — grupos de gastos compartidos
+
+### Resumen
+
+Módulo nuevo "Grupos" (CU-22): gastos compartidos entre usuarios de la app, con saldos por moneda y quién le paga a quién. Migración `0013`. En la misma sesión se resuelven los pendientes que puede resolver el asistente.
+
+### Decisiones
+
+- **Tuyas:**
+  - Invitación por **link para compartir**.
+  - Permisos, en tus palabras: "El administrador puede editar y eliminar gastos del grupo, de todos los usuarios, pero un usuario cualquiera que no sea administrador puede eliminar sus propios gastos, no eliminarlos sino modificarlos."
+  - `ARS` y `USD` con saldos separados.
+  - Sin conexión con el módulo Gastos, por ahora.
+- **Del asistente:**
+  - Clave `groups`, nombre "Grupos", ruta `/groups`, separado de la calculadora "Dividir gastos", que no cambia.
+  - Crea cualquier usuario verificado que no sea demo y es el único admin; dos personas es el caso "individual". El admin renombra y elimina; eliminar borra todo para todos, con aviso si hay saldos.
+  - El link vence a los 7 días, uno nuevo invalida el anterior y se puede cancelar; solo se guarda el hash. El token va en el fragmento (`/groups/join#<token>`) y llega a la API en el body. Inválido, vencido o cancelado dan el mismo error. La invitación sobrevive login, registro, Google y la verificación de email en otra pestaña.
+  - Gasto: cualquier miembro (todos marcados por defecto en el formulario; la API exige la lista). Partes iguales en centavos, los sobrantes por orden de `memberId`, y se guardan.
+  - Quienes salieron: al crear un gasto o un pago, pagador, participantes y partes del pago tienen que ser miembros activos; al editar, activos **o ya parte de ese mismo movimiento**. En los dos casos decide la regla de que nadie que salió quede con saldo (`409`).
+  - El admin edita y elimina cualquier gasto o pago; el resto edita solo los que anotó y no elimina. Un no admin solo registra pagos en los que participa.
+  - Saldos por moneda que suman cero y lista simplificada de pagos, reutilizando el algoritmo de CU-14.
+  - Salir o sacar a alguien exige saldo cero; el admin no sale. La historia conserva a quienes salieron, volver a unirse reactiva la membresía y nada puede dejarles saldo (`409`).
+  - Quien no es miembro recibe `404`; entre miembros solo se ven nombre y foto. Es la excepción al aislamiento por `user_id`.
+  - Las cuentas demo no usan Grupos (`rejectDemo`).
+  - Toda modificación bloquea primero la fila del grupo dentro de una transacción.
+  - Hasta 50 miembros activos; rate limit por usuario al ver y aceptar invitaciones.
+- **Supuesto (no pedido):** quedan afuera el reparto desigual, traspasar la administración y los avisos push de la actividad del grupo; van a "Futuro" como ideas.
+
+### Cambios de requerimiento que obligan a cambiar tests
+
+**a) El desglose de tarjeta suma exactamente el total** (pendiente resuelto; autorizado). Cada línea se redondeaba por separado y la suma podía diferir en 0,01. Ahora el último impuesto presente es el total menos lo demás. En `shared/src/__tests__/card-rate.test.ts`, Ganancias de USD 0,02 pagando en pesos pasa de `'9.94'` a `'9.95'`, con el nombre y el comentario de ese test.
+
+**b) Un aviso que ningún dispositivo aceptó por una falla pasajera se reintenta dentro de su ventana** (CU-18). Antes se enviaba a lo sumo una vez. Cambia `server/src/modules/notifications/__tests__/alerts.test.ts`, "fallo total (500) registra delivery y no reintenta". Contrapartida aceptada: un envío que dio timeout pero sí llegó puede repetirse; es peor perder un recordatorio.
+
+**c) `notifications.job_failed` incluye el tipo de error** (`error`, nunca el mensaje). Cambian los logs esperados en `server/src/modules/notifications/__tests__/notifications.test.ts` y `server/src/modules/auth/__tests__/cleanup.test.ts`.
+
+**d) `MODULE_KEYS` suma `groups`.** La lista de módulos pasa de 5 a 6, así que cambian solo los valores esperados de estos tests (se agrega `groups`; no se relaja ninguna comprobación):
+
+- `shared/src/__tests__/api.test.ts`: la lista de `MODULE_KEYS`.
+- `server/src/modules/users/__tests__/users.test.ts`: las dos listas completas de módulos.
+- `server/src/modules/auth/__tests__/register.test.ts`: los módulos sembrados al registrarse.
+- `server/src/modules/auth/__tests__/google.test.ts` y `demo.test.ts`: la cantidad de módulos (5 → 6).
+- `client`: `meOk` (`client/src/test/api-mock.ts`) suma `groups`; los tests que apagan "todos" los módulos a mano (`hub.test.tsx`, `hub-reminders.test.tsx`, `reminders/__tests__/category-fixtures.ts`) también tienen que apagarlo si el Resumen lo muestra.
+- E2E: los locators que choquen con "Grupos" usan `exact: true`.
+
+---
+
 ## Sesión 14 — categorías de recordatorios
 
 ### Resumen
