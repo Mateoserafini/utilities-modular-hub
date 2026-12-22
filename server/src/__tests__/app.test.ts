@@ -1,5 +1,5 @@
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { apiErrorSchema } from '@hub/shared';
 import { createApp } from '../app';
 
@@ -33,6 +33,16 @@ describe('createApp', () => {
     const res = await request(app).post('/api/v1/__echo').send({ a: 1 });
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ data: { a: 1 } });
+  });
+
+  it('la ruta de prueba /__echo no existe en Vercel aunque NODE_ENV sea test', async () => {
+    vi.stubEnv('VERCEL', '1');
+    try {
+      const res = await request(createApp()).post('/api/v1/__echo').send({ a: 1 });
+      expect(res.status).toBe(404);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('origen permitido recibe ACAO', async () => {

@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gt, inArray, isNull, lte, ne } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, isNull, lte, ne } from 'drizzle-orm';
 import { DEFAULT_REMINDER_CATEGORIES, MODULE_KEYS } from '@hub/shared';
 import type { Executor } from '../../config/db';
 import {
@@ -83,19 +83,30 @@ export async function countActiveDemoUsers(db: Executor, now: Date): Promise<num
 }
 
 /**
- * Borra las cuentas demo vencidas. Elimina primero `transactions` de forma explícita para no
- * depender del orden de triggers frente a `transactions.category_id ON DELETE RESTRICT`; el resto
- * de las tablas con FK a `users` caen en cascada.
+ * Borra esas cuentas demo. Elimina primero `transactions` de forma explícita para no depender del
+ * orden de triggers frente a `transactions.category_id ON DELETE RESTRICT`; el resto de las tablas
+ * con FK a `users` caen en cascada.
  */
+export async function deleteDemoUsers(db: Executor, ids: string[]): Promise<void> {
+  await db.delete(transactions).where(inArray(transactions.userId, ids));
+  await db.delete(users).where(inArray(users.id, ids));
+}
+
+const DEMO_PURGE_BATCH = 100;
+
+/** Borra un lote de cuentas demo vencidas, las más viejas primero. */
 export async function deleteExpiredDemoUsers(db: Executor, now: Date): Promise<void> {
   const expired = await db
     .select({ id: users.id })
     .from(users)
-    .where(lte(users.demoExpiresAt, now));
+    .where(lte(users.demoExpiresAt, now))
+    .orderBy(asc(users.demoExpiresAt))
+    .limit(DEMO_PURGE_BATCH);
   if (expired.length === 0) return;
-  const ids = expired.map((row) => row.id);
-  await db.delete(transactions).where(inArray(transactions.userId, ids));
-  await db.delete(users).where(inArray(users.id, ids));
+  await deleteDemoUsers(
+    db,
+    expired.map((row) => row.id),
+  );
 }
 
 export async function seedUserDefaults(

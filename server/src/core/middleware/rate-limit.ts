@@ -83,6 +83,14 @@ class PostgresStore implements Store {
 
 const WINDOW_MS = 15 * 60 * 1000;
 
+/**
+ * Devuelve un intento ya contado por un `userRateLimit`. Para casos puntuales: `skipFailedRequests`
+ * también devuelve el intento si el cliente corta la conexión.
+ */
+export function refundRateLimit(name: string, key: string): Promise<void> {
+  return new PostgresStore(name, false).decrement(key);
+}
+
 /** Borra las filas vencidas de `rate_limits` en el tick de QStash (sin estado en memoria). */
 export async function purgeRateLimitsJob(ctx: { now: Date }): Promise<void> {
   await getDb().execute(sql`delete from rate_limits where reset_at < ${ctx.now.toISOString()}`);

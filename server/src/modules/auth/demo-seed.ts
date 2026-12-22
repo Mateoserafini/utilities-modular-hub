@@ -15,7 +15,7 @@ const DEMO_USD_RATE = '1450.0000';
 
 /**
  * Datos de muestra de una cuenta demo (CU-19), con fechas relativas a "hoy" en la zona del usuario.
- * Va dentro de la misma transacción que el alta, después de sembrar las categorías.
+ * Va en la misma transacción que la siembra de categorías, después de ella.
  */
 export async function seedDemoData(
   db: Executor,

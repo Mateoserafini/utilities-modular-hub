@@ -186,7 +186,11 @@ describe('purgeRateLimitsJob (limpieza de rate_limits en el tick)', () => {
     expect(res.status).toBe(200);
     expect(nextJob).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(
-      JSON.stringify({ event: 'notifications.job_failed', job: 'purgeRateLimitsJob' }),
+      JSON.stringify({
+        event: 'notifications.job_failed',
+        job: 'purgeRateLimitsJob',
+        error: 'Error',
+      }),
     );
   });
 });

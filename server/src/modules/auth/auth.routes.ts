@@ -18,7 +18,7 @@ import {
 import { requireAuth } from '../../core/middleware/auth-jwt';
 import { AppError, ServiceUnavailableError } from '../../core/errors/app-error';
 import { DemoAccountError, rejectDemo } from '../../core/middleware/reject-demo';
-import { authRateLimit, userRateLimit } from '../../core/middleware/rate-limit';
+import { authRateLimit, refundRateLimit, userRateLimit } from '../../core/middleware/rate-limit';
 import { validateBody } from '../../core/middleware/validate';
 import * as controller from './auth.controller';
 import type { ForgotLocals } from './auth.controller';
@@ -41,6 +41,7 @@ import {
 const REFRESH_LIMIT_FACTOR = 10;
 const DEMO_RATE_WINDOW_MS = 60 * 60 * 1000;
 const DEMO_RATE_MAX = 5;
+const demoRateKey = (req: Request) => ipKeyGenerator(req.ip ?? 'unknown');
 
 /**
  * 429 con los segundos que faltan si el último mail se mandó hace menos de 60 s. Chequeo rápido
@@ -119,12 +120,13 @@ export function createAuthRouter(options: {
       windowMs: DEMO_RATE_WINDOW_MS,
       max: DEMO_RATE_MAX,
       message: 'Ya creaste varias cuentas demo. Probá de nuevo en un rato.',
-      key: (req) => ipKeyGenerator(req.ip ?? 'unknown'),
+      key: demoRateKey,
       failClosed: true,
     }),
     validateBody(demoInputSchema),
     controller.demo({
       now: options.now,
+      refundAttempt: (req) => refundRateLimit('demo', demoRateKey(req)),
       ...(options.demoMaxActive !== undefined ? { maxActive: options.demoMaxActive } : {}),
     }),
   );

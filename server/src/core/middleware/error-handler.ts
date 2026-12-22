@@ -15,7 +15,21 @@ function bodyParserType(err: unknown): string | undefined {
   return undefined;
 }
 
-export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
+/** Status 4xx de un error del parser del cuerpo (`http-errors` marca `expose` en los 4xx). */
+function bodyParserStatus(err: unknown): number | undefined {
+  if (typeof err !== 'object' || err === null) return undefined;
+  const { status, expose } = err as { status?: unknown; expose?: unknown };
+  return expose === true && typeof status === 'number' && status >= 400 && status < 500
+    ? status
+    : undefined;
+}
+
+export const errorHandler: ErrorRequestHandler = (err, _req, res, next) => {
+  // Con la respuesta ya empezada no se puede escribir otra: Express corta la conexión.
+  if (res.headersSent) {
+    next(err);
+    return;
+  }
   if (err instanceof AppError) {
     send(res, err.status, { code: err.code, message: err.message, details: err.details });
     return;
@@ -37,6 +51,15 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
     send(res, 413, {
       code: 'PAYLOAD_TOO_LARGE',
       message: 'El cuerpo supera el tamaño permitido.',
+      details: [],
+    });
+    return;
+  }
+  const status = bodyParserStatus(err);
+  if (status !== undefined) {
+    send(res, status, {
+      code: 'VALIDATION_ERROR',
+      message: 'No se pudo leer el cuerpo del pedido.',
       details: [],
     });
     return;

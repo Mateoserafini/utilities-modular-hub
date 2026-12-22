@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import type { AuthResponse, MessageResponse } from '@hub/shared';
-import { createDemoAccount } from './demo.service';
+import { DemoCapError, createDemoAccount } from './demo.service';
 import { REFRESH_COOKIE, clearRefreshCookie, setRefreshCookie } from './auth.cookies';
 import { ServiceUnavailableError, UnauthorizedError } from '../../core/errors/app-error';
 import {
@@ -47,13 +47,24 @@ export function register(mail: VerificationMailOptions) {
   };
 }
 
-export function demo(options: { now: () => Date; maxActive?: number }) {
+export function demo(options: {
+  now: () => Date;
+  maxActive?: number;
+  /** Devuelve el intento del límite por IP. */
+  refundAttempt: (req: Request) => Promise<void>;
+}) {
   return async (req: Request, res: Response): Promise<void> => {
-    const session = await createDemoAccount(req.body, {
-      now: options.now(),
-      ...(options.maxActive !== undefined ? { maxActive: options.maxActive } : {}),
-    });
-    sendSession(res, 201, session);
+    try {
+      const session = await createDemoAccount(req.body, {
+        now: options.now(),
+        ...(options.maxActive !== undefined ? { maxActive: options.maxActive } : {}),
+      });
+      sendSession(res, 201, session);
+    } catch (err) {
+      // El tope global no es culpa de quien pide: ese intento no cuenta.
+      if (err instanceof DemoCapError) await options.refundAttempt(req);
+      throw err;
+    }
   };
 }
 
