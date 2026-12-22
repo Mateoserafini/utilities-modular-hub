@@ -8,7 +8,7 @@
 
 ### Resumen
 
-La sesión (2026-12-22) tuvo cuatro frentes: actualizar las dependencias, arreglar los avisos de recordatorios, cubrir los avisos de punta a punta y sumar un iPhone emulado a los tests, y automatizar la revisión en dispositivos (con sus arreglos de pantalla y una pasada visual). Todo está en `develop` **sin publicar**; no hay migraciones ni variables de entorno nuevas.
+La sesión (2026-12-22) tuvo cuatro frentes: actualizar las dependencias, arreglar los avisos de recordatorios, cubrir los avisos de punta a punta y sumar un iPhone emulado a los tests, y automatizar la revisión en dispositivos (con sus arreglos de pantalla y una pasada visual). Todo está publicado; no hay migraciones ni variables de entorno nuevas.
 
 El pedido de los avisos: "No me llegaba la notificación cuando le digo que lo recuerdo un ratito antes." Eran dos cosas: un teléfono dormido perdía el aviso, y no se veía a qué dispositivos iba a llegar. El aviso ahora sale urgente y espera al teléfono; además el estado de "este dispositivo" lo confirma el server para la cuenta actual, Perfil lista y quita los dispositivos de la cuenta, y el formulario del recordatorio dice cuándo y en cuántos dispositivos va a avisar (CU-16, CU-17 y CU-18). Sin migración.
 
@@ -104,9 +104,17 @@ El que falta llegó a Chrome al reconectar y no se mostró. No se reprodujo en 9
 
 Context7 quedó configurado a nivel de usuario (`~/.gentle-shell/agent/mcp.json`); está disponible al abrir una sesión nueva. También sirve la CLI: `npx ctx7@latest`.
 
-### Estado al cierre
+### Publicación
 
-**Sin pushear ni publicar.** Producción sigue en la publicación de la Sesión 15 y **todavía pierde los avisos** en teléfonos dormidos.
+Publicado el 2026-12-22. CI en verde en 16 min 26 s (corrida `51193776969`), la primera con WebKit en Linux. `production` en `b925117` (el commit de documentación del cierre), y `main` quedó igualada. Sin migraciones. Deploy de Vercel en *Ready*; health `ok` con la base arriba.
+
+Comprobado en producción en el emulador de Android 17, con una cuenta demo:
+
+- Apareció "Hay una versión nueva" y **Recargar** funcionó.
+- Perfil listó "Chrome en Android" como "Este dispositivo".
+- Un recordatorio a las 20:34 con Aviso "5 min antes" lo envió el tick de las 20:30 con el teléfono en reposo profundo (Doze). A las 20:33, todavía dormido, no se había mostrado; se mostró a las 20:33:49, apenas se despertó.
+
+O sea que un aviso puede esperar hasta que el teléfono se despierte. Fue con Doze forzado en un emulador: un teléfono real puede mostrarlo antes.
 
 ---
 
