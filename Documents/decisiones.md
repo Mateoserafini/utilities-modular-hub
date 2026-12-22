@@ -27,8 +27,9 @@ Cada recordatorio puede tener una categoría con nombre y color, y el calendario
 | `de3ebb3` feat(reminders) | Migración `0012`, CRUD de categorías, `categoryId` en los recordatorios y las 5 iniciales en registro, Google y demo. |
 | `7a03131` feat(client) | Campo "Categoría", color y nombre en Lista, detalle y Resumen, puntos de color en el calendario y la pantalla `/reminders/categories`. |
 | `eb957f6` fix(client) | En 390 px el título del alta rápida medía 63 px (desde la Sesión 12, ya publicado). Ahora el título y "Agregar" van en la primera línea y "Más opciones" abajo. |
+| `57213ea` fix(reminders) | Una categoría eliminada mientras se guarda un recordatorio responde `400` y no `500`; editar sin tocar la categoría ya no la reenvía. Incluye un test que fuerza la carrera del ingreso con Google. |
 
-Review nativa `review-c3e28619ddc02c91` (riesgo y confiabilidad, sobre la migración, la API y el arreglo de Google): aprobada, con 2 hallazgos que no bloquean, en [`pendientes.md`](./pendientes.md). El client dio riesgo medio y no pidió review. Revisión visual en 1440 y 390 px, en claro y oscuro. Gate: shared 284, client 374, server 642, E2E 101. Sin publicar (migración `0012`).
+Review nativa `review-c3e28619ddc02c91` (riesgo y confiabilidad, sobre la migración, la API y el arreglo de Google): aprobada, con 2 hallazgos que no bloquean, resueltos en el último commit. El client dio riesgo medio y no pidió review. Revisión visual en 1440 y 390 px, en claro y oscuro. Gate: shared 284, client 374, server 646, E2E 101. Publicado: Neon con la `0012` (respaldo `backup-pre-migrate-20261221-2145`), `production` y `main`.
 
 ---
 

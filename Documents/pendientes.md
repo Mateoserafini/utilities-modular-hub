@@ -17,14 +17,13 @@
 7. Para publicar, en este orden: (1) migraciones nuevas a Neon con `pnpm db:migrate:prod` (crea el respaldo y usa la URL **directa** sin mostrarla); (2) variables nuevas en Vercel; (3) `develop` → `production` por fast-forward y push; (4) igualar `main`.
 8. Neon y Vercel: las CLIs por `npx` (`npx neonctl`, `npx vercel`) ya tienen la sesión iniciada en esta máquina. En Vercel Hobby los logs de ejecución duran cerca de 1 hora: `npx vercel logs --deployment <url> -s 55m --json`.
 9. El CI de GitHub Actions corre `pnpm gate` en cada push a `develop`.
-10. Estado al cierre de la Sesión 14: `production` y `main` en `099297c` (hasta el calendario, CU-20); `develop` suma las categorías de recordatorios (CU-21, migración `0012`), sin publicar. Gate: shared 284, client 374, server 642, E2E 101. Para sumar otro módulo, seguir el checklist "Agregar un módulo" de `CLAUDE.md`.
+10. Estado al cierre de la Sesión 14: `develop`, `production` y `main` iguales, con todo publicado hasta las categorías de recordatorios (CU-21, migración `0012`). Gate: shared 284, client 374, server 646, E2E 101. Para sumar otro módulo, seguir el checklist "Agregar un módulo" de `CLAUDE.md`.
 
 ## Próximos pasos recomendados
 
-1. **Vos: revisión de todo lo publicado en las Sesiones 10 a 13.** No hay ningún casillero confirmado todavía. La guía completa está abajo, en "Revisión en dispositivos" (bloques A a I). Lo primero cuando la retomes: el bloque G, login con Google y subir foto en producción, que los tests locales no cubren.
-2. Cuando la revisión esté bien: borrar las ramas de respaldo de Neon (`backup-pre-migrate-20261215-2334`, `backup-pre-migrate-20261216-1037` y `backup-pre-migrate-20261216-1123`) y la copia local de la Sesión 12 (`git stash list`, "session 12 safety snapshot").
-3. Publicar las categorías de recordatorios (CU-21): están en `develop`. Primero la migración `0012` con `pnpm db:migrate:prod` y después `develop` a `production` y `main`. No hay variables nuevas.
-4. Los hallazgos de Media que quedan y después Baja.
+1. **Vos: revisión de todo lo publicado en las Sesiones 10 a 14.** No hay ningún casillero confirmado todavía. La guía completa está abajo, en "Revisión en dispositivos" (bloques A a I). Lo primero cuando la retomes: el bloque G, login con Google y subir foto en producción, que los tests locales no cubren.
+2. Cuando la revisión esté bien: borrar las ramas de respaldo de Neon (`backup-pre-migrate-20261215-2334`, `backup-pre-migrate-20261216-1037`, `backup-pre-migrate-20261216-1123` y `backup-pre-migrate-20261221-2145`) y la copia local de la Sesión 12 (`git stash list`, "session 12 safety snapshot").
+3. Los hallazgos de Media que quedan y después Baja.
 
 ## Revisión en dispositivos
 
@@ -82,7 +81,7 @@ Perfil → "Qué avisos recibir". Las preferencias son de la cuenta: valen para 
 - [ ] Pedirlo dos veces seguidas → el segundo no manda otro mail (espera de 60 s) y el link del primero sigue sirviendo.
 - [ ] Un link ya usado muestra el error de link inválido con la opción de pedir otro.
 
-### I. Categorías de recordatorios (PC y un celular; cuando estén publicadas)
+### I. Categorías de recordatorios (PC y un celular)
 
 - [ ] Tu cuenta ya tiene Salud, Trabajo, Casa, Pagos y Personal, y tus recordatorios anteriores siguen igual, sin categoría.
 - [ ] Elegir la categoría al crear y al editar un recordatorio; en la Lista y el Resumen se ve el color con el nombre.
@@ -147,11 +146,6 @@ Nada abierto con prioridad alta.
 - **`rate_limits` solo se purga en el tick de QStash:** si QStash deja de llamar, la tabla crece. _Propuesta:_ aceptarlo o volver a un purge ocasional en la request.
 - **CSP sin fase de prueba:** se publicó directo (sin `Content-Security-Policy-Report-Only`); un dominio faltante se vería como algo roto. Revisar la consola del navegador en producción.
 - **HSTS con `includeSubDomains`:** cualquier subdominio de `matuserafini.com` sin HTTPS quedaría inaccesible.
-
-### Categorías de recordatorios (review `review-c3e28619ddc02c91`, no bloquean)
-
-- **Eliminar una categoría justo mientras se guarda un recordatorio con ella** puede responder `500` en vez de `400`. Dónde: `reminders.service.ts` (`assertOwnCategory`). _Propuesta:_ traducir la violación de clave foránea al mismo `400`.
-- **Dos primeros ingresos simultáneos con la misma cuenta de Google** entran los dos desde `bb3928e`; lo cubre el test que ya existía (TST-047), que depende del orden real de los pedidos. _Propuesta:_ un test que fuerce el orden.
 
 ## Deuda técnica asumida (tapones a revisar)
 
