@@ -422,3 +422,27 @@ describe('monto convertido fuera de rango (NUMERIC(14,2))', () => {
     expect(await listOf(s.auth)).toEqual([JSON.parse(JSON.stringify(tx))]);
   });
 });
+
+describe('PATCH con cotización manual en moneda base', () => {
+  const MESSAGE = 'Un movimiento en la moneda base no lleva cotización.';
+
+  async function patchAndExpectRejection(currency: 'ARS' | 'USD', body: object) {
+    const s = await session();
+    const tx = txOf(await usd(s, { currency }));
+    const res = await request(app).patch(`${BASE}/${tx.id}`).set(s.auth).send(body);
+    expect(res.status).toBe(400);
+    expect(apiErrorSchema.parse(res.body).error).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      message: MESSAGE,
+    });
+    expect((await listOf(s.auth))[0]).toEqual(tx);
+  }
+
+  it('sobre un movimiento en moneda base → 400 y no cambia nada', async () => {
+    await patchAndExpectRejection('ARS', { exchangeRate: '5', amount: '99' });
+  });
+
+  it('al pasar de USD a la moneda base → 400 y no cambia nada', async () => {
+    await patchAndExpectRejection('USD', { currency: 'ARS', exchangeRate: '5' });
+  });
+});

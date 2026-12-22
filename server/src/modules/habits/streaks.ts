@@ -27,17 +27,18 @@ export function isTargetDay(frequency: Frequency, date: string): boolean {
   return frequency.targetDays.includes(isoWeekday(date));
 }
 
-function previousTarget(frequency: Frequency, date: string): string {
-  let d = addDays(date, -1);
-  while (!isTargetDay(frequency, d)) d = addDays(d, -1);
+/**
+ * Día objetivo más cercano hacia atrás (-1) o adelante (1). Los días se repiten cada semana: con
+ * datos corruptos (ningún día válido) se corta a los 7 pasos en lugar de no terminar.
+ */
+function adjacentTarget(frequency: Frequency, date: string, step: 1 | -1): string {
+  let d = addDays(date, step);
+  for (let i = 1; i < 7 && !isTargetDay(frequency, d); i++) d = addDays(d, step);
   return d;
 }
 
-function nextTarget(frequency: Frequency, date: string): string {
-  let d = addDays(date, 1);
-  while (!isTargetDay(frequency, d)) d = addDays(d, 1);
-  return d;
-}
+const previousTarget = (frequency: Frequency, date: string) => adjacentTarget(frequency, date, -1);
+const nextTarget = (frequency: Frequency, date: string) => adjacentTarget(frequency, date, 1);
 
 export function computeStreaks(
   frequency: Frequency,

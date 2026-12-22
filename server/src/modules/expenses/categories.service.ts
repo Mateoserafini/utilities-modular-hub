@@ -1,7 +1,7 @@
 import type { Category, TransactionType } from '@hub/shared';
 import { createCategoryInputSchema, updateCategoryInputSchema } from '@hub/shared';
 import type { z } from 'zod';
-import { getDb, isUniqueViolation } from '../../config/db';
+import { getDb, isForeignKeyViolation, isUniqueViolation } from '../../config/db';
 import { ConflictError, NotFoundError } from '../../core/errors/app-error';
 import * as repo from './categories.repository';
 
@@ -10,6 +10,7 @@ type UpdateInput = z.output<typeof updateCategoryInputSchema>;
 
 const NOT_FOUND = 'Categoría no encontrada.';
 const DUPLICATE = 'Ya tenés una categoría activa con ese nombre.';
+const IN_USE = 'La categoría recibió un movimiento mientras se eliminaba. Volvé a intentar.';
 
 export function toCategory(row: repo.CategoryRow): Category {
   return {
@@ -58,11 +59,19 @@ export async function deleteCategory(
   return getDb().transaction(async (tx) => {
     const row = await repo.findActive(tx, userId, id);
     if (!row) throw new NotFoundError(NOT_FOUND);
-    if ((await repo.countTransactions(tx, id)) > 0) {
-      await repo.archive(tx, id);
+    if ((await repo.countTransactions(tx, userId, id)) > 0) {
+      await repo.archive(tx, userId, id);
       return { id, result: 'archived' as const };
     }
-    await repo.hardDelete(tx, id);
+    try {
+      await repo.hardDelete(tx, userId, id);
+    } catch (err) {
+      // Entró un movimiento entre el conteo y el borrado; al reintentar se archiva.
+      if (isForeignKeyViolation(err, 'transactions_category_id_expense_categories_id_fk')) {
+        throw new ConflictError(IN_USE);
+      }
+      throw err;
+    }
     return { id, result: 'deleted' as const };
   });
 }

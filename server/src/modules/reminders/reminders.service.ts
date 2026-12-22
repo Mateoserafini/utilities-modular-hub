@@ -187,9 +187,17 @@ export async function completeReminder(
     if (occurrencesBetween(toSchedule(row), date, date).length === 0) {
       throw new ValidationError([], 'Esa fecha no es una ocurrencia de este recordatorio.');
     }
-    await repo.addCompletion(db, id, date);
+    try {
+      await repo.addCompletion(db, id, date);
+    } catch (err) {
+      // El recordatorio se eliminó entre el control y el alta.
+      if (isForeignKeyViolation(err, 'reminder_completions_reminder_id_reminders_id_fk')) {
+        throw new NotFoundError(NOT_FOUND);
+      }
+      throw err;
+    }
   }
-  return withCompletions(db, (await repo.findOwned(db, userId, id))!, today);
+  return withCompletions(db, await findOrThrow(db, userId, id), today);
 }
 
 export async function undoReminder(
@@ -207,7 +215,7 @@ export async function undoReminder(
     if (!date) throw new ValidationError([], NEEDS_DATE);
     await repo.removeCompletion(db, id, date);
   }
-  return withCompletions(db, (await repo.findOwned(db, userId, id))!, today);
+  return withCompletions(db, await findOrThrow(db, userId, id), today);
 }
 
 function toSchedule(row: repo.ReminderRow) {

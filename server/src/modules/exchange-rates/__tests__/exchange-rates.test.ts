@@ -170,3 +170,32 @@ describe('createDolarApiFetcher', () => {
     });
   });
 });
+
+describe('conversión de la venta a decimal', () => {
+  const pair = { from: 'USD', to: 'ARS', type: 'oficial' } as const;
+  const rateFor = (venta: string) =>
+    createDolarApiFetcher(
+      vi.fn(
+        async () =>
+          new Response(`{"venta":${venta},"fechaActualizacion":"2026-12-09T14:00:00.000Z"}`),
+      ),
+    )(pair);
+
+  it('conserva exactamente hasta 4 decimales', async () => {
+    for (const [venta, rate] of [
+      ['1455', '1455.0000'],
+      ['1656.7', '1656.7000'],
+      ['1520.1234', '1520.1234'],
+      ['0.0001', '0.0001'],
+      ['9999999999.9999', '9999999999.9999'],
+    ] as const) {
+      await expect(rateFor(venta)).resolves.toMatchObject({ rate });
+    }
+  });
+
+  it('rechaza más de 4 decimales, infinito y valores que no entran en NUMERIC(14,4)', async () => {
+    for (const venta of ['1520.12345', '0.00001', '1e999', '1e21', '10000000000']) {
+      await expect(rateFor(venta), venta).rejects.toBeInstanceOf(ZodError);
+    }
+  });
+});

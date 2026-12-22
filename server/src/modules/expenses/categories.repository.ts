@@ -46,26 +46,33 @@ export async function update(db: Executor, userId: string, id: string, changes: 
     .update(expenseCategories)
     .set({ ...changes, updatedAt: new Date() })
     // CU-06: también las archivadas se pueden editar; solo se exige que sean del usuario.
-    .where(and(eq(expenseCategories.userId, userId), eq(expenseCategories.id, id)))
+    .where(owned(userId, id))
     .returning();
   return row;
 }
 
-export async function countTransactions(db: Executor, categoryId: string): Promise<number> {
+export async function countTransactions(
+  db: Executor,
+  userId: string,
+  categoryId: string,
+): Promise<number> {
   const [row] = await db
     .select({ value: count() })
     .from(transactions)
-    .where(eq(transactions.categoryId, categoryId));
+    .where(and(eq(transactions.userId, userId), eq(transactions.categoryId, categoryId)));
   return row?.value ?? 0;
 }
 
-export async function hardDelete(db: Executor, id: string): Promise<void> {
-  await db.delete(expenseCategories).where(eq(expenseCategories.id, id));
+const owned = (userId: string, id: string) =>
+  and(eq(expenseCategories.userId, userId), eq(expenseCategories.id, id));
+
+export async function hardDelete(db: Executor, userId: string, id: string): Promise<void> {
+  await db.delete(expenseCategories).where(owned(userId, id));
 }
 
-export async function archive(db: Executor, id: string): Promise<void> {
+export async function archive(db: Executor, userId: string, id: string): Promise<void> {
   await db
     .update(expenseCategories)
     .set({ archivedAt: new Date(), updatedAt: new Date() })
-    .where(eq(expenseCategories.id, id));
+    .where(owned(userId, id));
 }

@@ -60,37 +60,36 @@ export async function logDates(db: Executor, habitIds: string[]): Promise<Map<st
   return byHabit;
 }
 
-/** Alterna el check-in del día: si existía se borra, si no se crea. Devuelve el estado final. */
-export async function toggleLog(
-  db: Executor,
-  userId: string,
-  habitId: string,
-  logDate: string,
-): Promise<boolean> {
+/** Borra el check-in del día; devuelve si existía. */
+export async function removeLog(db: Executor, habitId: string, logDate: string): Promise<boolean> {
   const removed = await db
     .delete(habitLogs)
     .where(and(eq(habitLogs.habitId, habitId), eq(habitLogs.logDate, logDate)))
     .returning({ id: habitLogs.id });
-  if (removed.length > 0) return false;
-  await db.insert(habitLogs).values({ userId, habitId, logDate }).onConflictDoNothing();
-  return true;
+  return removed.length > 0;
 }
 
-export async function countLogs(db: Executor, habitId: string): Promise<number> {
+export async function addLog(db: Executor, userId: string, habitId: string, logDate: string) {
+  await db.insert(habitLogs).values({ userId, habitId, logDate }).onConflictDoNothing();
+}
+
+export async function countLogs(db: Executor, userId: string, habitId: string): Promise<number> {
   const [row] = await db
     .select({ value: count() })
     .from(habitLogs)
-    .where(eq(habitLogs.habitId, habitId));
+    .where(and(eq(habitLogs.userId, userId), eq(habitLogs.habitId, habitId)));
   return row?.value ?? 0;
 }
 
-export async function hardDelete(db: Executor, id: string): Promise<void> {
-  await db.delete(habits).where(eq(habits.id, id));
+const owned = (userId: string, id: string) => and(eq(habits.userId, userId), eq(habits.id, id));
+
+export async function hardDelete(db: Executor, userId: string, id: string): Promise<void> {
+  await db.delete(habits).where(owned(userId, id));
 }
 
-export async function archive(db: Executor, id: string): Promise<void> {
+export async function archive(db: Executor, userId: string, id: string): Promise<void> {
   await db
     .update(habits)
     .set({ archivedAt: new Date(), updatedAt: new Date() })
-    .where(eq(habits.id, id));
+    .where(owned(userId, id));
 }

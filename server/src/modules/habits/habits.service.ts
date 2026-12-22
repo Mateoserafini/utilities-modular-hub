@@ -6,11 +6,11 @@ import {
   type Habit,
 } from '@hub/shared';
 import type { z } from 'zod';
-import { getDb, type Executor } from '../../config/db';
+import { getDb, isForeignKeyViolation, type Executor } from '../../config/db';
 import { NotFoundError, UnauthorizedError, ValidationError } from '../../core/errors/app-error';
 import { findUser } from '../users/users.repository';
 import * as repo from './habits.repository';
-import { computeStreaks, weekMatrix } from './streaks';
+import { computeStreaks, isTargetDay, weekMatrix } from './streaks';
 
 type CreateInput = z.output<typeof createHabitInputSchema>;
 type UpdateInput = z.output<typeof updateHabitInputSchema>;
@@ -18,11 +18,13 @@ export type Clock = () => Date;
 
 const NOT_FOUND = 'Hábito no encontrado.';
 
+const frequencyOf = (row: repo.HabitRow) => ({
+  frequencyType: row.frequencyType as FrequencyType,
+  targetDays: row.targetDays,
+});
+
 function toHabit(row: repo.HabitRow, dates: string[], referenceDate: string): Habit {
-  const frequency = {
-    frequencyType: row.frequencyType as FrequencyType,
-    targetDays: row.targetDays,
-  };
+  const frequency = frequencyOf(row);
   return {
     id: row.id,
     name: row.name,
@@ -55,7 +57,11 @@ export async function listHabits(
   now: Clock,
 ): Promise<{ data: Habit[]; meta: { date: string } }> {
   const db = getDb();
-  const referenceDate = date ?? (await userToday(db, userId, now));
+  const today = await userToday(db, userId, now);
+  const referenceDate = date ?? today;
+  if (referenceDate > today) {
+    throw new ValidationError([], 'No podés consultar un día que todavía no llegó.');
+  }
   const rows = await repo.listActive(db, userId);
   const dates = await repo.logDates(
     db,
@@ -111,7 +117,21 @@ export async function toggleHabit(
     throw new ValidationError([], 'No podés marcar un día que todavía no llegó.');
   const habit = await repo.findActive(db, userId, id);
   if (!habit) throw new NotFoundError(NOT_FOUND);
-  await repo.toggleLog(db, userId, id, logDate);
+  // Desmarcar siempre se puede: hay marcas viejas guardadas en días que no tocan.
+  if (!(await repo.removeLog(db, id, logDate))) {
+    if (!isTargetDay(frequencyOf(habit), logDate)) {
+      throw new ValidationError([], 'Ese día no le toca a este hábito.');
+    }
+    try {
+      await repo.addLog(db, userId, id, logDate);
+    } catch (err) {
+      // El hábito se eliminó entre el control y el alta.
+      if (isForeignKeyViolation(err, 'habit_logs_habit_id_habits_id_fk')) {
+        throw new NotFoundError(NOT_FOUND);
+      }
+      throw err;
+    }
+  }
   return withState(db, habit, today);
 }
 
@@ -123,11 +143,11 @@ export async function deleteHabit(
   return getDb().transaction(async (tx) => {
     const habit = await repo.findActive(tx, userId, id);
     if (!habit) throw new NotFoundError(NOT_FOUND);
-    if ((await repo.countLogs(tx, id)) > 0) {
-      await repo.archive(tx, id);
+    if ((await repo.countLogs(tx, userId, id)) > 0) {
+      await repo.archive(tx, userId, id);
       return { id, result: 'archived' as const };
     }
-    await repo.hardDelete(tx, id);
+    await repo.hardDelete(tx, userId, id);
     return { id, result: 'deleted' as const };
   });
 }

@@ -9,10 +9,8 @@ import {
 import { requireAuth } from '../../core/middleware/auth-jwt';
 import { requireVerified } from '../../core/middleware/require-verified';
 import { validateBody, validateParams } from '../../core/middleware/validate';
-import { monthlyReportQuerySchema } from '@hub/shared';
-import { getUserId } from '../../core/middleware/auth-jwt';
 import * as categories from './categories.controller';
-import { monthlyReport } from './reports.service';
+import { createReportsController } from './reports.controller';
 import { createTransactionsController } from './transactions.controller';
 import type { RateFetcher } from '../exchange-rates/dolar-api';
 import type { Clock } from './transactions.service';
@@ -22,6 +20,7 @@ const idParams = validateParams(z.object({ id: z.uuid({ message: 'Id inválido.'
 export function createExpensesRouter(options: { now: Clock; rateFetcher: RateFetcher }): Router {
   const router = Router();
   const transactions = createTransactionsController(options.now, options.rateFetcher);
+  const reports = createReportsController(options.now);
   router.use(requireAuth, requireVerified);
 
   router.get('/categories', categories.list);
@@ -43,9 +42,6 @@ export function createExpensesRouter(options: { now: Clock; rateFetcher: RateFet
     transactions.update,
   );
   router.delete('/transactions/:id', idParams, transactions.remove);
-  router.get('/reports/monthly', async (req, res) => {
-    const query = monthlyReportQuerySchema.parse(req.query);
-    res.json({ data: await monthlyReport(getUserId(req), query, options.now) });
-  });
+  router.get('/reports/monthly', reports.monthly);
   return router;
 }

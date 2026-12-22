@@ -380,3 +380,47 @@ describe('DELETE /habits/:id', () => {
     expect((await request(app).delete(`${BASE}/${habit.id}`).set(beto)).status).toBe(404);
   });
 });
+
+describe('fechas futuras y días que no tocan', () => {
+  // "Hoy" del usuario es el miércoles 9/12/2026.
+  const onlyMonday = { name: 'Gym', frequencyType: 'weekdays', targetDays: [1] };
+  const doneDates = async (auth: Auth) =>
+    (await list(auth)).data[0]!.week.filter((d) => d.done).map((d) => d.date);
+
+  it('GET ?date= posterior a "hoy" del usuario → 400; el de hoy se acepta', async () => {
+    const auth = await session();
+    const res = await request(app).get(`${BASE}?date=2026-12-10`).set(auth);
+    expect(res.status).toBe(400);
+    expect(apiErrorSchema.parse(res.body).error).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      message: 'No podés consultar un día que todavía no llegó.',
+    });
+    expect((await list(auth, '?date=2026-12-09')).meta.date).toBe('2026-12-09');
+  });
+
+  it('marcar un día que no le toca (con o sin fecha) → 400 y no guarda nada', async () => {
+    const auth = await session();
+    const habit = habitOf(await create(auth, onlyMonday));
+    for (const body of [{}, { date: '2026-12-08' }]) {
+      const res = await toggle(auth, habit.id, body);
+      expect(res.status).toBe(400);
+      expect(apiErrorSchema.parse(res.body).error).toMatchObject({
+        code: 'VALIDATION_ERROR',
+        message: 'Ese día no le toca a este hábito.',
+      });
+    }
+    expect(await doneDates(auth)).toEqual([]);
+
+    expect((await toggle(auth, habit.id, { date: '2026-12-07' })).status).toBe(200);
+    expect(await doneDates(auth)).toEqual(['2026-12-07']);
+  });
+
+  it('se puede desmarcar una marca vieja guardada en un día que hoy no toca', async () => {
+    const auth = await session();
+    const habit = habitOf(await create(auth, { name: 'Gym' }));
+    await toggle(auth, habit.id, { date: '2026-12-08' });
+    await request(app).patch(`${BASE}/${habit.id}`).set(auth).send(onlyMonday);
+    expect((await toggle(auth, habit.id, { date: '2026-12-08' })).status).toBe(200);
+    expect(await doneDates(auth)).toEqual([]);
+  });
+});

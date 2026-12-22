@@ -113,3 +113,13 @@ describe('weekMatrix', () => {
     ]);
   });
 });
+
+describe('datos corruptos en la base', () => {
+  it('días objetivo que no existen en la semana no cuelgan el cálculo: rachas en 0', () => {
+    for (const targetDays of [[0], [8, 9]]) {
+      expect(
+        computeStreaks({ frequencyType: 'weekdays', targetDays }, ['2026-12-07'], '2026-12-09'),
+      ).toEqual({ currentStreak: 0, bestStreak: 0 });
+    }
+  });
+});

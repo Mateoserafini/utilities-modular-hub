@@ -12,7 +12,7 @@ import {
   type TransactionType,
 } from '@hub/shared';
 import type { z } from 'zod';
-import { getDb, type Executor } from '../../config/db';
+import { getDb, isForeignKeyViolation, type Executor } from '../../config/db';
 import { NotFoundError, UnauthorizedError, ValidationError } from '../../core/errors/app-error';
 import type { RateFetcher } from '../exchange-rates/dolar-api';
 import { getRate } from '../exchange-rates/exchange-rates.service';
@@ -26,6 +26,7 @@ type ListQuery = z.output<typeof transactionListQuerySchema>;
 export type Clock = () => Date;
 
 const NOT_FOUND = 'Movimiento no encontrado.';
+const NO_CATEGORY = 'Categoría no encontrada.';
 
 function toTransaction(row: NonNullable<Awaited<ReturnType<typeof repo.findOne>>>): Transaction {
   const { tx, category } = row;
@@ -65,12 +66,24 @@ async function requireCategory(
   type: TransactionType,
 ): Promise<void> {
   const category = await categories.findActive(db, userId, categoryId);
-  if (!category) throw new NotFoundError('Categoría no encontrada.');
+  if (!category) throw new NotFoundError(NO_CATEGORY);
   if (category.type !== type) {
     throw new ValidationError(
       [],
       `La categoría no corresponde a un ${type === 'expense' ? 'gasto' : 'ingreso'}.`,
     );
+  }
+}
+
+/** La categoría pudo eliminarse entre el control y el guardado: mismo 404 que una inexistente. */
+async function guardCategory<T>(action: () => Promise<T>): Promise<T> {
+  try {
+    return await action();
+  } catch (err) {
+    if (isForeignKeyViolation(err, 'transactions_category_id_expense_categories_id_fk')) {
+      throw new NotFoundError(NO_CATEGORY);
+    }
+    throw err;
   }
 }
 
@@ -172,17 +185,19 @@ export async function createTransaction(
   );
   assertBaseAmountFits(input.amount, snapshot.exchangeRate);
 
-  const id = await repo.insert(db, userId, {
-    type: input.type,
-    categoryId: input.categoryId,
-    description: input.description,
-    amount: input.amount,
-    currency,
-    baseCurrency: user.baseCurrency,
-    ...snapshot,
-    isRecurring: input.isRecurring,
-    occurredAt: input.occurredAt ?? todayInTimeZone(user.timezone, now()),
-  });
+  const id = await guardCategory(() =>
+    repo.insert(db, userId, {
+      type: input.type,
+      categoryId: input.categoryId,
+      description: input.description,
+      amount: input.amount,
+      currency,
+      baseCurrency: user.baseCurrency,
+      ...snapshot,
+      isRecurring: input.isRecurring,
+      occurredAt: input.occurredAt ?? todayInTimeZone(user.timezone, now()),
+    }),
+  );
   return load(db, userId, id);
 }
 
@@ -220,6 +235,9 @@ export async function updateTransaction(
     await requireCategory(db, userId, categoryId, type);
   }
   const currency = input.currency ?? tx.currency;
+  if (input.exchangeRate !== undefined && currency === tx.baseCurrency) {
+    throw new ValidationError([], 'Un movimiento en la moneda base no lleva cotización.');
+  }
   // La moneda base es la del momento del registro: no cambia aunque el usuario cambie la suya.
   const recompute =
     input.currency !== undefined ||
@@ -245,17 +263,19 @@ export async function updateTransaction(
   const amount = input.amount ?? tx.amount;
   assertBaseAmountFits(amount, snapshot.exchangeRate);
 
-  await repo.update(db, userId, id, {
-    type,
-    categoryId,
-    description: input.description !== undefined ? input.description : tx.description,
-    amount,
-    currency,
-    baseCurrency: tx.baseCurrency,
-    ...snapshot,
-    isRecurring: input.isRecurring ?? tx.isRecurring,
-    occurredAt: input.occurredAt ?? tx.occurredAt,
-  });
+  await guardCategory(() =>
+    repo.update(db, userId, id, {
+      type,
+      categoryId,
+      description: input.description !== undefined ? input.description : tx.description,
+      amount,
+      currency,
+      baseCurrency: tx.baseCurrency,
+      ...snapshot,
+      isRecurring: input.isRecurring ?? tx.isRecurring,
+      occurredAt: input.occurredAt ?? tx.occurredAt,
+    }),
+  );
   return load(db, userId, id);
 }
 
