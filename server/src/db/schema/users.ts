@@ -11,6 +11,8 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
+import { CARD_PAYMENT_MODES, SUPPORTED_CURRENCIES, THEMES } from '@hub/shared';
+import { oneOfCheck } from './checks';
 
 const timestamps = {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -44,6 +46,9 @@ export const users = pgTable(
     index('users_demo_expires_at_idx')
       .on(t.demoExpiresAt)
       .where(sql`${t.demoExpiresAt} is not null`),
+    oneOfCheck('users_base_currency_check', t.baseCurrency, SUPPORTED_CURRENCIES),
+    oneOfCheck('users_theme_check', t.theme, THEMES),
+    oneOfCheck('users_card_payment_mode_check', t.cardPaymentMode, CARD_PAYMENT_MODES),
   ],
 );
 

@@ -11,6 +11,8 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
+import { FREQUENCY_TYPES } from '@hub/shared';
+import { oneOfCheck } from './checks';
 import { users } from './users';
 
 export const habits = pgTable(
@@ -32,7 +34,10 @@ export const habits = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('habits_user_id_idx').on(t.userId)],
+  (t) => [
+    index('habits_user_id_idx').on(t.userId),
+    oneOfCheck('habits_frequency_type_check', t.frequencyType, FREQUENCY_TYPES),
+  ],
 );
 
 export const habitLogs = pgTable(

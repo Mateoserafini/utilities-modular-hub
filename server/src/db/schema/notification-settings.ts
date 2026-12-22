@@ -10,6 +10,7 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
+import { oneOfCheck } from './checks';
 import { users } from './users';
 
 // Qué avisos recibe cada usuario (CU-18). Sin fila valen los valores por defecto.
@@ -51,5 +52,11 @@ export const notificationDeliveries = pgTable(
   (t) => [
     primaryKey({ columns: [t.userId, t.kind, t.refKey] }),
     index('notification_deliveries_created_at_idx').on(t.createdAt),
+    // Los de `DeliveryKind` (notifications/alerts.repository.ts).
+    oneOfCheck('notification_deliveries_kind_check', t.kind, [
+      'reminder',
+      'expenses_nudge',
+      'habits_nudge',
+    ]),
   ],
 );

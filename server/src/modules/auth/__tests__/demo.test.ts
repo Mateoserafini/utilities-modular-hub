@@ -98,7 +98,7 @@ describe('POST /api/v1/auth/demo', () => {
       .set('Authorization', `Bearer ${accessToken}`);
     expect(me.status).toBe(200);
     expect(me.body.data.user.demoExpiresAt).toBe(user.demoExpiresAt);
-    expect(me.body.data.modules).toHaveLength(5);
+    expect(me.body.data.modules).toHaveLength(6);
   });
 
   it('cada pedido crea un usuario nuevo y un usuario real no tiene demoExpiresAt', async () => {

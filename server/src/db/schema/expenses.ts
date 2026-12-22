@@ -13,7 +13,8 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
-import type { CardRateDetails } from '@hub/shared';
+import { type CardRateDetails, SUPPORTED_CURRENCIES, TRANSACTION_TYPES } from '@hub/shared';
+import { oneOfCheck } from './checks';
 import { users } from './users';
 
 export const expenseCategories = pgTable(
@@ -40,6 +41,7 @@ export const expenseCategories = pgTable(
     uniqueIndex('expense_categories_active_name_unique')
       .on(t.userId, t.type, sql`lower(${t.name})`)
       .where(sql`${t.archivedAt} is null`),
+    oneOfCheck('expense_categories_type_check', t.type, TRANSACTION_TYPES),
   ],
 );
 
@@ -73,5 +75,8 @@ export const transactions = pgTable(
     index('transactions_user_id_occurred_at_idx').on(t.userId, t.occurredAt.desc()),
     index('transactions_category_id_idx').on(t.categoryId),
     check('transactions_amount_positive', sql`${t.amount} > 0`),
+    oneOfCheck('transactions_type_check', t.type, TRANSACTION_TYPES),
+    oneOfCheck('transactions_currency_check', t.currency, SUPPORTED_CURRENCIES),
+    oneOfCheck('transactions_base_currency_check', t.baseCurrency, SUPPORTED_CURRENCIES),
   ],
 );
