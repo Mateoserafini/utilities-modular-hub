@@ -1,0 +1,25 @@
+{
+  "arrangement": "free",
+  "positions": {
+    "system": {
+      "x": 0,
+      "y": 0
+    },
+    "01-filas.html": {
+      "x": 2843,
+      "y": 193
+    },
+    "01-filas-celular.html": {
+      "x": 4363,
+      "y": 193
+    },
+    "02-celular-fijo.html": {
+      "x": 4833,
+      "y": 193
+    },
+    "03-tarjetas.html": {
+      "x": 6353,
+      "y": 193
+    }
+  }
+}

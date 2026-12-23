@@ -1,0 +1,25 @@
+{
+  "arrangement": "free",
+  "positions": {
+    "system": {
+      "x": 0,
+      "y": 0
+    },
+    "01-una-lista.html": {
+      "x": 1683,
+      "y": 158
+    },
+    "01-una-lista-celular.html": {
+      "x": 3203,
+      "y": 158
+    },
+    "02-tres-bloques.html": {
+      "x": 3673,
+      "y": 158
+    },
+    "03-agenda.html": {
+      "x": 5193,
+      "y": 158
+    }
+  }
+}

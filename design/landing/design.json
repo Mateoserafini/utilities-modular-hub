@@ -1,0 +1,35 @@
+{
+  "title": "Landing pública: tres formas de mostrar la app",
+  "brief": "La página que ve alguien sin sesión: \"Probar sin registrarte\" con más peso, una sección \"Así se usa\" de cinco pasos, cómo empezar, quién ve tus datos (con la aclaración de Grupos) y un llamado final. Cada maqueta tiene un selector de tema claro u oscuro. La app real usa la tipografía Chillax; acá se ve la letra del sistema porque las maquetas no pueden cargar fuentes, así que esa diferencia es esperada (dentro de las capturas sí se ve Chillax). Las capturas son recortes de la app real; la pantalla de inicio nueva y las calculadoras están dibujadas. Los botones no llevan a ningún lado.",
+  "feature": "odd/tasks/home-and-landing.md",
+  "artboards": [
+    {
+      "file": "01-filas.html",
+      "title": "Recomendada · Filas de texto e imagen",
+      "tradeoff": "Se entiende bajando, sin tocar nada, y funciona igual en cualquier pantalla. A cambio, es más larga que la de tarjetas.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "01-filas-celular.html",
+      "title": "Recomendada en el celular",
+      "tradeoff": "La misma maqueta a 390 px: cada paso es texto y debajo su captura.",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "file": "02-celular-fijo.html",
+      "title": "Pasos numerados con celular fijo",
+      "tradeoff": "En la compu el celular queda quieto y va cambiando mientras bajás, se siente como un recorrido. A cambio, hay que bajar bastante más, depende de un efecto y en el celular se ve casi igual que las filas.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "03-tarjetas.html",
+      "title": "Tarjetas con captura grande",
+      "tradeoff": "Los cinco pasos se ven casi de una mirada. A cambio, las capturas aparecen recortadas y el orden de los pasos se nota menos.",
+      "width": 1440,
+      "height": 900
+    }
+  ]
+}

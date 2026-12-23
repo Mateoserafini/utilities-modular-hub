@@ -1,0 +1,35 @@
+{
+  "title": "Inicio con sesión: tres formas de ordenarlo",
+  "brief": "La pantalla de inicio de una persona con cuenta: primero \"Hoy\" (vencidos, recordatorios y hábitos), después el mes, Grupos y las calculadoras. Cada maqueta tiene un selector de tema claro u oscuro. La app real usa la tipografía Chillax; acá se ve la letra del sistema porque las maquetas no pueden cargar fuentes, así que esa diferencia es esperada. El botón flotante \"+\" no está dibujado: se corrige en otra tarea. Solo se muestran los módulos activados.",
+  "feature": "odd/tasks/home-and-landing.md",
+  "artboards": [
+    {
+      "file": "01-una-lista.html",
+      "title": "Recomendada · Una sola lista de Hoy",
+      "tradeoff": "Todo lo de hoy se despacha en una sola lista, con los vencidos arriba y la plata a la vista al costado. A cambio, recordatorios y hábitos quedan mezclados y hay que leer la línea de abajo para distinguirlos. Arriba se puede ver como: con datos, primeros pasos, demo, vacío, cargando y error.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "01-una-lista-celular.html",
+      "title": "Recomendada en el celular",
+      "tradeoff": "La misma maqueta a 390 px: todo en una columna, con Hoy primero.",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "file": "02-tres-bloques.html",
+      "title": "Hoy en tres bloques",
+      "tradeoff": "Vencidos, recordatorios y hábitos se distinguen de un vistazo y los hábitos son fichas grandes. A cambio, en el celular ocupa más alto y la plata queda más abajo.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "03-agenda.html",
+      "title": "Agenda del día",
+      "tradeoff": "Se lee como el día en orden de horarios. A cambio, lo que no tiene hora queda amontonado al final y la plata siempre hay que bajar a buscarla.",
+      "width": 1440,
+      "height": 900
+    }
+  ]
+}

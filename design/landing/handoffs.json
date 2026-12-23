@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "chosen": "01-filas.html",
+  "handoffs": {
+    "01-filas.html": {
+      "status": "sent",
+      "queued": false,
+      "sentAt": "2026-12-23T23:46:35.449Z",
+      "startedAt": null,
+      "implementedAt": null,
+      "feature": "odd/tasks/home-and-landing.md"
+    }
+  }
+}
