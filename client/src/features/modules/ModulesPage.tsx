@@ -72,7 +72,7 @@ export function ModulesPage() {
           <QueryError message="No se pudieron cargar los módulos." onRetry={() => void refetch()} />
         </div>
       ) : (
-        <div className="max-w-xl divide-y divide-line card px-4">
+        <div data-hide-fab="" className="max-w-xl divide-y divide-line card px-4">
           {MODULES.map(({ key, label, description, icon: Icon }) => (
             <div key={key} className="flex items-center gap-3">
               <span className="grid size-10 shrink-0 place-items-center rounded-stock bg-sunken text-ink-muted">

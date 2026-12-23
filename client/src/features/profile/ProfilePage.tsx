@@ -124,6 +124,10 @@ function ProfileForm({ me }: { me: Me }) {
           options={zones}
           onChange={(v) => set('timezone', v)}
         />
+        {/* En el teléfono el select recorta los nombres largos. */}
+        <p aria-hidden className="text-sm break-all text-ink-muted sm:hidden">
+          {form.timezone}
+        </p>
         <Button
           type="button"
           variant="ghost"
@@ -175,7 +179,7 @@ export function ProfilePage() {
         Los gastos nuevos usan tu moneda base; los hábitos, tu zona horaria.
       </PageHeader>
       {data ? (
-        <div className="flex max-w-xl flex-col gap-6">
+        <div data-hide-fab="" className="flex max-w-xl flex-col gap-6">
           <section aria-label="Cuenta" className="card flex flex-col gap-6 p-6">
             <AvatarField user={data.user} />
             <ProfileForm me={data} />

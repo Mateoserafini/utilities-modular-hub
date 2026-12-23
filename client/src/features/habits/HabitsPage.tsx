@@ -133,7 +133,7 @@ function HabitCard({
                 day.done
                   ? `stock-pressed ${inkClass(habit.color)}`
                   : day.target
-                    ? 'stock text-ink-muted hover:text-ink'
+                    ? 'stock border border-ink-muted/70 text-ink-muted hover:text-ink'
                     : 'border border-dashed border-edge text-ink-muted'
               } ${isToday ? 'ring-2 ring-ink/40 ring-offset-1 ring-offset-surface' : ''}`}
               style={day.done ? pressedOn(habit.color) : undefined}
