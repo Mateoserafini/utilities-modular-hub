@@ -1,6 +1,7 @@
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { sql } from 'drizzle-orm';
 import pg from 'pg';
+import { logError } from '../core/errors/log-error';
 import * as schema from '../db/schema/index';
 import { getEnv } from './env';
 
@@ -17,9 +18,7 @@ export function createDb(connectionString: string): Db {
     statement_timeout: TIMEOUT_MS,
   });
   // Un cliente inactivo cortado por el servidor emite 'error'; sin listener tira el proceso.
-  pool.on('error', (err) => {
-    console.error('Error en cliente inactivo de Postgres:', err.message);
-  });
+  pool.on('error', (err) => logError('db.pool_error', err));
   return drizzle(pool, { schema });
 }
 

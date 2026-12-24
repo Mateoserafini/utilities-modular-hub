@@ -2,6 +2,7 @@ import type { ErrorRequestHandler, Response } from 'express';
 import { ZodError } from 'zod';
 import type { ApiError } from '@hub/shared';
 import { AppError } from '../errors/app-error';
+import { logError } from '../errors/log-error';
 
 function send(res: Response, status: number, body: ApiError['error']): void {
   res.status(status).json({ error: body });
@@ -64,6 +65,6 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, next) => {
     });
     return;
   }
-  console.error(err);
+  logError('http.unhandled_error', err);
   send(res, 500, { code: 'INTERNAL_ERROR', message: 'Error interno del servidor.', details: [] });
 };
