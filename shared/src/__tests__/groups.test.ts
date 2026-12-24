@@ -164,6 +164,27 @@ describe('respuestas', () => {
     expect(parsed.data).toEqual(detail);
   });
 
+  it('las monedas con movimientos son opcionales y una clave desconocida no rompe el detalle', () => {
+    const detail = {
+      id: A,
+      name: 'Viaje',
+      isAdmin: false,
+      myMemberId: B,
+      inviteExpiresAt: null,
+      members: [],
+      balances: { ARS: [], USD: [] },
+      transfers: { ARS: [], USD: [] },
+    };
+    // Server anterior: no manda el campo.
+    expect(groupDetailResponseSchema.parse({ data: detail }).data).toEqual(detail);
+    const withField = { ...detail, currenciesWithEntries: ['ARS'] };
+    expect(groupDetailResponseSchema.parse({ data: withField }).data).toEqual(withField);
+    // Client anterior: el esquema no es estricto y descarta lo que no conoce.
+    expect(
+      groupDetailResponseSchema.parse({ data: { ...detail, campoNuevo: ['ARS'] } }).data,
+    ).toEqual(detail);
+  });
+
   it('la lista de movimientos mezcla gastos y pagos', () => {
     const base = {
       id: A,

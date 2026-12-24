@@ -137,6 +137,11 @@ export const groupDetailSchema = z.object({
   members: z.array(groupMemberSchema),
   balances: groupBalancesSchema,
   transfers: groupTransfersSchema,
+  /**
+   * Monedas con algún gasto o pago, aunque sus saldos estén en cero.
+   * Opcional por el client nuevo contra un server anterior (despliegue); el server siempre lo envía.
+   */
+  currenciesWithEntries: z.array(z.enum(GROUP_CURRENCIES)).optional(),
 });
 export type GroupDetail = z.infer<typeof groupDetailSchema>;
 

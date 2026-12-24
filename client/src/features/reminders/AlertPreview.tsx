@@ -5,6 +5,7 @@ import {
   addDays,
   isoDateSchema,
   localDateTimeInTimeZone,
+  reminderAlertMayBeMissed,
   upcomingReminderAlert,
   type Recurrence,
 } from '@hub/shared';
@@ -82,8 +83,10 @@ function Preview({
 
   const off = prefs.data && !(prefs.data.enabled && prefs.data.remindersEnabled);
   const noDevices = devices.data?.length === 0;
+  const reachable = at && !off && !noDevices;
+  const mayMiss = reachable && reminderAlertMayBeMissed(at, now);
   let next: string | null = null;
-  if (at && !off && !noDevices) {
+  if (reachable && !mayMiss) {
     const when = at <= now ? 'en los próximos minutos' : whenText(at, timeZone, now);
     if (prefs.data && devices.data) {
       const count = devices.data.length;
@@ -104,6 +107,11 @@ function Preview({
         </p>
       )}
       {next && <p className="tabular-nums">{next}</p>}
+      {mayMiss && (
+        <p className="text-danger">
+          Ese momento pasó hace rato: puede que no te llegue. Elegí otro aviso u otra hora.
+        </p>
+      )}
       {off && (
         <p className="text-danger">
           Tenés apagados los avisos de recordatorios: no te va a llegar. Prendelos en{' '}

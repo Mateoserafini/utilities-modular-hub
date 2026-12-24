@@ -21,10 +21,13 @@ interface Props {
 export function Balances({ group, entries, onSettle }: Props) {
   const headingId = useId();
   const names = memberNames(group);
-  // Una moneda sin movimientos no se muestra. Una saldada con movimientos a la vista, sí.
+  // Una moneda sin movimientos no se muestra; una saldada, sí. Sin `currenciesWithEntries` (server
+  // anterior) quedan los saldos y los movimientos a la vista.
   const currencies = GROUP_CURRENCIES.filter(
     (c) =>
-      group.balances[c].some((b) => signOf(b.net) !== 0) || entries?.some((e) => e.currency === c),
+      group.currenciesWithEntries?.includes(c) ||
+      group.balances[c].some((b) => signOf(b.net) !== 0) ||
+      entries?.some((e) => e.currency === c),
   );
   const canSettle = (t: GroupTransfer) =>
     group.isAdmin || names.isMe(t.fromMemberId) || names.isMe(t.toMemberId);

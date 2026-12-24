@@ -16,6 +16,8 @@ const NOW = new Date('2026-12-09T19:00:00Z');
 const TWO = [device(), device({ id: '00000000-0000-4000-8000-0000000000d2', endpointHash: 'b' })];
 const PASSED = 'Ese momento ya pasó: no te va a llegar. Elegí otro aviso.';
 const RECURRING_PASSED = 'El de hoy ya pasó; te avisamos desde el próximo.';
+const MAY_MISS =
+  'Ese momento pasó hace rato: puede que no te llegue. Elegí otro aviso u otra hora.';
 
 beforeEach(() => {
   setAccessToken(null);
@@ -74,12 +76,30 @@ describe('Recordatorios: cuándo te avisamos (S2c)', () => {
     expect(await preview('Te avisamos hoy a las 16:45, en 2 dispositivos.')).toBeInTheDocument();
   });
 
-  it('dentro de los últimos 15 minutos todavía llega', async () => {
+  it('con menos de 10 minutos de atraso todavía llega', async () => {
     const { fill } = await openForm({ devices: [device()] });
-    fill('2026-12-09', '16:01');
+    fill('2026-12-09', '16:06');
     expect(
       await preview('Te avisamos en los próximos minutos, en 1 dispositivo.'),
     ).toBeInTheDocument();
+  });
+
+  it('de hace 9 minutos sale seguro; de hace 10 a 14, puede no llegar', async () => {
+    const { fill, form, user, posts } = await openForm({ devices: [device()] });
+    const SOON = 'Te avisamos en los próximos minutos, en 1 dispositivo.';
+    // Aviso 15:51.
+    fill('2026-12-09', '16:06');
+    expect(await preview(SOON)).toBeInTheDocument();
+    expect(screen.queryByText(MAY_MISS)).not.toBeInTheDocument();
+    // Avisos 15:50 y 15:46.
+    for (const time of ['16:05', '16:01']) {
+      fill('2026-12-09', time);
+      expect(await preview(MAY_MISS)).toBeInTheDocument();
+      expect(screen.queryByText(/Te avisamos/)).not.toBeInTheDocument();
+    }
+    await user.type(within(form).getByLabelText('Título'), 'Justo');
+    await user.click(within(form).getByRole('button', { name: 'Agregar' }));
+    await waitFor(() => expect(posts).toHaveLength(1));
   });
 
   it('único ya pasado: lo avisa antes de guardar y no bloquea el guardado', async () => {

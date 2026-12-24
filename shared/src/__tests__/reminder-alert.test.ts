@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { upcomingReminderAlert } from '../index';
+import { reminderAlertMayBeMissed, upcomingReminderAlert } from '../index';
 
 const BA = 'America/Argentina/Buenos_Aires'; // UTC-3, sin horario de verano.
 // Miércoles 9/12/2026, 16:00 en Buenos Aires.
@@ -85,5 +85,18 @@ describe('upcomingReminderAlert', () => {
       at: null,
       passed: false,
     });
+  });
+});
+
+describe('reminderAlertMayBeMissed', () => {
+  const agedSeconds = (seconds: number) =>
+    reminderAlertMayBeMissed(new Date(NOW.getTime() - seconds * 1000), NOW);
+
+  it('un aviso futuro o de hace menos de 10 minutos sale seguro', () => {
+    expect([-60, 0, 9 * 60, 10 * 60 - 1].map(agedSeconds)).toEqual([false, false, false, false]);
+  });
+
+  it('desde los 10 minutos el próximo tick puede caer fuera de la ventana', () => {
+    expect([10 * 60, 15 * 60 - 1].map(agedSeconds)).toEqual([true, true]);
   });
 });

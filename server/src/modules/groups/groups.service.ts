@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import {
+  GROUP_CURRENCIES,
   GROUP_INVITE_INVALID_MESSAGE,
   GROUP_INVITE_TTL_DAYS,
   GROUP_MAX_ACTIVE_MEMBERS,
@@ -72,6 +73,9 @@ async function buildDetail({ tx, group, me }: GroupContext, now: Date): Promise<
       ARS: simplifyGroupTransfers(balances.ARS),
       USD: simplifyGroupTransfers(balances.USD),
     },
+    currenciesWithEntries: GROUP_CURRENCIES.filter((currency) =>
+      rows.some((row) => row.currency === currency && row.has_entries),
+    ),
   };
 }
 

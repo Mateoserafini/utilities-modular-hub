@@ -129,6 +129,8 @@ export interface BalanceRow extends Record<string, unknown> {
   left: boolean;
   currency: GroupCurrency;
   net: string;
+  /** El miembro tiene algún gasto, parte o pago en esa moneda. */
+  has_entries: boolean;
 }
 
 /**
@@ -148,7 +150,8 @@ export async function netBalances(
   );
   const result = await db.execute<BalanceRow>(sql`
     select m.group_id, m.id as member_id, (m.left_at is not null) as "left", c.currency,
-           round(coalesce(sum(d.delta), 0), 2)::text as net
+           round(coalesce(sum(d.delta), 0), 2)::text as net,
+           count(d.delta) > 0 as has_entries
     from group_members m
     cross join (values ('ARS'), ('USD')) as c(currency)
     left join (

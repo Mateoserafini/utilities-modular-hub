@@ -96,6 +96,18 @@ describe('Grupo: saldos', () => {
     expect(within(pesos).queryByRole('button')).not.toBeInTheDocument();
   });
 
+  it('muestra una moneda saldada que ningún movimiento cargado incluye', async () => {
+    store.detail = detail({ ...zeroBalances(), currenciesWithEntries: ['USD'] });
+    store.entries = [];
+    groupApi(store);
+    await open();
+    const balances = await region('Saldos');
+    const dollars = within(balances).getByRole('group', { name: 'Dólares' });
+    expect(within(dollars).getByText('Están al día.')).toBeInTheDocument();
+    expect(within(balances).queryByRole('group', { name: 'Pesos' })).not.toBeInTheDocument();
+    expect(within(balances).queryByText(/Todavía no hay movimientos/)).not.toBeInTheDocument();
+  });
+
   it('sin movimientos no muestra monedas', async () => {
     store.detail = detail(zeroBalances());
     store.entries = [];

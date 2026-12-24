@@ -206,6 +206,33 @@ describe('gastos y saldos', () => {
   });
 });
 
+describe('monedas con movimientos', () => {
+  const currencies = async () => (await view()).currenciesWithEntries;
+
+  it('incluye una moneda saldada, también si solo tiene pagos, y ninguna sin movimientos', async () => {
+    const { ids } = group;
+    expect(await currencies()).toEqual([]);
+
+    const spent = await addExpense(expense(ids.ana, [ids.ana]));
+    expect(nets(await view())).toEqual({
+      [ids.ana]: '0.00',
+      [ids.beto]: '0.00',
+      [ids.cora]: '0.00',
+    });
+    expect(await currencies()).toEqual(['ARS']);
+
+    const paid = await addPayment(payment(ids.beto, ids.ana, { currency: 'USD' }));
+    expect(await currencies()).toEqual(['ARS', 'USD']);
+
+    expect((await as(group.users.ana).delete(`/${group.id}/expenses/${spent.id}`)).status).toBe(
+      204,
+    );
+    expect(await currencies()).toEqual(['USD']);
+    expect((await as(group.users.ana).delete(`/${group.id}/payments/${paid.id}`)).status).toBe(204);
+    expect(await currencies()).toEqual([]);
+  });
+});
+
 describe('pagos', () => {
   it('saldar mueve los saldos; pagar de más está permitido y da vuelta la deuda', async () => {
     const { ids, users } = group;

@@ -294,6 +294,12 @@ export function classifyReminders<T extends ReminderLike>(
 
 /** Un aviso se manda hasta este retraso: el tick corre cada 5 minutos (CU-18). */
 export const ALERT_WINDOW_MINUTES = 15;
+const ALERT_TICK_MINUTES = 5;
+
+/** Un aviso con tanto retraso puede no salir: el próximo tick puede caer fuera de la ventana. */
+export function reminderAlertMayBeMissed(at: Date, now: Date): boolean {
+  return now.getTime() - at.getTime() >= (ALERT_WINDOW_MINUTES - ALERT_TICK_MINUTES) * 60_000;
+}
 
 /** Instante (ms) en que toca avisar una ocurrencia: su hora local menos la anticipación. */
 export function reminderAlertAt(
