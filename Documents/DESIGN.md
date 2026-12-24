@@ -194,7 +194,7 @@ La paleta se define en espacio **OKLCH** en `client/src/index.css` (mapeada a to
 **Outlier / Mono Font:** `'Geist Mono', ui-monospace, monospace` declarada en `tokens.css` (`--font-outlier`), reservada exclusivamente para código cuando aplique (no para simular estética técnica en la UI cotidiana).
 
 ### Hierarchy
-- **Hero Display (Landing y Balance del Hub):** `600`, `clamp(2.1rem, 8vw, 3.6rem)` / `clamp(1.75rem, 7vw, 2.75rem)`, `line-height: 1.02` a `1.25`, `letter-spacing: -0.03em` (`-0.035em` en balance).
+- **Hero Display (Landing y Balance del Hub):** `600`, `clamp(2.1rem, 8vw, 3.4rem)` (`3.2rem` desde `lg`) / `clamp(1.75rem, 7vw, 2.75rem)`, `line-height: 1.02` a `1.25`, `letter-spacing: -0.03em` (`-0.035em` en balance).
 - **Page Headline (`h1` / `PageHeader`):** `600`, `1.875rem` móvil / `2.25rem` desktop (`text-3xl sm:text-4xl`), `line-height: 1.04`, `letter-spacing: -0.03em`, `text-wrap: balance`.
 - **Section Heading (`h2`):** `600`, `1.125rem` a `1.25rem` (`text-lg` / `text-xl`), `line-height: 1.05`, `letter-spacing: -0.03em`.
 - **Body (`body` / `p`):** `500`, `1rem` (`16px`), `line-height: 1.55`, `text-wrap: pretty`, medida máxima `65ch` en párrafos sin clase.
@@ -211,7 +211,10 @@ La paleta se define en espacio **OKLCH** en `client/src/index.css` (mapeada a to
     - **Reglas del Hub:** una sola lista "Hoy" (vencidos en un recuadro `danger-soft` arriba), después "Primeros pasos", la hoja del mes, Grupos y las calculadoras en una fila de botones `stock`. El orden del DOM es el de lectura. Con una sola columna, el contenedor baja a `max-w-2xl`. Los errores de cada bloque van en un recuadro `danger-soft` con "Reintentar" secundario. En el celular, los controles de ancho completo que caen cerca de la esquina dejan libre la columna del FAB (`max-lg:pr-12`).
   - **Listados y gestión (`/expenses`, `/habits`, `/reminders`):** Columna centrada `max-w-4xl` con `gap-4` (`16px`).
   - **Configuración (`/modules`, `/profile`):** Columna acotada `max-w-xl` (`576px`).
-  - **Landing pública (`/`):** Contenedor `max-w-5xl`, secciones separadas por `gap-16` (`64px`).
+  - **Landing pública (`/`):** Contenedor `max-w-5xl`, secciones separadas por `gap-16` (`64px`): hero, "Así se usa", "Cómo empezar", "Quién ve tus datos" y llamado final.
+    - **Hero:** desde `lg`, dos columnas `7fr / 5fr` (hoja pera y captura del inicio); antes, apiladas. La demo es el botón grande en tinta (`stock-ink`) y las cuentas van con borde de tinta.
+    - **Así se usa:** filas numeradas de texto e imagen; desde `md`, dos columnas que alternan de lado.
+    - **Cómo empezar:** tres tarjetas en fila desde `md`. **Quién ve tus datos:** lista de dos columnas con divisores punteados. **Llamado final:** tarjeta centrada con la demo en `stock-primary`.
   - **Auth (`/login`, `/register`, etc.):** Tarjeta única centrada verticalmente `max-w-md` (`448px`).
 - **Breakpoints activos:** Estándar Tailwind (`sm: 640px`, `lg: 1024px`). En `base.css` existen media queries de tokens en `60rem` y `40rem`.
 
@@ -238,6 +241,7 @@ La paleta se define en espacio **OKLCH** en `client/src/index.css` (mapeada a to
 
 - **Buttons (`client/src/core/components/Button.tsx`):** Tres variantes (`primary` = `stock-primary`, `secondary` = `stock`, `ghost` = texto `ink-muted` con hover `sunken`). Altura mínima `48px` (`min-h-12`), texto `14px` semibold, `disabled:opacity-55 disabled:cursor-not-allowed`.
 - **Cards (`.card`) & Pear Sheet (`.pear-sheet`):** Superficies de papel con `24px` de radio. `pear-sheet` concentra el balance mensual en el Hub y el hero de la Landing. Dentro de la hoja el anillo de foco va en `--color-accent-ink` (el azul casi no se ve sobre el amarillo), salvo dentro de un aviso con fondo propio.
+- **Captura (`Shot`, `features/landing/`):** imagen real de la app en el tema actual (sigue `data-theme`, no la preferencia del sistema), 1x y 2x, con `width`/`height` fijos, `alt` descriptivo y carga diferida salvo la del hero. En los pasos mide hasta `374px`, con radio `24px` y `shadow-card`; la del hero va en un marco de teléfono (`max-w-72`, borde `8px` de `--color-edge`, radio `2.5rem`) con epígrafe.
 - **Inputs & Selects (`.field`, `TextField.tsx`):** Altura mínima `48px`, radio `14px`, borde `1px` al 70 % de `--color-ink-muted`, padding horizontal `14px`, texto `16px` (evita auto-zoom en iOS Safari), foco mediante `outline: 2px solid var(--color-focus); outline-offset: 2px`.
 - **Switch (`Switch.tsx`):** Fila con etiqueta + descripción opcional y control `role="switch"` (`48×28px`, pulgar `20×20px` con transición `translate-x`). Usado en Módulos y Preferencias de notificaciones.
 - **Segmented & Tabs (`TransactionForm`, `HabitForm`, `CategoriesPage`):** Pista `bg-sunken rounded-stock p-1`; opción activa en píldora invertida `bg-ink text-canvas`.

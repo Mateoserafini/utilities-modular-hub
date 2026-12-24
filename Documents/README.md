@@ -17,7 +17,7 @@
 | Reglas para el asistente, cómo agregar un módulo, comandos y publicación   | [`CLAUDE.md`](../CLAUDE.md)            |
 | Puente de reglas y convivencia de skills para Antigravity                  | [`AGENTS.md`](../AGENTS.md)            |
 | Por qué existe la app y su alcance                                         | [`intent.md`](./intent.md)             |
-| Qué hace: datos, API, casos de uso (CU-01 a CU-19) y tests                 | [`spec.md`](./spec.md)                 |
+| Qué hace: datos, API, casos de uso (CU-01 a CU-22) y tests                 | [`spec.md`](./spec.md)                 |
 | Contexto de producto para auditoría y pulido UI/UX                         | [`PRODUCT.md`](./PRODUCT.md)           |
 | Sistema visual **Hum**, tokens OKLCH y reglas de diseño                    | [`DESIGN.md`](./DESIGN.md)             |
 | Qué se hizo y decidió en cada sesión (la más nueva arriba)                 | [`decisiones.md`](./decisiones.md)     |

@@ -39,7 +39,8 @@ A diferencia de apps fragmentadas (una para gastos, otra para hábitos, otra par
 ### Capacidades confirmadas (v1 + Fase 5 implementada en `develop`)
 
 1. **Núcleo, Auth y Demo:** Registro/login con email y contraseña (verificación obligatoria por Resend, recuperación de contraseña con link de 30 min), Google OAuth, sesiones JWT con refresh rotado en cookie `HttpOnly`, y cuenta demo efímera de 24 h (`POST /api/v1/auth/demo`, CU-19) sin conversión directa a cuenta real.
-2. **Resumen (Hub, `/`):** Vista combinada de los módulos activos del usuario: balance del mes en curso, hábitos que tocan hoy con check-in en 1 toque, recordatorios de hoy con aviso de vencidos, y accesos directos a calculadoras.
+2. **Resumen (Hub, `/` con sesión):** Primero lo de hoy, en una sola lista (vencidos, recordatorios y hábitos, con check en 1 toque); después "Primeros pasos" (en la demo, sugerencias para probar), el mes en Gastos, lo que te deben y debés en Grupos y las calculadoras. Solo los módulos activos.
+   - **Landing pública (`/` sin sesión):** muestra la app con capturas reales: la demo como acción principal, "Así se usa" en 5 pasos, "Cómo empezar" y "Quién ve tus datos".
 3. **Gestor de Gastos (`/expenses`, `/expenses/categories`):** Ingresos y gastos manuales con fecha editable y marca de recurrencia mensual; categorías 100 % editables por usuario (sembradas al registrarse, con 40 íconos y color libre, soft-archive si tienen movimientos); multimoneda ARS/USD con cotización oficial cacheada (DolarApi) + impuestos configurables o tasa manual + snapshot histórico; resumen mensual y desglose por categoría.
 4. **Habit Tracker (`/habits`):** Hábitos diarios o en días específicos de la semana, con grupo opcional, 16 íconos y color; check-in táctil para hoy o los últimos 7 días; cálculo de racha actual y mejor racha en zona horaria local.
 5. **Recordatorios (`/reminders`):** Anotador con o sin fecha/hora, notas, recurrencia (único, diario, semanal por días, mensual) y anticipación de aviso push; secciones automáticas *Vencidos*, *Hoy*, *Próximos* y *Sin fecha*; check por ocurrencia.
@@ -67,7 +68,7 @@ A diferencia de apps fragmentadas (una para gastos, otra para hábitos, otra par
 ## Evidence on Hand
 
 - **Aplicación en producción:** `https://modular-hub.matuserafini.com`
-- **Especificación funcional y técnica:** `Documents/spec.md` (CU-01 a CU-19) y `Documents/intent.md`
+- **Especificación funcional y técnica:** `Documents/spec.md` (CU-01 a CU-22) y `Documents/intent.md`
 - **Cuenta demo instantánea:** Datos de muestra reales sembrados por el backend para gastos (ARS y USD), hábitos y recordatorios (CU-19).
 - **Ausencias que no deben fabricarse:** No inventar testimonios de clientes, métricas de usuarios activos, logos de prensa ni tablas de precios SaaS inexistentes.
 
@@ -76,7 +77,7 @@ A diferencia de apps fragmentadas (una para gastos, otra para hábitos, otra par
 1. **Velocidad en tareas diarias:** Las acciones más frecuentes (anotar un gasto, marcar un hábito, tachar un recordatorio) deben resolverse en segundos y con mínima fricción en móvil.
 2. **Modularidad real y reversible:** Cada herramienta se enciende o apaga según la necesidad de la persona, manteniendo intactos sus datos.
 3. **Honestidad numérica y contextual:** Sin redondeos silenciosos engañosos, con desglose transparente de impuestos/tasas y fechas ancladas a la zona horaria real.
-4. **Privacidad y claridad por defecto:** Cada cuenta solo ve sus datos; las calculadoras no guardan nada; la cuenta demo avisa con transparencia su borrado a las 24 h.
+4. **Privacidad y claridad por defecto:** Cada cuenta solo ve sus datos (en Grupos, los miembros comparten los del grupo); las calculadoras no guardan nada; la cuenta demo avisa con transparencia su borrado a las 24 h.
 5. **Calidez táctil sin ruido visual:** Una interfaz amable y con personalidad propia donde cada elemento cumple una función clara.
 
 ## Accessibility & Inclusion

@@ -4,7 +4,7 @@
 >
 > Primero va lo que solo podés hacer vos; después, lo que puede hacer el asistente. Prioridad: **Alta** = antes de publicar lo último o riesgo de seguridad · **Media** = conviene antes de sumar módulos · **Baja** = cuando haya tiempo · **Futuro** = ideas y preparación, sin fecha.
 >
-> Última actualización: Sesión 16.
+> Última actualización: Sesión 17.
 
 ## Solo para vos
 
@@ -14,7 +14,7 @@ En este orden:
 2. **Consola del navegador en producción:** recorrer la app buscando errores de `Content-Security-Policy`. La CSP se publicó sin fase de prueba (sin `Report-Only`): un dominio faltante se vería como algo roto.
 3. Cuando la revisión esté bien: borrar las ramas de respaldo de Neon (`backup-pre-migrate-20261215-2334`, `backup-pre-migrate-20261216-1037`, `backup-pre-migrate-20261216-1123`, `backup-pre-migrate-20261221-2145` y `backup-pre-migrate-20261222-155958`) y la copia local de la Sesión 12 (`git stash list`, "session 12 safety snapshot").
 4. Si querés, limpiar tu base local: las cuentas `…@example.com` de `hub_dev` y la base extra `hub_e2e` (`drop database hub_e2e`).
-5. **Elegir otro modelo para el revisor de resiliencia** en `/gentle:profiles`: `antigravity/gemini-helium-acp` no respondió en 120 s y las reviews nativas quedaron sin veredicto.
+5. **Elegir otro modelo para el revisor de resiliencia** en `/gentle:profiles`: `antigravity/gemini-helium-acp` no respondió en 120 s y las reviews nativas quedaron sin veredicto. En la Sesión 17 `gemini-helium` sí respondió en la revisión de confiabilidad; el de resiliencia sigue sin comprobarse.
 6. Opcional: actualizar tu Node a 26.15.1 (no es de seguridad).
 
 ### Opcional: automatizar las migraciones de producción
@@ -68,6 +68,13 @@ Solo quedan las cosas que necesitan un teléfono real, un mail real o la cuenta 
 
 - [ ] Abrir el menú: "Cerrar sesión" queda entero, por encima de la barra de inicio de abajo.
 
+#### 7. Inicio y landing nuevos (celular y PC, después de publicar)
+
+- [ ] Inicio: con un recordatorio vencido, tacharlo desde "Hoy": queda tachado en su lugar y suma en "N de M hechos".
+- [ ] Inicio: si aparece "Primeros pasos", cerrarlo y recargar: no vuelve.
+- [ ] Ventana privada: recorrer la landing y tocar "Probar sin registrarte".
+- [ ] Celular: al bajar por las pantallas, el "+" se esconde cuando taparía un control y vuelve después.
+
 #### Ya cubierto por `pnpm e2e` (no hace falta probarlo a mano)
 
 | Bloque | Qué se comprueba solo |
@@ -91,8 +98,6 @@ Nada abierto.
 
 ### Baja
 
-- **Grupos: una moneda saldada puede no verse en Saldos:** si sus saldos están todos en cero, aparece recién cuando una página de movimientos cargada la incluye. _Propuesta:_ que el detalle del grupo diga qué monedas tienen movimientos (cambio de contrato) y mostrarla como "Están al día".
-- **La landing no muestra Grupos:** tiene una sección por módulo, menos la de Grupos. _Propuesta:_ sumarla ahora que Grupos está publicado.
 - **Sin review nativa del cambio de la Sesión 12** (~5.700 líneas, superó el tope de contexto de los revisores); quedó cubierto por una revisión independiente y el gate. _Propuesta:_ si se quiere, revisar por partes `dc49451` (server) y `0238913` (client) en un worktree.
 - **Revisión independiente de M1 a M10:** no se hizo en la Sesión 1; sigue sin hacerse, sobre todo en auth y dinero (parte de auth ya pasó por reviews nativas).
 - **Diseño (hallmark):** revisión final en contexto limpio y modo _render_ de sloplint (necesita `puppeteer-core`).
@@ -102,13 +107,11 @@ Nada abierto.
 - **Dos `overrides` de seguridad** (`pnpm-workspace.yaml`). _Propuesta:_ en cada actualización, ver si `drizzle-kit` y `workbox-build` ya no los necesitan y quitarlos.
 - **Un aviso se perdió al reconectar, una vez** (emulador de Android; `client/public/push-sw.js`): llegó a Chrome y no se mostró; no se repitió en 9 intentos. _Propuesta:_ si vuelve a pasar, reproducirlo mirando los logs del service worker.
 - **Commits de las Sesiones 15 y 16 sin review nativa** (todos los de la 16; de la 15, todo menos la API de Grupos). _Propuesta:_ con otro modelo de revisor, revisar por partes, primero auth (`ee8e054`, `fa19067`) y avisos (`6339231`).
-- **Google: otros choques de unicidad se responden como rechazo** (`googleSignIn`, `server/src/modules/auth/auth.service.ts`): una violación que no es del email ni de `googleId` termina en `401` "No se pudo iniciar sesión con Google." y queda tapada. _Propuesta:_ traducir solo esas dos y propagar el resto, como en el registro.
-- **Un aviso de hace 10 a 15 minutos puede no salir** (`shared/src/reminders.ts`, `client/src/features/reminders/AlertPreview.tsx`): al guardar, el formulario dice que llega "en los próximos minutos", pero el próximo tick puede caer fuera de la ventana. _Propuesta:_ en esa franja, decir que puede no llegar.
-- **E2E: un `role="status"` buscado en toda la página** (`e2e/report.spec.ts:78`): puede encontrar dos y fallar, como pasó en `profile.spec.ts`. _Propuesta:_ buscarlo dentro de la sección "Cuenta", registrando antes el cambio de test.
 - **El E2E tarda cerca de 6 minutos** (`e2e/playwright.config.ts`; 5,3 en la última corrida local). En el CI, la corrida completa tardó 16 min 26 s (`51193776969`, la primera con WebKit en Linux). _Propuesta:_ si molesta, repartirlo en jobs.
-- **El selector de zona horaria se corta en WebKit a 390 px** (`client/src/features/profile/ProfilePage.tsx`). _Propuesta:_ ajustar su ancho y verificar con `pnpm e2e:visual`.
-- **El botón flotante "+" tapa contenido** (`client/src/app/shell/QuickActions.tsx`), por ejemplo los últimos interruptores de Módulos. _Propuesta:_ dejar espacio al final de la página u ocultarlo ahí (`data-hide-fab`).
-- **Días de hábitos sin marcar poco visibles en oscuro** (`client/src/features/habits/HabitsPage.tsx`, borde `border-edge`). _Propuesta:_ el mismo borde que el check de recordatorios (`ink-muted` al 70 %).
+- **"Primeros pasos" mira solo dos meses de movimientos** (`client/src/features/hub/FirstSteps.tsx`): a quien no anotó nada este mes ni el anterior le figura el paso sin tildar, si no la cerró antes. _Propuesta:_ que el server informe si la cuenta tiene algún movimiento (un campo chico).
+- **Sin sesión siempre se ve el tema claro** (`client/src/app/shell/ThemeSync.tsx`): la landing tiene capturas oscuras que hoy un visitante no ve. _Propuesta:_ si se quiere, seguir la preferencia del sistema sin sesión.
+- **Las capturas de la landing envejecen** hasta que se regeneran con `pnpm landing:captures`; nada avisa que quedaron viejas. _Propuesta:_ correrlo al cambiar una pantalla que se muestra.
+- **Dos botones de demo tocados muy seguido podrían crear dos demos** (`client/src/features/auth/DemoButton.tsx`): la landing tiene dos y cada uno se deshabilita por separado; el límite por IP sigue valiendo. _Propuesta:_ compartir el estado "en curso".
 - **Zonas seguras laterales en horizontal** (`client/src/app/shell/`): solo se respetan arriba y abajo. _Propuesta:_ sumar `safe-area-inset-left` y `right` y probar en un iPhone.
 
 ## Deuda técnica asumida (tapones a revisar)
@@ -171,7 +174,7 @@ Cosas que se dejaron a propósito de una forma "suficiente por ahora". No son er
 7. Para publicar, en este orden: (1) migraciones nuevas a Neon con `pnpm db:migrate:prod` (crea el respaldo y usa la URL **directa** sin mostrarla); (2) variables nuevas en Vercel; (3) `develop` → `production` por fast-forward y push; (4) igualar `main`.
 8. Neon y Vercel: las CLIs por `npx` (`npx neonctl`, `npx vercel`) ya tienen la sesión iniciada en esta máquina. En Vercel Hobby los logs de ejecución duran cerca de 1 hora: `npx vercel logs --deployment <url> -s 55m --json`.
 9. El CI de GitHub Actions corre `pnpm gate` en cada push a `develop`.
-10. Estado al cierre de la Sesión 16: `develop`, `production` y `main` alineadas; está publicado todo hasta la Sesión 16. No hay migraciones ni variables nuevas. Último gate completo: shared 321, client 498, server 780, E2E 194 (unos 11 minutos). Para correr el E2E en otra máquina: `pnpm exec playwright install chromium webkit`. Para sumar otro módulo, seguir el checklist "Agregar un módulo" de `CLAUDE.md`.
+10. Estado al cierre de la Sesión 17: TODO-PUBLICACION (ramas y qué quedó publicado). No hay migraciones ni variables nuevas. Último gate completo: TODO-GATE. Para correr el E2E en otra máquina: `pnpm exec playwright install chromium webkit`. Para sumar otro módulo, seguir el checklist "Agregar un módulo" de `CLAUDE.md`.
 
 ## Recomendaciones
 

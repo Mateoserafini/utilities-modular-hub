@@ -10,6 +10,7 @@ Fuentes de verdad: `Documents/intent.md` (visión y alcance), `Documents/spec.md
 - Dev: `pnpm dev` (server :3000 + client :5173 con proxy `/api`). Sin `RESEND_API_KEY`, el link de verificación de email se imprime en la consola del server.
 - Test: `pnpm test` (Vitest por paquete) · `pnpm e2e` (Playwright, proyectos `desktop` 1440 px, `mobile` Chromium 390 px, `iphone` WebKit 390 px y `push` Web Push contra el build en :4173; uno solo con `--project=iphone`). **Parar `pnpm dev` antes de `pnpm e2e`**: Playwright reusa lo que esté escuchando en :3000/:5173 y los tests fallan.
 - Pasada visual (fuera de `pnpm e2e` y del gate): `pnpm e2e:visual` deja capturas y `audit.txt` en `visual-output/` (ignorada por git).
+- Capturas de la landing: `pnpm landing:captures` cuando cambia una pantalla que la landing muestra (inicio, Gastos, Hábitos, formulario de recordatorios, Grupos, Dividir gastos, Cómo pagar). Escribe archivos versionados (`client/public/landing/`, `features/landing/captures.ts`): mirarlos y commitearlos. Con `pnpm dev` parado.
 - Lint / Typecheck: `pnpm lint` · `pnpm typecheck`
 - Gate completo (obligatorio antes de dar por terminado cualquier trabajo): `pnpm gate`
 - Migraciones: `pnpm --filter server db:generate --name <nombre>` · `pnpm --filter server db:migrate`

@@ -10,6 +10,10 @@
 
 El pedido: "la pantalla de inicio de cuando vos estás logueado cómo es mejor mostrar las cosas". Se aprobó la maqueta `design/home/01-una-lista.html`: el Resumen pasa a tener una sola lista **Hoy** (vencidos, recordatorios y hábitos), después el mes, Grupos y las calculadoras, y **Primeros pasos** debajo de Hoy. En la misma sesión se resolvieron pendientes visuales (el "+" flotante, la zona horaria en el celular y los días sin marcar de Hábitos) y funcionales (monedas saldadas en Grupos, avisos de hace 10 a 15 minutos y choques de unicidad al entrar con Google).
 
+El segundo pedido fue la landing: "que tal vez se pueda mostrar algún tipo de... un tutorial un poco mejor", "Un poquito más largo, no exageradamente". Se aprobó `design/landing/01-filas.html`: la landing muestra la app con capturas reales. Además, una verificación independiente encontró que los errores de la base se logueaban con sus valores, y se corrigió.
+
+Sin migraciones ni variables de entorno nuevas.
+
 ### Decisiones
 
 **Inicio**
@@ -32,6 +36,21 @@ El pedido: "la pantalla de inicio de cuando vos estás logueado cómo es mejor m
 - **Avisos viejos:** con menos de 10 minutos de atraso el formulario sigue diciendo que llega; de 10 a 15 dice que puede no llegar (el tick corre cada 5 minutos y puede caer fuera de la ventana); con 15 o más, que no llega. El server no cambia.
 - **Google:** solo los choques de `email` y `googleId` se responden como rechazo; cualquier otra violación de unicidad sigue de largo como error.
 
+**Landing**
+
+- **Primera pantalla:** la hoja pera con "Probar sin registrarte" como acción principal (en tinta, a lo grande), "Crear cuenta" e "Iniciar sesión", y al lado una captura del inicio.
+- **"Así se usa":** 5 pasos con captura y texto corto: gastos, hábitos, recordatorios con aviso, Grupos (aclarando que la demo no lo incluye) y las calculadoras.
+- Después, **"Cómo empezar"** (3 pasos, con la instalación en el celular), **"Quién ve tus datos"** y un llamado final que repite la demo y las cuentas.
+- **"Cada cuenta ve solo sus propios datos."** dejó de ser exacta con Grupos: ahora se dice qué ve solo la cuenta y qué comparten los miembros de un grupo.
+- **Los avisos se anuncian:** la landing dice que los recordatorios avisan y que hay que activarlos en cada dispositivo. `spec.md` §5 decía que no los anunciaba; se corrigió.
+- **Capturas:** reales, en WebP, claro y oscuro, en 1x y 2x. Las genera `pnpm landing:captures` (sin dependencias nuevas) y se versionan; se baja solo la del tema actual y quedan **fuera del precache** de la PWA.
+
+**Logs sin valores privados**
+
+- **Causa:** la verificación independiente del cambio de Google (`d55fdef`) dio el comportamiento por cumplido y encontró un bloqueante anterior a la sesión: el manejador de errores logueaba los `params` del SQL y el `detail` de los errores de la base, donde pueden ir emails, hashes y otros valores.
+- **Regla:** los errores inesperados se loguean con `logError` (`server/src/core/errors/log-error.ts`): una línea JSON con el evento, el nombre, el código, la restricción, la tabla, el SQL con placeholders y el stack. Sin `params` ni `detail` y sin el mensaje de los errores de la base; en los demás mensajes se ocultan emails, claves, tokens, firmas y credenciales en URL.
+- **Alcance:** manejador de errores y pool de la base (`cc3ced0`), y fallas de cotización y de foto de perfil (`55e8e60`).
+
 ### Cambios de requerimiento que obligan a cambiar tests
 
 **a) "Hábitos de hoy" y "Recordatorios de hoy" son una sola sección, "Hoy".** Cambian los nombres de región en `client/src/features/hub/__tests__/` (`hub`, `hub-reminders` y `habit-errors`) y en `e2e/` (`hub`, `demo`, `load-errors`, `reminders` y `reminder-categories`). En `client/src/features/reminders/__tests__/reminder-categories.test.tsx`, el test `el Resumen muestra color y nombre en "Recordatorios de hoy"` pasa a llamarse `el Resumen muestra color y nombre en "Hoy"` y la región `Recordatorios de hoy` pasa a `Hoy`; nada más cambia en ese archivo.
@@ -53,6 +72,30 @@ El pedido: "la pantalla de inicio de cuando vos estás logueado cómo es mejor m
 - `client/src/app/__tests__/landing.test.tsx`, `describe cada módulo, la instalación y las garantías`: los `h3` `Gastos`, `Hábitos`, `Recordatorios`, `Dividir gastos` y `Cómo pagar` pasan a `Anotá tus gastos`, `Marcá tus hábitos`, `Recordatorios que te avisan`, `Compartí gastos en Grupos` y `Hacé las cuentas antes de pagar`; los `h2` `Usala en el celular` y `Tus datos son tuyos` pasan a `Cómo empezar` y `Quién ve tus datos`.
 - `e2e/landing.spec.ts`: los mismos cinco `h3`.
 - El botón de demo se busca dentro de la región `Inicio`, porque en `/` ahora hay dos: en `client/src/app/__tests__/demo.test.tsx` (`en / crea la cuenta demo…` y `queda deshabilitado mientras el pedido está en curso`) y en `e2e/` (`demo` y `hub`). Lo que se comprueba no cambia.
+
+### Qué se hizo
+
+| Commit (2026-12-23) | Qué cambió |
+| :--- | :--- |
+| `81eab19` docs | Snapshot del sistema de diseño y maquetas del inicio y la landing (`design/`). |
+| `168a65c` fix(client) | El "+" flotante no tapa controles, nombre completo de la zona horaria y días de hábitos visibles. Resuelve esos tres pendientes. |
+| `d55fdef` fix(auth) | Google solo trata como rechazo los choques de `email` y `googleId`. Resuelve ese pendiente. |
+| `0711d4b` fix(client) | Monedas saldadas a la vista en Grupos y aviso de 10 a 15 minutos. Resuelve esos dos pendientes. |
+| `5893459` feat(client) | El inicio ordenado alrededor de "Hoy"; incluye el `role="status"` de `report.spec.ts` (pendiente resuelto). |
+| `cc3ced0` fix(server) | Sin valores privados en los logs de errores. |
+| `55e8e60` fix(server) | Lo mismo en las fallas de cotización y de foto de perfil. |
+| `34fabee` feat(client) | La landing muestra la app, ahora con Grupos (pendiente resuelto), y `pnpm landing:captures`. |
+| TODO-GATE | Commits posteriores a `34fabee` (notas de la review y documentación). |
+
+### Verificación y review nativa
+
+- **Verificación independiente** de `d55fdef`: comportamiento cumplido; el hallazgo de los logs quedó corregido (`cc3ced0` y `55e8e60`).
+- **Review nativa:** `review-39e3fcba0cc6a9ab`, **aprobada**, sobre el cambio de logs.
+- **Gate final:** TODO-GATE (cantidades por paquete, E2E y duración).
+
+### Publicación
+
+TODO-PUBLICACION (CI, commit de `production`, `main`, deploy y comprobación en producción).
 
 ---
 
