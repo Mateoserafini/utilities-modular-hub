@@ -35,6 +35,7 @@ Sin migraciones ni variables de entorno nuevas.
 - **Grupos, moneda saldada:** el detalle trae `currenciesWithEntries`; una moneda con movimientos se muestra aunque esté en cero ("Están al día."). El campo es opcional en el contrato para un client nuevo contra un server anterior.
 - **Avisos viejos:** con menos de 10 minutos de atraso el formulario sigue diciendo que llega; de 10 a 15 dice que puede no llegar (el tick corre cada 5 minutos y puede caer fuera de la ventana); con 15 o más, que no llega. El server no cambia.
 - **Google:** solo los choques de `email` y `googleId` se responden como rechazo; cualquier otra violación de unicidad sigue de largo como error.
+- **Banner de la demo (visto en producción):** con el reloj del visitante atrasado decía "se borra en 25 horas"; las horas que muestra ahora tienen como tope la duración de la demo (24).
 
 **Landing**
 
@@ -85,17 +86,27 @@ Sin migraciones ni variables de entorno nuevas.
 | `cc3ced0` fix(server) | Sin valores privados en los logs de errores. |
 | `55e8e60` fix(server) | Lo mismo en las fallas de cotización y de foto de perfil. |
 | `34fabee` feat(client) | La landing muestra la app, ahora con Grupos (pendiente resuelto), y `pnpm landing:captures`. |
-| TODO-GATE | Commits posteriores a `34fabee` (notas de la review y documentación). |
+| `19225c4` docs | Documentación del inicio nuevo, el recorrido de la landing y los arreglos de pendientes. |
+| `829e43c` fix(server) | Las cinco notas de la review de logs: se ocultan los valores privados en todo mensaje logueado. |
 
 ### Verificación y review nativa
 
 - **Verificación independiente** de `d55fdef`: comportamiento cumplido; el hallazgo de los logs quedó corregido (`cc3ced0` y `55e8e60`).
-- **Review nativa:** `review-39e3fcba0cc6a9ab`, **aprobada**, sobre el cambio de logs.
-- **Gate final:** TODO-GATE (cantidades por paquete, E2E y duración).
+- **Review nativa:** `review-39e3fcba0cc6a9ab`, **aprobada**, sobre el cambio de logs (sus cinco notas se resolvieron en `829e43c`), y `review-78bd31b692091988`, **aprobada sin hallazgos**, sobre el ingreso con Google (`d55fdef`). El resto de la sesión no tiene review nativa.
+- **Gate final** (sobre `829e43c`): shared 324, client 540 y server 819 (1.683 tests unitarios y de integración) y E2E 216 en 5,6 minutos; en total, 11 min 29 s. `pnpm audit` sin vulnerabilidades conocidas. El total de client incluye 5 tests del banner de la demo, agregados después de ese gate.
 
 ### Publicación
 
-TODO-PUBLICACION (CI, commit de `production`, `main`, deploy y comprobación en producción).
+Publicado el 2026-12-24. CI en verde en 18 min 15 s (corrida `51535429294`). `production` en `829e43c`, y `main` quedó igualada con el commit de documentación del cierre. Sin migraciones ni variables de entorno nuevas. Deploy de Vercel en *Ready*; health `ok` con la base arriba.
+
+Comprobado en producción como visitante, en WebKit (perfil de iPhone 14) y en Chromium a 1440 px:
+
+- La landing está completa, sin imágenes rotas ni scroll horizontal.
+- "Probar sin registrarte" abre el inicio nuevo, con "Hoy".
+- Tachar un ítem funciona.
+- En ese recorrido (landing, demo, inicio) la consola no mostró errores de CSP; solo el `401` esperado de la renovación de sesión.
+
+Ahí no se comprobaron el login con Google, la subida de la foto de perfil ni teléfonos reales.
 
 ---
 

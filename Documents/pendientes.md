@@ -11,7 +11,7 @@
 En este orden:
 
 1. **Revisión a mano** (abajo). Lo primero: activar los avisos en todos tus teléfonos con la misma cuenta.
-2. **Consola del navegador en producción:** recorrer la app buscando errores de `Content-Security-Policy`. La CSP se publicó sin fase de prueba (sin `Report-Only`): un dominio faltante se vería como algo roto.
+2. **Consola del navegador en producción:** recorrer la app buscando errores de `Content-Security-Policy`. La CSP se publicó sin fase de prueba (sin `Report-Only`): un dominio faltante se vería como algo roto. Ya comprobado por el asistente (2026-12-24, como visitante): landing, demo e inicio sin errores de CSP. No se comprobaron ahí el login con Google ni la subida de foto.
 3. Cuando la revisión esté bien: borrar las ramas de respaldo de Neon (`backup-pre-migrate-20261215-2334`, `backup-pre-migrate-20261216-1037`, `backup-pre-migrate-20261216-1123`, `backup-pre-migrate-20261221-2145` y `backup-pre-migrate-20261222-155958`) y la copia local de la Sesión 12 (`git stash list`, "session 12 safety snapshot").
 4. Si querés, limpiar tu base local: las cuentas `…@example.com` de `hub_dev` y la base extra `hub_e2e` (`drop database hub_e2e`).
 5. **Elegir otro modelo para el revisor de resiliencia** en `/gentle:profiles`: `antigravity/gemini-helium-acp` no respondió en 120 s y las reviews nativas quedaron sin veredicto. En la Sesión 17 `gemini-helium` sí respondió en la revisión de confiabilidad; el de resiliencia sigue sin comprobarse.
@@ -68,7 +68,7 @@ Solo quedan las cosas que necesitan un teléfono real, un mail real o la cuenta 
 
 - [ ] Abrir el menú: "Cerrar sesión" queda entero, por encima de la barra de inicio de abajo.
 
-#### 7. Inicio y landing nuevos (celular y PC, después de publicar)
+#### 7. Inicio y landing nuevos (celular y PC; ya publicado)
 
 - [ ] Inicio: con un recordatorio vencido, tacharlo desde "Hoy": queda tachado en su lugar y suma en "N de M hechos".
 - [ ] Inicio: si aparece "Primeros pasos", cerrarlo y recargar: no vuelve.
@@ -106,8 +106,8 @@ Nada abierto.
 - **Versiones que quedaron atrás** (`package.json`, `client/package.json`): `vite` 8.4.5, `lucide-react` 1.95.0 y `typescript-eslint` 8.77.0 (recién publicadas al actualizar) y TypeScript 7. _Propuesta:_ subir las tres en la próxima actualización; TypeScript 7 cuando `typescript-eslint` lo admita (hoy exige menos de 6.1).
 - **Dos `overrides` de seguridad** (`pnpm-workspace.yaml`). _Propuesta:_ en cada actualización, ver si `drizzle-kit` y `workbox-build` ya no los necesitan y quitarlos.
 - **Un aviso se perdió al reconectar, una vez** (emulador de Android; `client/public/push-sw.js`): llegó a Chrome y no se mostró; no se repitió en 9 intentos. _Propuesta:_ si vuelve a pasar, reproducirlo mirando los logs del service worker.
-- **Commits de las Sesiones 15 y 16 sin review nativa** (todos los de la 16; de la 15, todo menos la API de Grupos). _Propuesta:_ con otro modelo de revisor, revisar por partes, primero auth (`ee8e054`, `fa19067`) y avisos (`6339231`).
-- **El E2E tarda cerca de 6 minutos** (`e2e/playwright.config.ts`; 5,3 en la última corrida local). En el CI, la corrida completa tardó 16 min 26 s (`51193776969`, la primera con WebKit en Linux). _Propuesta:_ si molesta, repartirlo en jobs.
+- **Commits de las Sesiones 15 a 17 sin review nativa** (todos los de la 16; de la 15, todo menos la API de Grupos; de la 17, todo menos el cambio de logs y `d55fdef`). _Propuesta:_ con otro modelo de revisor, revisar por partes, primero auth (`ee8e054`, `fa19067`) y avisos (`6339231`).
+- **El E2E tarda cerca de 6 minutos** (`e2e/playwright.config.ts`; 5,6 en la última corrida local). En el CI, la corrida completa tardó 16 min 26 s (`51193776969`, la primera con WebKit en Linux). _Propuesta:_ si molesta, repartirlo en jobs.
 - **"Primeros pasos" mira solo dos meses de movimientos** (`client/src/features/hub/FirstSteps.tsx`): a quien no anotó nada este mes ni el anterior le figura el paso sin tildar, si no la cerró antes. _Propuesta:_ que el server informe si la cuenta tiene algún movimiento (un campo chico).
 - **Sin sesión siempre se ve el tema claro** (`client/src/app/shell/ThemeSync.tsx`): la landing tiene capturas oscuras que hoy un visitante no ve. _Propuesta:_ si se quiere, seguir la preferencia del sistema sin sesión.
 - **Las capturas de la landing envejecen** hasta que se regeneran con `pnpm landing:captures`; nada avisa que quedaron viejas. _Propuesta:_ correrlo al cambiar una pantalla que se muestra.
@@ -174,7 +174,7 @@ Cosas que se dejaron a propósito de una forma "suficiente por ahora". No son er
 7. Para publicar, en este orden: (1) migraciones nuevas a Neon con `pnpm db:migrate:prod` (crea el respaldo y usa la URL **directa** sin mostrarla); (2) variables nuevas en Vercel; (3) `develop` → `production` por fast-forward y push; (4) igualar `main`.
 8. Neon y Vercel: las CLIs por `npx` (`npx neonctl`, `npx vercel`) ya tienen la sesión iniciada en esta máquina. En Vercel Hobby los logs de ejecución duran cerca de 1 hora: `npx vercel logs --deployment <url> -s 55m --json`.
 9. El CI de GitHub Actions corre `pnpm gate` en cada push a `develop`.
-10. Estado al cierre de la Sesión 17: TODO-PUBLICACION (ramas y qué quedó publicado). No hay migraciones ni variables nuevas. Último gate completo: TODO-GATE. Para correr el E2E en otra máquina: `pnpm exec playwright install chromium webkit`. Para sumar otro módulo, seguir el checklist "Agregar un módulo" de `CLAUDE.md`.
+10. Estado al cierre de la Sesión 17: `develop`, `production` y `main` alineadas; está publicado todo hasta la Sesión 17. No hay migraciones ni variables nuevas. Último gate completo: shared 324, client 535, server 819, E2E 216 (unos 11 minutos y medio); con los 5 tests del banner de la demo, client queda en 540. Para correr el E2E en otra máquina: `pnpm exec playwright install chromium webkit`. Para sumar otro módulo, seguir el checklist "Agregar un módulo" de `CLAUDE.md`.
 
 ## Recomendaciones
 
