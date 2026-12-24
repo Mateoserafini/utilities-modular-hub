@@ -46,7 +46,7 @@ describe('errores de hábitos (CLI-024)', () => {
   it('el Hub muestra el error al marcar un hábito', async () => {
     api();
     const user = renderAt('/');
-    const section = await screen.findByRole('region', { name: 'Hábitos de hoy' });
+    const section = await screen.findByRole('region', { name: 'Hoy' });
     await user.click(
       await within(section).findByRole('button', { name: 'Marcar Leer como hecho hoy' }),
     );

@@ -185,6 +185,16 @@
   padding-bottom: 28px;
 }
 
+/* Sobre el amarillo el azul de foco casi no se ve (menos en oscuro): el anillo va en la tinta. */
+.pear-sheet :focus-visible {
+  outline-color: var(--color-accent-ink);
+}
+
+/* Los avisos dentro de la hoja tienen su propio fondo suave: ahí se ve el azul de siempre. */
+.pear-sheet [role='alert'] :focus-visible {
+  outline-color: var(--color-focus);
+}
+
 /* Cartulina: un borde sólido debajo que sube al pasar el mouse y se hunde al presionar. */
 @utility stock {
   --edge: 4px;

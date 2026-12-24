@@ -6,6 +6,7 @@ import { apiFor, registerViaUi, uniqueEmail } from './helpers';
 // Bloque G de Documents/pendientes.md: en modo oscuro (y claro) se lee todo, con la paleta completa.
 test('contraste: Resumen, Recordatorios, Hábitos, categorías y Gastos en claro y oscuro', async ({
   page,
+  isMobile,
 }) => {
   test.slow();
   const email = uniqueEmail('contrast');
@@ -41,9 +42,28 @@ test('contraste: Resumen, Recordatorios, Hábitos, categorías y Gastos en claro
     await page.goto(path);
     await expect(page.getByText(ready).first()).toBeVisible();
     await expect(page.getByRole('status')).toHaveCount(0);
+    // El "+" escondido no se mide: en el Resumen tiene que estar a la vista para medirse ahí.
+    if (path === '/' && isMobile) {
+      const floating = page.getByRole('button', { name: 'Acción rápida' }).locator('..');
+      await expect(floating).toHaveCSS('opacity', '1');
+    }
     for (const theme of ['dark', 'light'] as const) {
       failures.push(...(await lowContrast(page, theme)).map((f) => `${path} ${f}`));
     }
   }
   expect(failures).toEqual([]);
 });
+
+// El anillo azul de foco casi no se ve sobre el amarillo: en la hoja pera va en su tinta.
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`foco sobre la hoja pera: anillo en tinta, en ${colorScheme}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme });
+    await page.goto('/');
+    const sheet = page.locator('.pear-sheet').first();
+    const control = sheet.locator('a, button').first();
+    await control.focus();
+    const ink = await sheet.evaluate((el) => getComputedStyle(el).color);
+    await expect(control).toHaveCSS('outline-style', 'solid');
+    await expect(control).toHaveCSS('outline-color', ink);
+  });
+}

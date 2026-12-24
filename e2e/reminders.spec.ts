@@ -76,7 +76,7 @@ test('Recordatorios: crear uno único y uno semanal, tachar, verlo en el Resumen
   ).toHaveAttribute('aria-pressed', 'true');
 
   await page.goto('/');
-  const hub = page.getByRole('region', { name: 'Recordatorios de hoy' });
+  const hub = page.getByRole('region', { name: 'Hoy' });
   await expect(hub.getByText('Turno médico')).toBeVisible();
   await expect(hub.getByRole('button', { name: 'Desmarcar Turno médico' })).toHaveAttribute(
     'aria-pressed',
@@ -155,6 +155,6 @@ test('Recordatorios: alta rápida Sin fecha, editar con Aviso y sección Vencido
 
   // En el Hub aparece el contador de vencidos.
   await page.goto('/');
-  const hub = page.getByRole('region', { name: 'Recordatorios de hoy' });
+  const hub = page.getByRole('region', { name: 'Hoy' });
   await expect(hub.getByText('1 vencido')).toBeVisible();
 });

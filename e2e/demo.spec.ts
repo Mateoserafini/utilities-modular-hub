@@ -25,15 +25,15 @@ test('cuenta demo: entra con un toque, ve datos de muestra y "Crear cuenta" empi
   // Datos de muestra: hábitos, recordatorios y gastos.
   await expect(
     page
-      .getByRole('region', { name: 'Hábitos de hoy', exact: true })
+      .getByRole('region', { name: 'Hoy', exact: true })
       .getByText('Tomar agua', { exact: true }),
   ).toBeVisible();
   await expect(
     page
-      .getByRole('region', { name: 'Recordatorios de hoy', exact: true })
+      .getByRole('region', { name: 'Hoy', exact: true })
       .getByText('Llamar al médico', { exact: true }),
   ).toBeVisible();
-  const habits = page.getByRole('region', { name: 'Hábitos de hoy' }).getByRole('listitem');
+  const habits = page.getByRole('region', { name: 'Hoy' }).getByRole('listitem');
   await expect(habits.filter({ hasText: 'Tomar agua' })).toContainText('Racha: 5 días');
   await expect(habits.filter({ hasText: 'Leer 20 minutos' })).toContainText('Racha: 3 días');
   await page.goto('/reminders');

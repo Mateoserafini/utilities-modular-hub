@@ -111,7 +111,7 @@ describe('Hub', () => {
   it('lista los hábitos de hoy y permite marcarlos en un toque', async () => {
     api();
     const u = renderHub();
-    const card = await screen.findByRole('region', { name: 'Hábitos de hoy' });
+    const card = await screen.findByRole('region', { name: 'Hoy' });
     const check = await within(card).findByRole('button', { name: 'Marcar Leer como hecho hoy' });
     expect(within(card).getByText('Racha: 3 días')).toBeInTheDocument();
     await u.click(check);
@@ -130,7 +130,7 @@ describe('Hub', () => {
     });
     api();
     renderHub();
-    const card = await screen.findByRole('region', { name: 'Hábitos de hoy' });
+    const card = await screen.findByRole('region', { name: 'Hoy' });
     await within(card).findByText('Leer');
     expect(within(card).queryByText('Gym')).not.toBeInTheDocument();
   });
@@ -140,7 +140,7 @@ describe('Hub', () => {
     renderHub();
     await screen.findByRole('region', { name: 'Gastos del mes' });
     await waitFor(() =>
-      expect(screen.queryByRole('region', { name: 'Hábitos de hoy' })).not.toBeInTheDocument(),
+      expect(within(screen.getByRole('region', { name: 'Hoy' })).queryByText('Leer')).toBeNull(),
     );
     expect(screen.getByRole('region', { name: 'Gastos del mes' })).toBeInTheDocument();
   });
@@ -152,16 +152,16 @@ describe('Hub', () => {
     const gastos = await screen.findByRole('region', { name: 'Gastos del mes' });
     expect(await within(gastos).findByText('No se pudo cargar el resumen.')).toBeInTheDocument();
     expect(within(gastos).getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
-    const card = screen.getByRole('region', { name: 'Hábitos de hoy' });
+    const card = screen.getByRole('region', { name: 'Hoy' });
     expect(await within(card).findByText('Leer')).toBeInTheDocument();
   });
 
-  it('si fallan los hábitos, Hábitos de hoy muestra el error y Gastos sigue funcionando', async () => {
+  it('si fallan los hábitos, Hoy muestra el error y Gastos sigue funcionando', async () => {
     habitsStatus = 500;
     api();
     renderHub(false);
-    const card = await screen.findByRole('region', { name: 'Hábitos de hoy' });
-    expect(await within(card).findByText('No se pudieron cargar.')).toBeInTheDocument();
+    const card = await screen.findByRole('region', { name: 'Hoy' });
+    expect(await within(card).findByText('No se pudieron cargar los hábitos.')).toBeInTheDocument();
     expect(within(card).getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
     const gastos = screen.getByRole('region', { name: 'Gastos del mes' });
     expect(await within(gastos).findByText(ars('380000'))).toBeInTheDocument();
@@ -171,7 +171,7 @@ describe('Hub', () => {
     habits = [];
     api();
     renderHub();
-    const card = await screen.findByRole('region', { name: 'Hábitos de hoy' });
+    const card = await screen.findByRole('region', { name: 'Hoy' });
     expect(await within(card).findByRole('link', { name: 'Crear un hábito' })).toHaveAttribute(
       'href',
       '/habits',
@@ -225,7 +225,7 @@ describe('Hub: estado vacío y accesos a las calculadoras', () => {
   it('con solo Recordatorios activo tampoco muestra el estado vacío', async () => {
     api({ ...noModules, reminders: true });
     renderHub();
-    await screen.findByRole('region', { name: 'Recordatorios de hoy' });
+    await screen.findByRole('region', { name: 'Hoy' });
     await waitFor(() =>
       expect(screen.queryByRole('region', { name: 'Calculadoras' })).not.toBeInTheDocument(),
     );
@@ -287,7 +287,7 @@ describe('acción rápida', () => {
   it('el botón flotante solo ofrece los módulos activos', async () => {
     api({ expenses: false });
     const u = renderHub();
-    await screen.findByRole('region', { name: 'Hábitos de hoy' });
+    await screen.findByRole('region', { name: 'Hoy' });
     await waitFor(() =>
       expect(screen.queryByRole('region', { name: 'Gastos del mes' })).not.toBeInTheDocument(),
     );

@@ -56,8 +56,9 @@ export function mockApi(routes: Record<string, Route>) {
     }
     if (!route && (init.method ?? 'GET') === 'GET') {
       // Decisión documentada: Perfil y el formulario de recordatorios consultan los dispositivos y los
-      // avisos de la cuenta; sin mock propio, ningún dispositivo y las preferencias por defecto.
-      const fallback = parsed.pathname.endsWith('/notifications/subscriptions')
+      // avisos de la cuenta; sin mock propio, ningún dispositivo y las preferencias por defecto. El
+      // Resumen pide además la lista de grupos; sin mock propio, ninguno.
+      const fallback = /\/(notifications\/subscriptions|groups)$/.test(parsed.pathname)
         ? { data: [] }
         : parsed.pathname.endsWith('/notifications/preferences')
           ? defaultNotificationPreferences

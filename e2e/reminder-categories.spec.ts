@@ -48,7 +48,7 @@ test('categorías: elegirla al editar, verla en el Resumen y en los puntos, y ca
   );
 
   await page.goto('/');
-  const hub = page.getByRole('region', { name: 'Recordatorios de hoy' });
+  const hub = page.getByRole('region', { name: 'Hoy' });
   await expect(hub.getByText('Salud', { exact: true })).toBeVisible();
   await expect(hub.getByText('Trabajo', { exact: true })).toBeVisible();
 

@@ -138,13 +138,13 @@ describe('Color y nombre de la categoría (CU-21)', () => {
     expect(without.querySelector('[data-category-tag]')).toBeNull();
   });
 
-  it('el Resumen muestra color y nombre en "Recordatorios de hoy"', async () => {
+  it('el Resumen muestra color y nombre en "Hoy"', async () => {
     mockWorld(world, {
       '/habits': () => [200, { data: [], meta: { date: TODAY } }],
       '/expenses/reports/monthly': () => [200, emptyReport(TODAY.slice(0, 7))],
     });
     renderAt('/');
-    const region = await screen.findByRole('region', { name: 'Recordatorios de hoy' });
+    const region = await screen.findByRole('region', { name: 'Hoy' });
     const item = (await within(region).findByText('Turno médico')).closest('li')!;
     await waitFor(() => expect(item.querySelector('[data-category-tag]')).not.toBeNull());
     expect(item.querySelector('[data-category-tag]')).toHaveTextContent('Salud');

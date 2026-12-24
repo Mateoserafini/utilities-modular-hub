@@ -75,7 +75,10 @@ test('cambiar la moneda base separa los movimientos viejos en "Otras monedas bas
   await page.goto('/profile');
   await page.getByLabel('Moneda base').selectOption('USD');
   await page.getByRole('button', { name: 'Guardar cambios' }).click();
-  await expect(page.getByRole('status')).toHaveText('Cambios guardados.');
+  // Acotado a la sección: en Perfil hay otras regiones `status` (cargas y avisos).
+  await expect(page.getByRole('region', { name: 'Cuenta' }).getByRole('status')).toHaveText(
+    'Cambios guardados.',
+  );
 
   const verify = async () => {
     await expect(

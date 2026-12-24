@@ -61,6 +61,8 @@ export async function lowContrast(page: Page, theme: 'light' | 'dark'): Promise<
       const box = element.getBoundingClientRect();
       // Sin caja, o texto solo para lectores de pantalla.
       if (box.width <= 1 || box.height <= 1 || element.closest(':disabled, option')) continue;
+      // El "+" mientras hay un control debajo: invisible y sin recibir toques.
+      if (element.closest('[data-covering]')) continue;
       const computed = getComputedStyle(element);
       if (computed.visibility === 'hidden') continue;
       const text = Array.from(element.childNodes)

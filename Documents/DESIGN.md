@@ -194,7 +194,7 @@ La paleta se define en espacio **OKLCH** en `client/src/index.css` (mapeada a to
 **Outlier / Mono Font:** `'Geist Mono', ui-monospace, monospace` declarada en `tokens.css` (`--font-outlier`), reservada exclusivamente para código cuando aplique (no para simular estética técnica en la UI cotidiana).
 
 ### Hierarchy
-- **Hero Display (Landing y Balance del Hub):** `600`, `clamp(2.1rem, 8vw, 3.6rem)` / `clamp(1.75rem, 7vw, 3.6rem)`, `line-height: 1.02` a `1`, `letter-spacing: -0.03em` (`-0.035em` en balance).
+- **Hero Display (Landing y Balance del Hub):** `600`, `clamp(2.1rem, 8vw, 3.6rem)` / `clamp(1.75rem, 7vw, 2.75rem)`, `line-height: 1.02` a `1.25`, `letter-spacing: -0.03em` (`-0.035em` en balance).
 - **Page Headline (`h1` / `PageHeader`):** `600`, `1.875rem` móvil / `2.25rem` desktop (`text-3xl sm:text-4xl`), `line-height: 1.04`, `letter-spacing: -0.03em`, `text-wrap: balance`.
 - **Section Heading (`h2`):** `600`, `1.125rem` a `1.25rem` (`text-lg` / `text-xl`), `line-height: 1.05`, `letter-spacing: -0.03em`.
 - **Body (`body` / `p`):** `500`, `1rem` (`16px`), `line-height: 1.55`, `text-wrap: pretty`, medida máxima `65ch` en párrafos sin clase.
@@ -207,7 +207,8 @@ La paleta se define en espacio **OKLCH** en `client/src/index.css` (mapeada a to
   - **Desktop (`lg` ≥ 1024px):** Grid de dos columnas `16rem` (sidebar fijo `sticky top-0 h-dvh`, borde derecho punteado `border-dashed border-edge`) + `minmax(0, 1fr)` (contenido principal centrado `max-w-5xl`, padding `px-10 py-14`).
   - **Mobile (< 1024px):** Barra superior fija de `64px` (`h-16`) con botón hamburguesa (`44×44px`) y marca; menú en drawer lateral off-canvas (`w-72 max-w-[85%]`); contenido con `px-4 pt-8 pb-28` (espacio inferior para el FAB `QuickActions`).
 - **Grillas de contenido:**
-  - **Hub (`/`) y Calculadoras (`/splits`, `/payments`):** Contenedor `max-w-4xl`, columna única en móvil, 2 columnas asimétricas en desktop (`7fr / 6fr` en Hub; `6fr / 7fr` en Calculadoras) con `gap-8` (`32px`).
+  - **Hub (`/`) y Calculadoras (`/splits`, `/payments`):** Contenedor `max-w-4xl`, columna única en móvil, 2 columnas asimétricas en desktop (`7fr / 5fr` en Hub; `6fr / 7fr` en Calculadoras) con `gap-8` (`32px`).
+    - **Reglas del Hub:** una sola lista "Hoy" (vencidos en un recuadro `danger-soft` arriba), después "Primeros pasos", la hoja del mes, Grupos y las calculadoras en una fila de botones `stock`. El orden del DOM es el de lectura. Con una sola columna, el contenedor baja a `max-w-2xl`. Los errores de cada bloque van en un recuadro `danger-soft` con "Reintentar" secundario. En el celular, los controles de ancho completo que caen cerca de la esquina dejan libre la columna del FAB (`max-lg:pr-12`).
   - **Listados y gestión (`/expenses`, `/habits`, `/reminders`):** Columna centrada `max-w-4xl` con `gap-4` (`16px`).
   - **Configuración (`/modules`, `/profile`):** Columna acotada `max-w-xl` (`576px`).
   - **Landing pública (`/`):** Contenedor `max-w-5xl`, secciones separadas por `gap-16` (`64px`).
@@ -236,13 +237,14 @@ La paleta se define en espacio **OKLCH** en `client/src/index.css` (mapeada a to
 ## Components
 
 - **Buttons (`client/src/core/components/Button.tsx`):** Tres variantes (`primary` = `stock-primary`, `secondary` = `stock`, `ghost` = texto `ink-muted` con hover `sunken`). Altura mínima `48px` (`min-h-12`), texto `14px` semibold, `disabled:opacity-55 disabled:cursor-not-allowed`.
-- **Cards (`.card`) & Pear Sheet (`.pear-sheet`):** Superficies de papel con `24px` de radio. `pear-sheet` concentra el balance mensual en el Hub y el hero de la Landing.
+- **Cards (`.card`) & Pear Sheet (`.pear-sheet`):** Superficies de papel con `24px` de radio. `pear-sheet` concentra el balance mensual en el Hub y el hero de la Landing. Dentro de la hoja el anillo de foco va en `--color-accent-ink` (el azul casi no se ve sobre el amarillo), salvo dentro de un aviso con fondo propio.
 - **Inputs & Selects (`.field`, `TextField.tsx`):** Altura mínima `48px`, radio `14px`, borde `1px` al 70 % de `--color-ink-muted`, padding horizontal `14px`, texto `16px` (evita auto-zoom en iOS Safari), foco mediante `outline: 2px solid var(--color-focus); outline-offset: 2px`.
 - **Switch (`Switch.tsx`):** Fila con etiqueta + descripción opcional y control `role="switch"` (`48×28px`, pulgar `20×20px` con transición `translate-x`). Usado en Módulos y Preferencias de notificaciones.
 - **Segmented & Tabs (`TransactionForm`, `HabitForm`, `CategoriesPage`):** Pista `bg-sunken rounded-stock p-1`; opción activa en píldora invertida `bg-ink text-canvas`.
 - **Badges & Checks (`CategoryBadge`, `HabitCard`, `ReminderCheck`):** Monedas circulares con íconos Lucide (`strokeWidth` 2 en reposo, 3 en `Check` completado). Los hábitos completados se muestran "hundidos" (`--edge: 1px`) en el color elegido por el usuario.
 - **Feedback (`FormError`, `ValidationRegion`, `UpdatePrompt`, `DemoBanner`):** Errores con `bg-danger-soft text-danger rounded-stock px-3 py-2`; `FormError` usa `role="alert"` y `ValidationRegion` usa `aria-live="polite"`. `UpdatePrompt` flota arriba centrado (`z-50`).
-- **Navigation (`Shell`, `SidebarContent`, `QuickActions`):** Sidebar con estado activo en píldora `bg-ink text-canvas`; FAB circular `56×56px` en `stock-primary` visible en móvil (oculto cuando existe un `<form>` en `<main>`).
+- **Navigation (`Shell`, `SidebarContent`, `QuickActions`):** Sidebar con estado activo en píldora `bg-ink text-canvas`; FAB circular `56×56px` en `stock-primary` visible en móvil.
+  - **Regla del "+":** flota pero no tapa. Se esconde (opacidad 0, sin recibir toques) mientras un control de `<main>` queda debajo, salvo que tenga el foco de teclado o el menú abierto. No se muestra en las pantallas marcadas con `data-hide-fab` (formularios abiertos, Módulos y Perfil). En el Resumen tiene que verse al entrar en el celular: ningún control de la primera pantalla puede caer en su esquina.
 
 ## Do's and Don'ts
 

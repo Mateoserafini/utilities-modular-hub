@@ -4,6 +4,52 @@
 
 ---
 
+## Sesión 17 — inicio ordenado alrededor de hoy
+
+### Resumen
+
+El pedido: "la pantalla de inicio de cuando vos estás logueado cómo es mejor mostrar las cosas". Se aprobó la maqueta `design/home/01-una-lista.html`: el Resumen pasa a tener una sola lista **Hoy** (vencidos, recordatorios y hábitos), después el mes, Grupos y las calculadoras, y **Primeros pasos** debajo de Hoy. En la misma sesión se resolvieron pendientes visuales (el "+" flotante, la zona horaria en el celular y los días sin marcar de Hábitos) y funcionales (monedas saldadas en Grupos, avisos de hace 10 a 15 minutos y choques de unicidad al entrar con Google).
+
+### Decisiones
+
+**Inicio**
+
+- **Una sola lista "Hoy":** vencidos (todos, sin tope), recordatorios por hora, sin hora y hábitos que tocan hoy. Tachar un vencido marca **esa** ocurrencia; queda tachado en su lugar mientras la pantalla siga abierta, y cuenta en "N de M hechos". El contador aparece recién cuando cargaron todas las fuentes.
+- **Grupos:** "Te deben" y "Debés" se suman por separado en cada moneda, en centavos: un grupo no compensa a otro. En la demo no pide nada.
+- **Primeros pasos:** sin endpoint nuevo. El movimiento se busca en el resumen del mes actual y el anterior; al completarse se recuerda como cerrada (por cuenta, en `localStorage`), así ese límite no la trae de vuelta. No aparece mientras no se sepan todos los pasos.
+- **Foco sobre la hoja pera:** el anillo azul casi no se veía; va en la tinta de la hoja, salvo dentro de un aviso con fondo propio.
+- **Balance del mes:** baja a `clamp(1.75rem, 7vw, 2.75rem)`, como en la maqueta.
+
+**Pendientes visuales**
+
+- **El "+" flotante no tapa controles:** se esconde (sin recibir toques) mientras un control de la página queda debajo, salvo que tenga el foco o el menú abierto; y no se muestra en Módulos ni en Perfil, como ya pasaba con los formularios abiertos. En la demo a 390 px, "Probá la demo" deja libre su columna.
+- **Zona horaria en el celular:** el selector cortaba los nombres largos; Perfil muestra el nombre completo debajo.
+- **Hábitos:** los días sin marcar llevan borde, para que se vean en modo oscuro.
+
+**Pendientes funcionales**
+
+- **Grupos, moneda saldada:** el detalle trae `currenciesWithEntries`; una moneda con movimientos se muestra aunque esté en cero ("Están al día."). El campo es opcional en el contrato para un client nuevo contra un server anterior.
+- **Avisos viejos:** con menos de 10 minutos de atraso el formulario sigue diciendo que llega; de 10 a 15 dice que puede no llegar (el tick corre cada 5 minutos y puede caer fuera de la ventana); con 15 o más, que no llega. El server no cambia.
+- **Google:** solo los choques de `email` y `googleId` se responden como rechazo; cualquier otra violación de unicidad sigue de largo como error.
+
+### Cambios de requerimiento que obligan a cambiar tests
+
+**a) "Hábitos de hoy" y "Recordatorios de hoy" son una sola sección, "Hoy".** Cambian los nombres de región en `client/src/features/hub/__tests__/` (`hub`, `hub-reminders` y `habit-errors`) y en `e2e/` (`hub`, `demo`, `load-errors`, `reminders` y `reminder-categories`). En `client/src/features/reminders/__tests__/reminder-categories.test.tsx`, el test `el Resumen muestra color y nombre en "Recordatorios de hoy"` pasa a llamarse `el Resumen muestra color y nombre en "Hoy"` y la región `Recordatorios de hoy` pasa a `Hoy`; nada más cambia en ese archivo.
+
+**b) Los vencidos se ven en Hoy y cuentan.** Antes solo se contaban con un link; ahora se listan arriba con su check y entran en "N de M hechos". Se mantiene el link "N vencido(s)" a Recordatorios. En `hub-reminders.test.tsx` "Pagar patente" pasa a verse y el contador pasa de "1 de 1" a "1 de 2 hechos".
+
+**c) Errores y estado vacío de la lista única.** "No se pudieron cargar." pasa a decir qué falló ("No se pudieron cargar los hábitos." o "…los recordatorios."). "Todavía no tenés hábitos." y "Todavía no tenés recordatorios." pasan a "Hoy no tenés nada anotado. Lo que sumes aparece acá.", con los mismos links para crear. En `load-errors.spec.ts` los dos "Reintentar" quedan dentro de "Hoy".
+
+**d) El Resumen pide la lista de grupos.** El mock compartido (`client/src/test/api-mock.ts`) responde `GET /groups` sin mock propio con ningún grupo, como ya hacía con las categorías y los dispositivos.
+
+**e) `role="status"` de toda la página en `e2e/report.spec.ts`.** Como en la Sesión 16 (e) con `profile.spec.ts`: "cambiar la moneda base…" buscaba `role="status"` en toda la página y puede haber más de uno; ahora lo busca dentro de la sección "Cuenta". El texto esperado no cambia.
+
+**f) El "+" escondido no se mide en el contraste.** Desde `168a65c` el botón flotante se vuelve invisible (opacidad 0) y deja de recibir toques mientras un control de la página queda debajo (`data-covering`), así que `e2e/contrast.ts` lo medía como ícono sin contraste ("1.00 < 3") en el calendario, Hábitos y las categorías. Se saltea **solo** lo que está dentro de `[data-covering]`; el resto se sigue midiendo igual. Para que el "+" no quede sin medir, `dark-mode.spec.ts` comprueba que en el Resumen está a la vista en el celular, donde se mide en los dos temas.
+
+**g) Un aviso de hace 10 a 15 minutos ya no se promete.** En `client/src/features/reminders/__tests__/alert-preview.test.tsx`, el test `dentro de los últimos 15 minutos todavía llega` pasa a llamarse `con menos de 10 minutos de atraso todavía llega` y su hora pasa de `16:01` a `16:06`; nada más cambia en ese test.
+
+---
+
 ## Sesión 16 — avisos que llegan, tests con iPhone y push, revisión automatizada y dependencias
 
 ### Resumen

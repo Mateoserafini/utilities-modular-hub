@@ -17,18 +17,19 @@ test('un error de carga muestra "Reintentar" y el botón lo recupera', async ({ 
 
   await page.goto('/');
   const expenses = page.getByRole('region', { name: 'Gastos del mes' });
-  const habits = page.getByRole('region', { name: 'Hábitos de hoy' });
-  const reminders = page.getByRole('region', { name: 'Recordatorios de hoy' });
-  for (const region of [expenses, habits, reminders]) {
-    await expect(region.getByRole('button', { name: 'Reintentar' })).toBeVisible();
-  }
+  // Hoy junta hábitos y recordatorios: cada uno avisa y se recupera por su lado.
+  const today = page.getByRole('region', { name: 'Hoy' });
+  const retries = today.getByRole('button', { name: 'Reintentar' });
+  await expect(expenses.getByRole('button', { name: 'Reintentar' })).toBeVisible();
+  await expect(retries).toHaveCount(2);
   broken = false;
-  for (const region of [expenses, habits, reminders]) {
-    await region.getByRole('button', { name: 'Reintentar' }).click();
-  }
+  await expenses.getByRole('button', { name: 'Reintentar' }).click();
+  await retries.first().click();
+  await expect(retries).toHaveCount(1);
+  await retries.click();
   await expect(expenses.getByText('Balance')).toBeVisible();
-  await expect(habits.getByText('Meditar')).toBeVisible();
-  await expect(reminders.getByRole('button', { name: 'Reintentar' })).toHaveCount(0);
+  await expect(today.getByText('Meditar')).toBeVisible();
+  await expect(retries).toHaveCount(0);
 
   broken = true;
   await page.goto('/reminders');

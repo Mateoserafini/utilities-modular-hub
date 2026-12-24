@@ -66,14 +66,14 @@ beforeEach(() => {
   ];
 });
 
-describe('Hub: Recordatorios de hoy', () => {
-  it('lista los de hoy, cuenta los vencidos y enlaza a la pantalla', async () => {
+describe('Hub: recordatorios en Hoy', () => {
+  it('lista los de hoy y los vencidos, y enlaza a la pantalla', async () => {
     api();
     renderHub();
-    const card = await screen.findByRole('region', { name: 'Recordatorios de hoy' });
+    const card = await screen.findByRole('region', { name: 'Hoy' });
     expect(await within(card).findByText('Turno médico')).toBeInTheDocument();
     expect(within(card).queryByText('Mañana')).not.toBeInTheDocument();
-    expect(within(card).queryByText('Pagar patente')).not.toBeInTheDocument();
+    expect(within(card).getByText('Pagar patente')).toBeInTheDocument();
     expect(within(card).getByRole('link', { name: '1 vencido' })).toHaveAttribute(
       'href',
       '/reminders',
@@ -87,7 +87,7 @@ describe('Hub: Recordatorios de hoy', () => {
   it('el check de un toque tacha el recordatorio de hoy', async () => {
     api();
     const u = renderHub();
-    const card = await screen.findByRole('region', { name: 'Recordatorios de hoy' });
+    const card = await screen.findByRole('region', { name: 'Hoy' });
     await u.click(
       await within(card).findByRole('button', { name: 'Marcar Turno médico como hecho' }),
     );
@@ -97,15 +97,15 @@ describe('Hub: Recordatorios de hoy', () => {
         'true',
       ),
     );
-    expect(within(card).getByText('1 de 1 hechos')).toBeInTheDocument();
+    expect(within(card).getByText('1 de 2 hechos')).toBeInTheDocument();
   });
 
   it('sin nada para hoy lo dice', async () => {
     store = [];
     api();
     renderHub();
-    const card = await screen.findByRole('region', { name: 'Recordatorios de hoy' });
-    expect(await within(card).findByText('Todavía no tenés recordatorios.')).toBeInTheDocument();
+    const card = await screen.findByRole('region', { name: 'Hoy' });
+    expect(await within(card).findByText('Hoy no tenés nada anotado. Lo que sumes aparece acá.')).toBeInTheDocument();
     expect(within(card).getByRole('link', { name: 'Crear un recordatorio' })).toBeInTheDocument();
   });
 
@@ -113,6 +113,6 @@ describe('Hub: Recordatorios de hoy', () => {
     api({ reminders: false });
     renderHub();
     await screen.findByText('No tenés módulos activos.');
-    expect(screen.queryByRole('region', { name: 'Recordatorios de hoy' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Hoy' })).not.toBeInTheDocument();
   });
 });

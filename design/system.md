@@ -99,7 +99,7 @@ Sincronizado desde el código. Fuentes: `client/src/index.css`, `client/src/styl
 ## Escala tipográfica en componentes
 
 - Título de página: 1.875rem, 2.25rem desde 640px; peso 600, interlineado 1.04, tracking -0.03em. (`client/src/core/components/PageHeader.tsx`)
-- Balance del mes: clamp(1.75rem, 7vw, 3.6rem), peso 600, tracking -0.035em, cifras tabulares. (`client/src/features/hub/HubPage.tsx`)
+- Balance del mes: clamp(1.75rem, 7vw, 2.75rem), peso 600, tracking -0.035em, cifras tabulares. (`client/src/features/hub/MonthSheet.tsx`)
 - Cuerpo 1rem peso 500, interlineado 1.55; etiquetas y botones 0.875rem peso 600. (`client/src/index.css`, `client/src/core/components/Button.tsx`)
 
 ## Escala de espaciado en componentes
@@ -124,7 +124,7 @@ Sincronizado desde el código. Fuentes: `client/src/index.css`, `client/src/styl
 - **Campo** (`field`, `TextField.tsx`): 48px, radio 14px, borde 1px, texto 1rem.
 - **Interruptor** (`Switch.tsx`): 48x28px dentro de un objetivo de 44px. **Control segmentado** (`SegmentedControl.tsx`): pista hundida, opción activa en tinta, 44px.
 - **Carga y error** (`Skeleton.tsx`): esqueletos con pulso y `role="status"`; error con `role="alert"` y botón "Reintentar".
-- **Checks** (`ReminderCheck.tsx`, `HubPage.tsx`): redondos de 48px; recordatorio hecho en pera, hábito hecho hundido en su color.
+- **Checks** (`ReminderCheck.tsx`, `TodayCard.tsx`): redondos de 48px; recordatorio hecho en pera, hábito hecho hundido en su color.
 - **Shell** (`app/shell/`): sidebar de 16rem desde 1024px; barra de 64px y menú lateral debajo; banner de demo fijo arriba; botón flotante de 56px en móvil.
 - Objetivos táctiles de 44px como mínimo; foco con contorno de 2px en `--color-focus`.
 
