@@ -219,7 +219,10 @@ export async function googleSignIn(
     });
     return { session, created: true };
   } catch (err) {
-    if (isUniqueViolation(err)) {
+    if (
+      isUniqueViolation(err, 'users_email_unique') ||
+      isUniqueViolation(err, 'users_google_id_unique')
+    ) {
       const existing = await repo.findUserByGoogleId(db, identity.googleId);
       if (existing) return { session: await issueSession(db, existing), created: false };
       throw new UnauthorizedError(GOOGLE_REJECTED);
