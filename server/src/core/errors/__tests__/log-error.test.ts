@@ -33,6 +33,7 @@ interface Entry {
   table?: string;
   query?: string;
   stack?: string;
+  aggregated?: Entry[][];
 }
 
 /** Pasa `err` por el manejador de errores: la respuesta y todo lo que se escribió en la consola. */
@@ -144,6 +145,102 @@ describe('log de un error inesperado', () => {
     for (const value of ['123456789012345', 'api_k3y', 's3cr3t']) {
       expect(line).not.toContain(value);
     }
+  });
+
+  it.each([
+    ['No existe ana.pérez+hub@example.com.ar en la lista', 'No existe [oculto] en la lista'],
+    ['401 con Bearer abc.def-123 vencido', '401 con Bearer [oculto] vencido'],
+    ['jwt eyJhbGci.eyJzdWIi.c2lnbmF0 vencido', 'jwt [oculto] vencido'],
+    ['falló token=abc123&page=2', 'falló token=[oculto]&page=2'],
+    ['refreshToken: abcdef, reintentar', 'refreshToken: [oculto], reintentar'],
+    [
+      'cabecera Authorization: Basic aHViOmh1Yg== rechazada',
+      'cabecera Authorization: [oculto] rechazada',
+    ],
+    ['cuerpo {"password":"mi clave"} inválido', 'cuerpo {"password":[oculto]} inválido'],
+    ['client_secret=GOCSPX-abc no coincide', 'client_secret=[oculto] no coincide'],
+    ['x-api-key: re_abc rechazada', 'x-api-key: [oculto] rechazada'],
+    ['Invalid api-key 123456 for demo', 'Invalid api-key [oculto] for demo'],
+    ["token 'abcd1234' desconocido", 'token [oculto] desconocido'],
+    [
+      'no conecta a postgres://hub:cl4ve@db.example.com:5432/hub',
+      'no conecta a postgres://[oculto]@db.example.com:5432/hub',
+    ],
+    ['Invalid URL cloudinary://123:abc@nube', 'Invalid URL cloudinary://[oculto]@nube'],
+    ["Stale. String to sign - 'public_id=u&timestamp=1'.", 'Stale. String to sign [oculto]'],
+  ])('oculta el valor y conserva el resto: %s', async (message, expected) => {
+    const { errors } = await handle(new Error(message));
+
+    expect(errors[0]!.message).toBe(expected);
+  });
+
+  it.each([
+    'password authentication failed',
+    'invalid signature',
+    'token expired',
+    "Unexpected token '<' in JSON at position 0",
+    'drizzle-orm@0.45.4: connect ECONNREFUSED 127.0.0.1:5432',
+    'GET https://dolarapi.com/v1/dolares/oficial respondió 500',
+  ])('no toca un mensaje sin valores privados: %s', async (message) => {
+    const { errors } = await handle(new Error(message));
+
+    expect(errors[0]!.message).toBe(message);
+  });
+
+  it('los textos lanzados y las causas que no son objetos pasan por las mismas reglas', async () => {
+    const thrown = await handle(`falló para ${EMAIL} con token=abc123`);
+    expect(thrown.errors).toEqual([{ message: 'falló para [oculto] con token=[oculto]' }]);
+    vi.restoreAllMocks();
+
+    const caused = await handle(new Error('envío', { cause: `destino ${EMAIL}` }));
+    expect(caused.errors[1]).toEqual({ message: 'destino [oculto]' });
+  });
+
+  it('conserva los frames aunque el mensaje ya no esté en el stack, sin el encabezado', async () => {
+    const err = new Error(`anterior ${EMAIL}\n    at ${HASH}`);
+    expect(err.stack).toContain(HASH);
+    err.message = 'otro';
+    const { line, errors } = await handle(err);
+
+    expectNoPrivateValues(line);
+    expect(errors[0]!.stack).toMatch(/^\s+at .*log-error\.test\.ts/);
+  });
+
+  it('sin frames no agrega `stack`', async () => {
+    const err = new Error('sin frames');
+    err.stack = 'Error: sin frames';
+    const { errors } = await handle(err);
+
+    expect(errors[0]).not.toHaveProperty('stack');
+  });
+
+  it('un AggregateError registra sus errores, hasta cinco', async () => {
+    const failures = Array.from({ length: 7 }, (_, i) =>
+      Object.assign(new Error(`connect ECONNREFUSED ::${i} ${EMAIL}`), { code: 'ECONNREFUSED' }),
+    );
+    const { line, errors } = await handle(new AggregateError(failures, 'sin conexión'));
+
+    expectNoPrivateValues(line);
+    expect(errors[0]!.message).toBe('sin conexión');
+    expect(errors[0]!.aggregated).toHaveLength(5);
+    expect(errors[0]!.aggregated![4]![0]).toMatchObject({
+      message: 'connect ECONNREFUSED ::4 [oculto]',
+      code: 'ECONNREFUSED',
+    });
+  });
+
+  it('dentro de un AggregateError rigen las reglas de la base, también para quien lo envuelve', async () => {
+    await insert();
+    const failed = (await failure(insert())) as Error;
+    const wrap = () => new Error(`envoltorio: ${failed.message}`, { cause: failed });
+    const all = new AggregateError([wrap(), wrap()], `todo: ${failed.message}`);
+    all.errors.push(all);
+    const { line, errors } = await handle(all);
+
+    expectNoPrivateValues(line);
+    expect(errors[0]).not.toHaveProperty('message');
+    expect(errors[0]!.aggregated).toHaveLength(2);
+    expect(errors[0]!.aggregated![0]!.at(-1)!.constraint).toBe('users_email_unique');
   });
 
   it('una cadena de causas circular se registra una sola vez', async () => {
