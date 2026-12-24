@@ -16,7 +16,10 @@ test('cuenta demo: entra con un toque, ve datos de muestra y "Crear cuenta" empi
   page,
 }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Probar sin registrarte', exact: true }).click();
+  await page
+    .getByRole('region', { name: 'Inicio' })
+    .getByRole('button', { name: 'Probar sin registrarte', exact: true })
+    .click();
 
   await expect(page.getByRole('heading', { name: 'Resumen', exact: true })).toBeVisible();
   const banner = page.getByRole('region', { name: 'Cuenta demo', exact: true });

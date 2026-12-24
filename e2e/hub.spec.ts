@@ -162,7 +162,10 @@ test(
     // IP propia: las demos se limitan por hora e IP (CU-19).
     await demoFromIp(page, testInfo.project.name === 'iphone' ? '203.0.113.21' : '203.0.113.20');
     await page.goto('/');
-    await page.getByRole('button', { name: 'Probar sin registrarte', exact: true }).click();
+    await page
+      .getByRole('region', { name: 'Inicio' })
+      .getByRole('button', { name: 'Probar sin registrarte', exact: true })
+      .click();
     await expect(page.getByRole('heading', { name: 'Resumen', exact: true })).toBeVisible();
     await quickActionIsFree(page, () =>
       expect(page.getByRole('region', { name: 'Probá la demo' })).toBeVisible(),

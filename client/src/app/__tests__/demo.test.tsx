@@ -54,7 +54,10 @@ describe('botón "Probar sin registrarte"', () => {
       });
       renderAt(path);
       const u = userEvent.setup();
-      await u.click(await screen.findByRole('button', { name: 'Probar sin registrarte' }));
+      // En / hay dos (hero y cierre de la landing): se usa la del hero.
+      const scope =
+        path === '/' ? await screen.findByRole('region', { name: 'Inicio' }) : document.body;
+      await u.click(await within(scope).findByRole('button', { name: 'Probar sin registrarte' }));
       expect(await screen.findByRole('heading', { name: 'Resumen' })).toBeInTheDocument();
       expect(window.location.pathname).toBe('/');
       const call = api.mock.calls.find(([url]) => String(url).endsWith('/auth/demo'))!;
@@ -129,11 +132,12 @@ describe('botón "Probar sin registrarte"', () => {
     }) as typeof fetch;
     renderAt('/');
     const u = userEvent.setup();
-    await u.click(await screen.findByRole('button', { name: 'Probar sin registrarte' }));
-    expect(screen.getByRole('button', { name: 'Probar sin registrarte' })).toBeDisabled();
+    const hero = within(await screen.findByRole('region', { name: 'Inicio' }));
+    await u.click(hero.getByRole('button', { name: 'Probar sin registrarte' }));
+    expect(hero.getByRole('button', { name: 'Probar sin registrarte' })).toBeDisabled();
     release();
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Probar sin registrarte' })).toBeEnabled(),
+      expect(hero.getByRole('button', { name: 'Probar sin registrarte' })).toBeEnabled(),
     );
   });
 });
@@ -157,7 +161,11 @@ describe('banner de cuenta demo', () => {
   });
 
   it('muestra "1 hora" en singular si falta menos de 1 hora o si ya venció', async () => {
-    const expired = { ...user, name: 'Cuenta demo', demoExpiresAt: new Date(Date.now() - 60_000).toISOString() };
+    const expired = {
+      ...user,
+      name: 'Cuenta demo',
+      demoExpiresAt: new Date(Date.now() - 60_000).toISOString(),
+    };
     mockApi({
       '/auth/refresh': () => [200, { data: { user: expired, accessToken: 't' } }],
       '/users/me': () => [200, meOk({ user: expired })],

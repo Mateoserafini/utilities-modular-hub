@@ -120,6 +120,15 @@ for (const theme of ['light', 'dark'] as const) {
       await page.evaluate(() => document.fonts.ready);
       await expect(page.getByRole('status')).toHaveCount(0);
       const contrast = await lowContrast(page, theme);
+      // Las diferidas y las que cambian con el tema (landing) tienen que estar antes de capturar.
+      await page.evaluate(() =>
+        Promise.all(
+          Array.from(document.images, (image) => {
+            image.loading = 'eager';
+            return image.decode().catch(() => {});
+          }),
+        ),
+      );
       const file = `${String(++index).padStart(2, '0')}-${label}`;
       await page.screenshot({ path: `${folder}${file}.png`, fullPage, animations: 'disabled' });
       audit.push(...[...(await measure(page)), ...contrast].map((line) => `${file}: ${line}`));

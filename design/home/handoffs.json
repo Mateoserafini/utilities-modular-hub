@@ -3,11 +3,11 @@
   "chosen": "01-una-lista.html",
   "handoffs": {
     "01-una-lista.html": {
-      "status": "in_progress",
+      "status": "implemented",
       "queued": false,
       "sentAt": "2026-12-23T23:46:35.448Z",
       "startedAt": "2026-12-23T23:47:40.231Z",
-      "implementedAt": null,
+      "implementedAt": "2026-12-24T00:14:04.687Z",
       "feature": "odd/tasks/home-and-landing.md"
     }
   }

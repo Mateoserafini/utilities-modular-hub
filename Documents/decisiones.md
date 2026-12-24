@@ -48,6 +48,12 @@ El pedido: "la pantalla de inicio de cuando vos estás logueado cómo es mejor m
 
 **g) Un aviso de hace 10 a 15 minutos ya no se promete.** En `client/src/features/reminders/__tests__/alert-preview.test.tsx`, el test `dentro de los últimos 15 minutos todavía llega` pasa a llamarse `con menos de 10 minutos de atraso todavía llega` y su hora pasa de `16:01` a `16:06`; nada más cambia en ese test.
 
+**h) La landing muestra la app** (maqueta aprobada `design/landing/01-filas.html`). Las tarjetas por módulo pasan a ser los 5 pasos de "Así se usa", "Usala en el celular" queda dentro de "Cómo empezar", "Tus datos son tuyos" pasa a "Quién ve tus datos" y hay un segundo "Probar sin registrarte" en el llamado final.
+
+- `client/src/app/__tests__/landing.test.tsx`, `describe cada módulo, la instalación y las garantías`: los `h3` `Gastos`, `Hábitos`, `Recordatorios`, `Dividir gastos` y `Cómo pagar` pasan a `Anotá tus gastos`, `Marcá tus hábitos`, `Recordatorios que te avisan`, `Compartí gastos en Grupos` y `Hacé las cuentas antes de pagar`; los `h2` `Usala en el celular` y `Tus datos son tuyos` pasan a `Cómo empezar` y `Quién ve tus datos`.
+- `e2e/landing.spec.ts`: los mismos cinco `h3`.
+- El botón de demo se busca dentro de la región `Inicio`, porque en `/` ahora hay dos: en `client/src/app/__tests__/demo.test.tsx` (`en / crea la cuenta demo…` y `queda deshabilitado mientras el pedido está en curso`) y en `e2e/` (`demo` y `hub`). Lo que se comprueba no cambia.
+
 ---
 
 ## Sesión 16 — avisos que llegan, tests con iPhone y push, revisión automatizada y dependencias

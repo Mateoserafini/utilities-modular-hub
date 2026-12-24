@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { todayInTimeZone } from '@hub/shared';
@@ -20,6 +20,16 @@ const hubData = {
   '/habits': () => [200, { data: [], meta: { date: `${month}-01` } }] as [number, unknown],
   '/reminders': () => [200, { data: [], meta: { today: `${month}-01` } }] as [number, unknown],
 };
+
+const STEPS = [
+  'Anotá tus gastos',
+  'Marcá tus hábitos',
+  'Recordatorios que te avisan',
+  'Compartí gastos en Grupos',
+  'Hacé las cuentas antes de pagar',
+];
+
+const anonymous = () => mockApi({ '/auth/refresh': () => [401, unauthorized()] });
 
 beforeEach(() => setAccessToken(null));
 
@@ -51,11 +61,11 @@ describe('landing pública', () => {
     mockApi({ '/auth/refresh': () => [401, unauthorized()] });
     renderAt('/');
     await screen.findByRole('heading', { level: 1 });
-    for (const name of ['Gastos', 'Hábitos', 'Recordatorios', 'Dividir gastos', 'Cómo pagar']) {
+    for (const name of STEPS) {
       expect(screen.getByRole('heading', { level: 3, name })).toBeInTheDocument();
     }
-    expect(screen.getByRole('heading', { level: 2, name: 'Usala en el celular' })).toBeVisible();
-    expect(screen.getByRole('heading', { level: 2, name: 'Tus datos son tuyos' })).toBeVisible();
+    expect(screen.getByRole('heading', { level: 2, name: 'Cómo empezar' })).toBeVisible();
+    expect(screen.getByRole('heading', { level: 2, name: 'Quién ve tus datos' })).toBeVisible();
     expect(screen.getByRole('main')).toBeInTheDocument();
     expect(screen.getByRole('contentinfo')).toBeInTheDocument();
     expect(
@@ -94,5 +104,94 @@ describe('landing pública', () => {
       'href',
       '/',
     );
+  });
+
+  it('ofrece la demo al principio y en el cierre, con crear cuenta e iniciar sesión', async () => {
+    anonymous();
+    renderAt('/');
+    await screen.findByRole('heading', { level: 1 });
+    for (const name of ['Inicio', 'Miralo con tus propios ojos']) {
+      const region = within(screen.getByRole('region', { name }));
+      expect(region.getByRole('button', { name: 'Probar sin registrarte' })).toBeEnabled();
+      expect(region.getByRole('link', { name: 'Crear cuenta' })).toHaveAttribute(
+        'href',
+        '/register',
+      );
+      expect(region.getByRole('link', { name: 'Iniciar sesión' })).toHaveAttribute(
+        'href',
+        '/login',
+      );
+    }
+    expect(screen.getByRole('link', { name: 'Saltar al contenido' })).toHaveAttribute(
+      'href',
+      '#contenido',
+    );
+  });
+
+  it('ordena los títulos: los 5 pasos, cómo empezar, quién ve tus datos y el cierre', async () => {
+    anonymous();
+    renderAt('/');
+    await screen.findByRole('heading', { level: 1 });
+    expect(screen.getAllByRole('heading').map((h) => `${h.tagName} ${h.textContent}`)).toEqual([
+      'H1 Tu plata, tus hábitos y tus pendientes en un solo lugar.',
+      'H2 Así se usa',
+      ...STEPS.map((s) => `H3 ${s}`),
+      'H2 Cómo empezar',
+      'H3 Probá o creá tu cuenta',
+      'H3 Elegí qué usar',
+      'H3 Sumala al celular',
+      'H2 Quién ve tus datos',
+      'H2 Miralo con tus propios ojos',
+    ]);
+  });
+
+  it('dice que en Grupos se comparten los datos del grupo', async () => {
+    anonymous();
+    renderAt('/');
+    await screen.findByRole('heading', { level: 1 });
+    const trust = within(screen.getByRole('region', { name: 'Quién ve tus datos' }));
+    expect(trust.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'Tus gastos, hábitos y recordatorios los ve solo tu cuenta.',
+      'En Grupos, quienes están en el grupo comparten sus gastos, pagos y saldos.',
+      'Las calculadoras no guardan nada de lo que cargás.',
+      'Si te olvidás la contraseña, la recuperás por email.',
+    ]);
+    expect(screen.queryByText('Cada cuenta ve solo sus propios datos.')).not.toBeInTheDocument();
+  });
+
+  it('las capturas tienen texto alternativo y tamaño fijo, y cargan diferidas salvo la primera', async () => {
+    anonymous();
+    renderAt('/');
+    await screen.findByRole('heading', { level: 1 });
+    const shots = within(screen.getByRole('main')).getAllByRole('img');
+    expect(shots).toHaveLength(7);
+    for (const [index, img] of shots.entries()) {
+      expect(img.getAttribute('alt')!.length).toBeGreaterThan(20);
+      expect(Number(img.getAttribute('width'))).toBeGreaterThan(0);
+      expect(Number(img.getAttribute('height'))).toBeGreaterThan(0);
+      expect(img.getAttribute('src')).toMatch(/^\/landing\/[a-z-]+-light-\d+\.webp$/);
+      expect(img.getAttribute('srcset')).toMatch(/-light-\d+\.webp \d+w, .*-light-\d+\.webp \d+w$/);
+      expect(img).toHaveAttribute('sizes');
+      expect(img.getAttribute('loading')).toBe(index === 0 ? null : 'lazy');
+    }
+  });
+
+  it('las capturas siguen el tema de la app', async () => {
+    anonymous();
+    renderAt('/');
+    await screen.findByRole('heading', { level: 1 });
+    const sources = () =>
+      within(screen.getByRole('main'))
+        .getAllByRole('img')
+        .map((img) => `${img.getAttribute('src')} ${img.getAttribute('srcset')}`);
+    act(() => {
+      document.documentElement.dataset.theme = 'dark';
+    });
+    await waitFor(() => expect(sources().every((s) => s.includes('-dark-'))).toBe(true));
+    expect(sources().some((s) => s.includes('-light-'))).toBe(false);
+    act(() => {
+      document.documentElement.dataset.theme = 'light';
+    });
+    await waitFor(() => expect(sources().every((s) => s.includes('-light-'))).toBe(true));
   });
 });
