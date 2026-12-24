@@ -1,6 +1,7 @@
 import https from 'node:https';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
+import { format } from 'node:util';
 import request from 'supertest';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiErrorSchema, authResponseSchema, meResponseSchema } from '@hub/shared';
@@ -250,6 +251,52 @@ describe('createCloudinaryUploader (SDK real de cloudinary, TST-A1)', () => {
     expect(bodyText).toContain('name="format"\r\n\r\nwebp');
     expect(bodyText).toContain('c_fill,g_face,h_256,w_256');
     expect(bodyText).toContain('name="api_key"\r\n\r\napi_k3y');
+  });
+
+  it('un rechazo de Cloudinary se registra con su estado, sin credenciales, firma ni archivo', async () => {
+    let body = '';
+    let signature = '';
+    vi.spyOn(https, 'request').mockImplementation(((
+      _options: https.RequestOptions,
+      cb: (res: EventEmitter & { statusCode: number; headers: object }) => void,
+    ) => {
+      const reqStream = new PassThrough() as PassThrough & { setTimeout: () => unknown };
+      reqStream.setTimeout = () => reqStream;
+      reqStream.on('data', (chunk: Buffer) => (body += chunk.toString('utf8')));
+      reqStream.on('finish', () => {
+        signature = /name="signature"\r\n\r\n([0-9a-f]+)/.exec(body)![1]!;
+        const res = Object.assign(new EventEmitter(), { statusCode: 401, headers: {} });
+        cb(res);
+        // Así responde Cloudinary: el mensaje repite la firma y los parámetros firmados.
+        const message = `Invalid Signature ${signature}. String to sign - 'public_id=u&timestamp=1'.`;
+        res.emit('data', Buffer.from(JSON.stringify({ error: { message } })));
+        res.emit('end');
+      });
+      return reqStream as unknown as ReturnType<typeof https.request>;
+    }) as typeof https.request);
+    const real = createApp({
+      avatarUploader: createCloudinaryUploader('cloudinary://api_k3y:s3cr3t@mi-nube'),
+    });
+    const t = await token(real);
+    const lines: string[] = [];
+    for (const method of ['error', 'warn', 'log', 'info'] as const) {
+      vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
+        lines.push(format(...args));
+      });
+    }
+
+    const res = await upload(t, PNG, 'foto-privada.png', 'image/png', real);
+
+    expect(res.status).toBe(502);
+    expect(apiErrorSchema.parse(res.body).error.code).toBe('UPSTREAM_ERROR');
+    expect(lines).toHaveLength(1);
+    expect(JSON.parse(lines[0]!)).toEqual({
+      event: 'users.avatar_upload_failed',
+      errors: [{ name: 'Error', message: 'Invalid Signature [oculto]', status: 401 }],
+    });
+    for (const value of [signature, 'api_k3y', 's3cr3t', 'timestamp', 'PNG', 'foto-privada']) {
+      expect(lines[0]).not.toContain(value);
+    }
   });
 
   it('si la inicialización de cloudinary falla una vez, resetea la promesa cacheada y permite reintentar', async () => {

@@ -103,6 +103,39 @@ describe('GET /exchange-rates', () => {
     expect(apiErrorSchema.parse(res.body).error.code).toBe('RATE_UNAVAILABLE');
   });
 
+  it('el log distingue una falla de DolarApi de una de la base, sin los valores de la consulta', async () => {
+    const t = await token();
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const logged = () =>
+      log.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+
+    fetcher.mockRejectedValueOnce(new Error('DolarApi respondió 500'));
+    expect((await get(t)).status).toBe(503);
+    expect(logged()).toMatchObject([
+      {
+        event: 'exchange_rates.refresh_failed',
+        errors: [{ name: 'Error', message: 'DolarApi respondió 500' }],
+      },
+    ]);
+
+    // Postgres rechaza el guardado y cita el valor en su mensaje.
+    log.mockClear();
+    fetcher.mockResolvedValueOnce({ rate: 'valor-privado', fetchedAt: now });
+    expect((await get(t)).status).toBe(503);
+    expect(logged()).toMatchObject([
+      {
+        event: 'exchange_rates.refresh_failed',
+        errors: [
+          { query: expect.stringContaining('insert into "exchange_rates_cache"') },
+          { code: '22P02' },
+        ],
+      },
+    ]);
+    const line = String(log.mock.calls[0]![0]);
+    expect(line).not.toContain('valor-privado');
+    expect(line).not.toContain('params:');
+  });
+
   it('par no soportado → 400 VALIDATION_ERROR', async () => {
     const res = await request(app)
       .get('/api/v1/exchange-rates?from=EUR&to=ARS')

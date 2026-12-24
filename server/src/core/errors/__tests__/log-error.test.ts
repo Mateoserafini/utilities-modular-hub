@@ -132,6 +132,20 @@ describe('log de un error inesperado', () => {
     expect(errors[0]!.stack).toContain('log-error.test.ts');
   });
 
+  it('las credenciales salen de mensaje y stack; las propiedades extra no se registran', async () => {
+    const { line, errors } = await handle(
+      Object.assign(new Error('Unknown API key 123456789012345'), {
+        request_options: { auth: 'api_k3y:s3cr3t' },
+      }),
+    );
+
+    expect(errors[0]!.message).toBe('Unknown API key [oculto]');
+    expect(errors[0]!.stack).toMatch(/^\s+at /);
+    for (const value of ['123456789012345', 'api_k3y', 's3cr3t']) {
+      expect(line).not.toContain(value);
+    }
+  });
+
   it('una cadena de causas circular se registra una sola vez', async () => {
     const err = new Error('vuelta');
     err.cause = err;

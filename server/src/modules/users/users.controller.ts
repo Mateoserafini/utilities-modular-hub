@@ -6,6 +6,7 @@ import {
   UpstreamError,
   ValidationError,
 } from '../../core/errors/app-error';
+import { logError } from '../../core/errors/log-error';
 import { getUserId } from '../../core/middleware/auth-jwt';
 import { sniffImage } from '../../core/utils/image-sniff';
 import type { AvatarUploader } from './avatar-uploader';
@@ -42,7 +43,7 @@ export function uploadAvatar(uploader: AvatarUploader | undefined) {
       avatarUrl = await uploader({ userId, buffer: file.buffer, mimeType });
     } catch (err) {
       if (err instanceof AppError) throw err;
-      console.error('Error subiendo avatar:', err);
+      logError('users.avatar_upload_failed', err);
       throw new UpstreamError('No se pudo subir la foto. Probá de nuevo.');
     }
     send(res, await service.setAvatar(userId, avatarUrl));

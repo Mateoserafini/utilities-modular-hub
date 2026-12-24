@@ -3,6 +3,7 @@ import type { ExchangeRate, RatePair } from '@hub/shared';
 import { getDb } from '../../config/db';
 import { exchangeRatesCache } from '../../db/schema';
 import { AppError } from '../../core/errors/app-error';
+import { logError } from '../../core/errors/log-error';
 import type { RateFetcher } from './dolar-api';
 
 const TTL_MS = 60 * 60 * 1000;
@@ -76,7 +77,7 @@ export async function getRate(
       });
     return toRate(pair, values, false);
   } catch (err) {
-    console.error('No se pudo refrescar la cotización:', err instanceof Error ? err.message : err);
+    logError('exchange_rates.refresh_failed', err);
     if (cached) return toRate(pair, cached, true);
     throw new RateUnavailableError();
   }

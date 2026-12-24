@@ -1,10 +1,13 @@
 // Log de errores inesperados sin valores privados. Un error de la base los trae en el mensaje (y por
 // lo tanto en el stack): Drizzle pone ahí los `params` y Postgres puede citar el valor rechazado.
+// Un error de un servicio externo puede repetir ahí la clave o la firma (Cloudinary lo hace).
 
 type Fields = Record<string, unknown>;
 
 const isObject = (value: unknown): value is Fields => typeof value === 'object' && value !== null;
 const text = (value: unknown) => (typeof value === 'string' ? value : undefined);
+/** Desde donde un mensaje empieza a hablar de credenciales o de lo firmado. */
+const CREDENTIALS = /(signature|string to sign|api[ _]?(?:key|secret)|cloudinary:\/\/)[\s\S]*/i;
 
 /** Consulta fallida de Drizzle: trae el SQL con placeholders y, aparte, los `params`. */
 const isQueryError = (error: Fields) => typeof error.query === 'string' && 'params' in error;
@@ -39,14 +42,17 @@ function describeError(err: unknown) {
     if (!isObject(error)) return { message: hidden ? undefined : String(error) };
     const message = text(error.message);
     const stack = text(error.stack);
+    const redacted = message?.replace(CREDENTIALS, '$1 [oculto]');
     return {
       name: text(error.name),
-      message: hidden ? undefined : message,
+      message: hidden ? undefined : redacted,
       code: text(error.code),
       constraint: text(error.constraint),
       table: text(error.table),
       query: isQueryError(error) ? text(error.query) : undefined,
-      stack: hidden && stack ? framesOf(stack, message ?? '') : stack,
+      // Cloudinary informa el estado HTTP en `http_code`.
+      status: typeof error.http_code === 'number' ? error.http_code : undefined,
+      stack: (hidden || redacted !== message) && stack ? framesOf(stack, message ?? '') : stack,
     };
   });
 }
