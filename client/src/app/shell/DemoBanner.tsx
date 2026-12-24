@@ -1,3 +1,4 @@
+import { DEMO_DURATION_HOURS } from '@hub/shared';
 import { useAuth } from '../auth/useAuth';
 import { CreateAccountButton } from './CreateAccountButton';
 
@@ -8,7 +9,9 @@ export function DemoBanner() {
   const { state } = useAuth();
   const expiresAt = state.user?.demoExpiresAt;
   if (!expiresAt) return null;
-  const hours = Math.max(1, Math.ceil((new Date(expiresAt).getTime() - Date.now()) / HOUR_MS));
+  const left = Math.ceil((new Date(expiresAt).getTime() - Date.now()) / HOUR_MS);
+  // El reloj del visitante puede atrasar respecto del server: nunca más que la duración de la demo.
+  const hours = Math.min(DEMO_DURATION_HOURS, Math.max(1, left));
 
   return (
     <section

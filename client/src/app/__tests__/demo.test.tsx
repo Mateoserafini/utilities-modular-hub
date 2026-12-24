@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { todayInTimeZone } from '@hub/shared';
 import { setAccessToken } from '../../core/api/http';
 import {
@@ -42,6 +42,7 @@ const rateLimited = {
 };
 
 beforeEach(() => setAccessToken(null));
+afterEach(() => void vi.useRealTimers());
 
 describe('botón "Probar sin registrarte"', () => {
   for (const path of ['/', '/login']) {
@@ -174,6 +175,27 @@ describe('banner de cuenta demo', () => {
     renderAt('/');
     const banner = await screen.findByRole('region', { name: 'Cuenta demo' });
     expect(banner).toHaveTextContent('Cuenta demo: se borra en 1 hora.');
+  });
+
+  // La demo se crea a las 12:00 del server y vence 24 h después; se fija solo el reloj del visitante.
+  it.each([
+    ['atrasado 1 s', '2026-03-10T11:59:59Z', '24 horas'],
+    ['atrasado 5 min', '2026-03-10T11:55:00Z', '24 horas'],
+    ['en hora', '2026-03-10T12:00:00Z', '24 horas'],
+    ['adelantado 1 h 5 min', '2026-03-10T13:05:00Z', '23 horas'],
+    ['en la última hora', '2026-03-11T11:30:00Z', '1 hora'],
+  ])('con el reloj del visitante %s (%s) muestra "%s"', async (_, clientNow, left) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(clientNow));
+    const demo = { ...user, name: 'Cuenta demo', demoExpiresAt: '2026-03-11T12:00:00.000Z' };
+    mockApi({
+      '/auth/refresh': () => [200, { data: { user: demo, accessToken: 't' } }],
+      '/users/me': () => [200, meOk({ user: demo })],
+      ...hubData,
+    });
+    renderAt('/');
+    const banner = await screen.findByRole('region', { name: 'Cuenta demo' });
+    expect(banner).toHaveTextContent(`Cuenta demo: se borra en ${left}.`);
   });
 
   it('una cuenta real no muestra banner', async () => {
