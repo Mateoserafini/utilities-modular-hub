@@ -70,6 +70,7 @@ Solo quedan las cosas que necesitan un teléfono real, un mail real o la cuenta 
 
 #### 7. Inicio y landing nuevos (celular y PC; ya publicado)
 
+- [ ] Inicio (orden de la Sesión 18, sin publicar): en el celular, al entrar se ven enteros el balance y "Nuevo movimiento", arriba de "Hoy"; en la PC, el mes va arriba a la izquierda y "Hoy" al lado.
 - [ ] Inicio: con un recordatorio vencido, tacharlo desde "Hoy": queda tachado en su lugar y suma en "N de M hechos".
 - [ ] Inicio: si aparece "Primeros pasos", cerrarlo y recargar: no vuelve.
 - [ ] Ventana privada: recorrer la landing y tocar "Probar sin registrarte".

@@ -433,6 +433,34 @@ describe('Gastos del mes', () => {
   });
 });
 
+/** Las secciones del Resumen, en orden de lectura. */
+const sections = () =>
+  within(screen.getByRole('main', { hidden: true }))
+    .getAllByRole('region')
+    .map((region) => region.getAttribute('aria-label'));
+
+describe('orden del Resumen', () => {
+  it('primero la plata, después Hoy, Primeros pasos, Grupos y las calculadoras', async () => {
+    api();
+    renderHub();
+    await screen.findByRole('region', { name: 'Primeros pasos' });
+    expect(sections()).toEqual([
+      'Gastos del mes',
+      'Hoy',
+      'Primeros pasos',
+      'Grupos',
+      'Calculadoras',
+    ]);
+  });
+
+  it('con Gastos apagado, Hoy va primero', async () => {
+    api({ modules: { expenses: false } });
+    renderHub();
+    await screen.findByRole('region', { name: 'Primeros pasos' });
+    expect(sections()).toEqual(['Hoy', 'Primeros pasos', 'Grupos', 'Calculadoras']);
+  });
+});
+
 const steps = () => screen.findByRole('region', { name: 'Primeros pasos' });
 const noSteps = () =>
   expect(screen.queryByRole('region', { name: 'Primeros pasos' })).not.toBeInTheDocument();
@@ -462,7 +490,7 @@ describe('Primeros pasos', () => {
     const region = await hoy();
     expect(region.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const month = screen.getByRole('region', { name: 'Gastos del mes' });
-    expect(card.compareDocumentPosition(month) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(month.compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('un movimiento del mes anterior también cuenta', async () => {

@@ -202,7 +202,7 @@ export function LandingPage() {
                 lazy={false}
                 sizes="272px"
                 className="w-full"
-                alt="Pantalla de inicio: lo de hoy, con un vencido arriba, y debajo el balance del mes"
+                alt="Pantalla de inicio: el balance del mes y, debajo, lo de hoy, con un vencido arriba"
               />
             </div>
             <figcaption className="text-sm text-ink-muted">

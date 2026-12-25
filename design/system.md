@@ -99,7 +99,7 @@ Sincronizado desde el código. Fuentes: `client/src/index.css`, `client/src/styl
 ## Escala tipográfica en componentes
 
 - Título de página: 1.875rem, 2.25rem desde 640px; peso 600, interlineado 1.04, tracking -0.03em. (`client/src/core/components/PageHeader.tsx`)
-- Balance del mes: clamp(1.75rem, 7vw, 2.75rem), peso 600, tracking -0.035em, cifras tabulares. (`client/src/features/hub/MonthSheet.tsx`)
+- Balance del mes: clamp(1.75rem, 7vw, 3.6rem), y desde `lg` clamp(1.75rem, 13cqi, 3.6rem) según el ancho de la hoja; peso 600, interlineado 1, tracking -0.035em, cifras tabulares. (`client/src/features/hub/MonthSheet.tsx`)
 - Cuerpo 1rem peso 500, interlineado 1.55; etiquetas y botones 0.875rem peso 600. (`client/src/index.css`, `client/src/core/components/Button.tsx`)
 
 ## Escala de espaciado en componentes

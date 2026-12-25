@@ -119,6 +119,12 @@ async function quickActionIsFree(page: Page, ready: () => Promise<void>): Promis
     await page.goto('/');
     await ready();
     await expect(page.getByRole('status')).toHaveCount(0);
+    // La plata se ve entera sin bajar: el balance y la carga de un movimiento.
+    const month = page.getByRole('region', { name: 'Gastos del mes' });
+    await expect(month.locator('p[title]')).toBeInViewport({ ratio: 1 });
+    await expect(month.getByRole('link', { name: 'Nuevo movimiento' })).toBeInViewport({
+      ratio: 1,
+    });
     expect(await underQuickAction(page), `${size.width} px`).toEqual([]);
     await expect(page.getByRole('button', { name: 'Acción rápida' }).locator('..')).toHaveCSS(
       'opacity',

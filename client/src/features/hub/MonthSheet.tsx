@@ -18,7 +18,7 @@ export function MonthSheet({ month }: { month: string }) {
     : '';
   return (
     <section aria-label="Gastos del mes" className="flex min-w-0 flex-col gap-5">
-      <div className="pear-sheet px-6 pt-6">
+      <div className="@container pear-sheet px-6 pt-6 sm:px-8 sm:pt-7">
         <div className="flex items-baseline justify-between gap-3">
           <h2 className="text-lg">Gastos</h2>
           <p className="text-sm">{formatMonth(month)}</p>
@@ -28,7 +28,7 @@ export function MonthSheet({ month }: { month: string }) {
             <p className="mt-5 text-sm">Balance</p>
             <p
               title={balanceText}
-              className="text-[clamp(1.75rem,7vw,2.75rem)] leading-tight font-semibold tracking-[-0.035em] tabular-nums wrap-anywhere"
+              className="text-[clamp(1.75rem,7vw,3.6rem)] leading-none font-semibold tracking-[-0.035em] tabular-nums wrap-anywhere lg:text-[clamp(1.75rem,13cqi,3.6rem)]"
             >
               {balanceText}
             </p>
@@ -40,7 +40,7 @@ export function MonthSheet({ month }: { month: string }) {
                 <dt className="text-sm">Ingresos</dt>
                 <dd
                   title={formatMoney(data.income, data.currency)}
-                  className="text-lg font-semibold tabular-nums wrap-anywhere"
+                  className="text-base font-semibold tabular-nums wrap-anywhere @min-[18rem]:text-lg"
                 >
                   {formatMoney(data.income, data.currency)}
                 </dd>
@@ -49,7 +49,7 @@ export function MonthSheet({ month }: { month: string }) {
                 <dt className="text-sm">Gastos</dt>
                 <dd
                   title={formatMoney(data.expense, data.currency)}
-                  className="text-lg font-semibold tabular-nums wrap-anywhere"
+                  className="text-base font-semibold tabular-nums wrap-anywhere @min-[18rem]:text-lg"
                 >
                   {formatMoney(data.expense, data.currency)}
                 </dd>

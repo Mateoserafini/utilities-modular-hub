@@ -194,7 +194,7 @@ La paleta se define en espacio **OKLCH** en `client/src/index.css` (mapeada a to
 **Outlier / Mono Font:** `'Geist Mono', ui-monospace, monospace` declarada en `tokens.css` (`--font-outlier`), reservada exclusivamente para código cuando aplique (no para simular estética técnica en la UI cotidiana).
 
 ### Hierarchy
-- **Hero Display (Landing y Balance del Hub):** `600`, `clamp(2.1rem, 8vw, 3.4rem)` (`3.2rem` desde `lg`) / `clamp(1.75rem, 7vw, 2.75rem)`, `line-height: 1.02` a `1.25`, `letter-spacing: -0.03em` (`-0.035em` en balance).
+- **Hero Display (Landing y Balance del Hub):** `600`, `clamp(2.1rem, 8vw, 3.4rem)` (`3.2rem` desde `lg`) / `clamp(1.75rem, 7vw, 3.6rem)` (desde `lg`, `clamp(1.75rem, 13cqi, 3.6rem)`: según el ancho de la hoja), `line-height: 1` a `1.02`, `letter-spacing: -0.03em` (`-0.035em` en balance).
 - **Page Headline (`h1` / `PageHeader`):** `600`, `1.875rem` móvil / `2.25rem` desktop (`text-3xl sm:text-4xl`), `line-height: 1.04`, `letter-spacing: -0.03em`, `text-wrap: balance`.
 - **Section Heading (`h2`):** `600`, `1.125rem` a `1.25rem` (`text-lg` / `text-xl`), `line-height: 1.05`, `letter-spacing: -0.03em`.
 - **Body (`body` / `p`):** `500`, `1rem` (`16px`), `line-height: 1.55`, `text-wrap: pretty`, medida máxima `65ch` en párrafos sin clase.
@@ -208,7 +208,7 @@ La paleta se define en espacio **OKLCH** en `client/src/index.css` (mapeada a to
   - **Mobile (< 1024px):** Barra superior fija de `64px` (`h-16`) con botón hamburguesa (`44×44px`) y marca; menú en drawer lateral off-canvas (`w-72 max-w-[85%]`); contenido con `px-4 pt-8 pb-28` (espacio inferior para el FAB `QuickActions`).
 - **Grillas de contenido:**
   - **Hub (`/`) y Calculadoras (`/splits`, `/payments`):** Contenedor `max-w-4xl`, columna única en móvil, 2 columnas asimétricas en desktop (`7fr / 5fr` en Hub; `6fr / 7fr` en Calculadoras) con `gap-8` (`32px`).
-    - **Reglas del Hub:** una sola lista "Hoy" (vencidos en un recuadro `danger-soft` arriba), después "Primeros pasos", la hoja del mes, Grupos y las calculadoras en una fila de botones `stock`. El orden del DOM es el de lectura. Con una sola columna, el contenedor baja a `max-w-2xl`. Los errores de cada bloque van en un recuadro `danger-soft` con "Reintentar" secundario. En el celular, los controles de ancho completo que caen cerca de la esquina dejan libre la columna del FAB (`max-lg:pr-12`).
+    - **Reglas del Hub:** primero la hoja del mes (la app se diseñó para los gastos), después una sola lista "Hoy" (vencidos en un recuadro `danger-soft` arriba), "Primeros pasos", Grupos y las calculadoras en una fila de botones `stock`. El orden del DOM es el de lectura. En desktop, el mes y Grupos van en la columna ancha y Hoy con "Primeros pasos" al lado; con Gastos apagado, Hoy pasa a la columna ancha. Con una sola columna, el contenedor baja a `max-w-2xl`. Los errores de cada bloque van en un recuadro `danger-soft` con "Reintentar" secundario. En el celular, los controles de ancho completo que caen cerca de la esquina dejan libre la columna del FAB (`max-lg:pr-12`).
   - **Listados y gestión (`/expenses`, `/habits`, `/reminders`):** Columna centrada `max-w-4xl` con `gap-4` (`16px`).
   - **Configuración (`/modules`, `/profile`):** Columna acotada `max-w-xl` (`576px`).
   - **Landing pública (`/`):** Contenedor `max-w-5xl`, secciones separadas por `gap-16` (`64px`): hero, "Así se usa", "Cómo empezar", "Quién ve tus datos" y llamado final.

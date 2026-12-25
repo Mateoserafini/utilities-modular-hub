@@ -43,7 +43,7 @@ const longDay = new Intl.DateTimeFormat('es-AR', {
   timeZone: 'UTC',
 });
 
-const column = 'flex min-w-0 flex-col gap-6 empty:hidden';
+const block = 'flex min-w-0 flex-col gap-6 empty:hidden';
 
 export function HubPage() {
   const { state } = useAuth();
@@ -58,6 +58,11 @@ export function HubPage() {
   const enabled = { splits, payments };
   const calculators = CALCULATORS.filter((c) => enabled[c.key]);
   const today = useToday();
+  // Recién con los módulos conocidos: apagado, Grupos no se pide.
+  const showGroups = Boolean(me && groups);
+  // Con plata o Grupos, Hoy tiene algo al lado; con los dos, ocupa las dos filas.
+  const beside = expenses || showGroups;
+  const stacked = expenses && showGroups;
 
   return (
     <>
@@ -71,9 +76,22 @@ export function HubPage() {
       </PageHeader>
       {expenses || habits || reminders || groups || calculators.length > 0 ? (
         // Dos columnas en desktop; con una sola, angosta. El DOM sigue el orden de lectura.
-        <div className="flex max-w-4xl flex-col gap-6 lg:gap-8 lg:has-[[data-column]:empty]:max-w-2xl">
-          <div className="flex flex-col gap-6 empty:hidden lg:flex-row lg:items-start lg:gap-8">
-            <div data-column className={`${column} lg:flex-[7]`}>
+        <div
+          className={`flex max-w-4xl flex-col gap-6 lg:gap-8 ${beside ? 'lg:has-[[data-today]:empty]:max-w-2xl' : 'lg:max-w-2xl'}`}
+        >
+          <div
+            className={`grid grid-cols-1 gap-6 empty:hidden lg:items-start lg:gap-8 ${
+              beside
+                ? 'lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:has-[>[data-today]:empty]:grid-cols-1'
+                : ''
+            } ${stacked ? 'lg:grid-rows-[auto_1fr]' : ''}`}
+          >
+            {expenses && <MonthSheet month={today.slice(0, 7)} />}
+            {/* En desktop, al lado de la plata y de Grupos, que quedan uno debajo del otro. */}
+            <div
+              data-today
+              className={`${block} ${stacked ? 'lg:col-start-2 lg:row-span-2 lg:row-start-1' : ''}`}
+            >
               {(habits || reminders) && <TodayCard habits={habits} reminders={reminders} />}
               {/* Sin saber los módulos ni la cuenta no hay qué sugerir. */}
               {me && (
@@ -85,11 +103,7 @@ export function HubPage() {
                 />
               )}
             </div>
-            <div data-column className={`${column} lg:flex-[5]`}>
-              {expenses && <MonthSheet month={today.slice(0, 7)} />}
-              {/* Recién con los módulos conocidos: apagado, Grupos no se pide. */}
-              {me && groups && <GroupsCard />}
-            </div>
+            {showGroups && <GroupsCard />}
           </div>
           {calculators.length > 0 && <CalculatorShortcuts items={calculators} />}
         </div>

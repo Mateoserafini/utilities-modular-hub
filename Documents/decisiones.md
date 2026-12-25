@@ -4,6 +4,28 @@
 
 ---
 
+## Sesión 18 — la plata vuelve arriba en el inicio
+
+### Resumen
+
+El pedido: "La verdad que no me gustó la parte de los gastos que es lo que yo creo que es más principal. Total haces un desliz para abajo y ya ves las cosas que tienes que hacer hoy. Los gastos, como para que sepas lo general es y puedas anotar algo rápido, me parece que es lo más importante porque es por lo que yo he diseñado la aplicación, así que me gustaría que vuelva a estar arriba. Bueno, revierta ese cambio".
+
+### Decisiones
+
+- **Primero la plata, porque la app se diseñó para los gastos.** Reemplaza el orden de la Sesión 17. Se revierte **solo el orden**: se mantienen la lista única "Hoy", Grupos, las calculadoras, "Primeros pasos" y las sugerencias de la demo.
+- **Celular, DOM y orden de lectura:** la hoja del mes (con "Nuevo movimiento" y "Ver gastos"), Hoy, "Primeros pasos" o las sugerencias de la demo, Grupos y las calculadoras.
+- **Desktop:** la hoja del mes arriba a la izquierda, en la columna ancha, y con el balance otra vez hasta `3.6rem`; Hoy a la derecha, Grupos debajo del mes y las calculadoras abajo.
+- **Con el módulo Gastos apagado,** Hoy va primero, como hasta ahora.
+- **Balance:** desde `lg` se mide según el ancho de la hoja, hasta `3.6rem`: a 1024 px, un balance de siete cifras se partía en dos líneas.
+- **Ingresos y Gastos de la hoja:** en una hoja angosta (celulares de 360 px) bajan a `1rem`: `$ 1.850.000,00` se partía en mitad del número, y se veía en la captura nueva de la landing.
+- **Captura del inicio en la landing:** ahora llega hasta lo primero de "Hoy" (antes, hasta el balance). Las demás capturas no cambian.
+
+### Cambios de requerimiento que obligan a cambiar tests
+
+- `client/src/features/hub/__tests__/hub-today.test.tsx`, test `va debajo de Hoy y tilda lo que ya está según los datos`: el mes pasa de ir después de "Primeros pasos" a ir antes de "Hoy". Nada más cambia en ese test.
+
+---
+
 ## Sesión 17 — inicio ordenado alrededor de hoy
 
 ### Resumen

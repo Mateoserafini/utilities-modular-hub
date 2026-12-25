@@ -202,14 +202,17 @@ test('capturas de la landing', async ({ page, browser }) => {
   for (const theme of ['light', 'dark'] as const) {
     await api('PATCH', '/users/me', { theme });
 
-    // El inicio, como se ve en un celular angosto: desde arriba hasta el balance del mes.
+    // El inicio, como se ve en un celular angosto: desde arriba hasta lo primero de Hoy.
     await page.setViewportSize({ width: 360, height: 900 });
     await open('/', 'Hola, Mateo');
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    const balance = page.getByRole('region', { name: 'Gastos del mes' }).locator('p[title]');
-    const box = (await balance.boundingBox())!;
+    const first = page
+      .getByRole('region', { name: 'Hoy' })
+      .getByRole('listitem')
+      .filter({ hasText: 'Llamar al médico' });
+    const box = (await first.boundingBox())!;
     await save('inicio', theme, [
-      await grab(page, { x: 0, y: 0, width: 360, height: Math.round(box.y + box.height + 28) }),
+      await grab(page, { x: 0, y: 0, width: 360, height: Math.round(box.y + box.height + PAD) }),
     ]);
     await page.setViewportSize({ width: 390, height: 844 });
 
