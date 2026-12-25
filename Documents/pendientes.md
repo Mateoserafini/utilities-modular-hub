@@ -4,7 +4,7 @@
 >
 > Primero va lo que solo podés hacer vos; después, lo que puede hacer el asistente. Prioridad: **Alta** = antes de publicar lo último o riesgo de seguridad · **Media** = conviene antes de sumar módulos · **Baja** = cuando haya tiempo · **Futuro** = ideas y preparación, sin fecha.
 >
-> Última actualización: Sesión 17.
+> Última actualización: Sesión 18.
 
 ## Solo para vos
 
@@ -175,7 +175,7 @@ Cosas que se dejaron a propósito de una forma "suficiente por ahora". No son er
 7. Para publicar, en este orden: (1) migraciones nuevas a Neon con `pnpm db:migrate:prod` (crea el respaldo y usa la URL **directa** sin mostrarla); (2) variables nuevas en Vercel; (3) `develop` → `production` por fast-forward y push; (4) igualar `main`.
 8. Neon y Vercel: las CLIs por `npx` (`npx neonctl`, `npx vercel`) ya tienen la sesión iniciada en esta máquina. En Vercel Hobby los logs de ejecución duran cerca de 1 hora: `npx vercel logs --deployment <url> -s 55m --json`.
 9. El CI de GitHub Actions corre `pnpm gate` en cada push a `develop`.
-10. Estado al cierre de la Sesión 17: `develop`, `production` y `main` alineadas; está publicado todo hasta la Sesión 17. No hay migraciones ni variables nuevas. Último gate completo: shared 324, client 535, server 819, E2E 216 (unos 11 minutos y medio); con los 5 tests del banner de la demo, client queda en 540. Para correr el E2E en otra máquina: `pnpm exec playwright install chromium webkit`. Para sumar otro módulo, seguir el checklist "Agregar un módulo" de `CLAUDE.md`.
+10. Estado al cierre de la Sesión 18: `develop`, `production` y `main` alineadas; está publicado todo hasta la Sesión 18. No hay migraciones ni variables nuevas. Último gate completo: shared 324, client 542, server 819, E2E 216. Para correr el E2E en otra máquina: `pnpm exec playwright install chromium webkit`. Para sumar otro módulo, seguir el checklist "Agregar un módulo" de `CLAUDE.md`.
 
 ## Recomendaciones
 

@@ -24,6 +24,23 @@ El pedido: "La verdad que no me gustó la parte de los gastos que es lo que yo c
 
 - `client/src/features/hub/__tests__/hub-today.test.tsx`, test `va debajo de Hoy y tilda lo que ya está según los datos`: el mes pasa de ir después de "Primeros pasos" a ir antes de "Hoy". Nada más cambia en ese test.
 
+### Qué se hizo
+
+| Commit (2026-12-25) | Qué cambió |
+| :--- | :--- |
+| `7a66fb1` feat(client) | El mes vuelve arriba en el inicio. |
+
+### Verificación
+
+- **Gate** (sobre `7a66fb1`): shared 324, client 542 y server 819 (1.685 tests unitarios y de integración) y E2E 216. shared y server no cambiaron.
+- **E2E en local:** la primera corrida tuvo 21 fallos en WebKit, la mayoría registros que tardaron más de 5 s. La segunda, sin cambios, pasó, y el CI también. Probablemente fue la carga de la máquina; no está demostrado.
+
+### Publicación
+
+Publicado el 2026-12-25. CI en verde en 15 min 59 s (corrida `51835522153`). `develop`, `production` y `main` alineadas. Sin migraciones ni variables de entorno nuevas. Deploy de Vercel en *Ready*; health `ok`.
+
+Comprobado en producción, en WebKit (perfil de iPhone 14) y con la demo: el orden es Gastos del mes, Hoy, "Probá la demo", Grupos y Calculadoras, y "Nuevo movimiento" se ve entero sin desplazar.
+
 ---
 
 ## Sesión 17 — inicio ordenado alrededor de hoy

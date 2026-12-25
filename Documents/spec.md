@@ -1,6 +1,6 @@
 # Especificación Técnica y Casos de Uso (`spec.md`) — Utilities Modular Hub v1
 
-> **Estado:** v1 implementada y publicada en https://modular-hub.matuserafini.com (al cierre de la Sesión 17, 2026-12-24; módulos: "Gastos", "Hábitos", "Recordatorios", "Dividir gastos", "Cómo pagar" y "Grupos")  
+> **Estado:** v1 implementada y publicada en https://modular-hub.matuserafini.com (al cierre de la Sesión 18, 2026-12-25; módulos: "Gastos", "Hábitos", "Recordatorios", "Dividir gastos", "Cómo pagar" y "Grupos")  
 > **Documentos relacionados:** [intent.md](./intent.md) · [CLAUDE.md](../CLAUDE.md)
 
 ---
